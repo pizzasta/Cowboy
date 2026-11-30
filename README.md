@@ -77,6 +77,11 @@ These are **optional extras**. The placeholders work fine, but you can override 
 | `flying_cheese` | Cheese shard debris |
 | `fx_muzzle_flash` | Muzzle flash. Use a white or pale flash, because the game tints it per weapon. |
 | `icon_cowboy_hat` | The tiny cowboy hats that show your lives |
+| `hazard_ice_cream_machine` | The broken soft-serve machine. A drawn placeholder is included. |
+| `ice_cream_unplug_switch` | The glowing red UNPLUG switch |
+| `thrown_ice_cream` | A glob of melted soft serve |
+| `thrown_bolt` | A loose metal bolt |
+| `drive_thru_speaker` | The crackling drive-thru speaker post |
 
 **Lining up your art.** Two values at the top of `GameScene.swift` → `enum Tuning` control this:
 - `horizonFromTop`: where the road meets the horizon in `bg_desert_sunset`, from 0 (top) to 1 (bottom). It's set to `0.693` for the Drive-Thru backdrop.
@@ -104,6 +109,12 @@ Drag any of these into the `YeehawPatty` folder in Xcode's left sidebar. You can
 | `sfx_clog_pfft` | Firing while clogged, a dry sad sputter |
 | `sfx_bottle_shake` | Every shake, an aggressive wet pffft-splat |
 | `sfx_unclog_splat` | The bottle unclogs |
+| `sfx_ranch_wipe` | Scrubbing ranch off the lens |
+| `sfx_machine_spark` | The broken ice cream machine sputtering |
+| `sfx_unplug` | The ice cream machine powers down |
+| `sfx_speaker_crackle` | The drive-thru speaker talking |
+| `sfx_speaker_sigh` | "Suit yourself." |
+| `sfx_receipt_print` | The death receipt printing |
 | `bgm_fever_banjo` | FEVER-DREAM music: an aggressively fast, distorted banjo solo, looped |
 
 Audio uses the `.ambient` session. It mixes with the player's own music and respects the silent switch.
@@ -154,6 +165,35 @@ Boss waves alternate. The Manager's Special comes first, at 30 seconds. Then the
 | Manager's Badge | Survive the Angry Customer with zero complaints |
 
 Earned badges light up on the main menu and are announced on the game-over card.
+
+### Ranch on the lens
+
+Dreaded Ranch packets now float up the road **straight at the camera**, growing as they come.
+
+- Shoot one while it's still far away and it pops harmlessly ("RANCH AVERTED.").
+- Shoot it up close, or let it reach you, and it bursts onto the **camera lens**. Thick ranch covers half your screen.
+- **Scrub it off with your thumb**, back and forth like a windshield wiper, while the burgers keep coming. Touches that start on the ranch scrub instead of shooting. ("LENS CLEAN.")
+
+### CRITICAL ERROR: ICE CREAM MACHINE BROKEN
+
+At random points in a run (first after about 40 seconds, then every 55–80 seconds), a siren sounds and a smoking, sparking soft-serve machine drops onto the road.
+
+- It violently sprays melted ice cream ("BRAIN FREEZE.") and loose bolts ("BONK.") at Patty. Hits count toward the complaint meter, and four cost a hat.
+- The machine is bolted down, so shooting it does nothing. **Shoot the glowing red UNPLUG switch** on its side. You get +150 points and +10 Gold, and "SERVICE RESUMES IN 6–8 BUSINESS DAYS."
+- If you leave it alone for 16 seconds, it gives up and explodes, with no reward.
+
+### The drive-thru speaker gamble
+
+After every boss wave, a crackling drive-thru speaker asks: *"Would you like to Supersize your next wave?"* The action freezes while you decide.
+
+- **YES:** until the next boss wave there are twice as many burgers, they move faster, and they pay **3× Greasy Gold**.
+- **NO:** *sigh* "Suit yourself." Six offended, red-faced salads patrol in front of you to block your shots. Don't shoot them.
+
+### The death receipt
+
+Game over prints a crumpled fast-food receipt down from a slot. It itemizes your run (kills, ranch to the face, customers shot, the FATAL line), then "TOTAL: YOU ARE COOKED" and "Served by: Alvie the Cat", with a barcode at the bottom. Tap **SHARE** to send it as an image.
+
+<p align="center"><img src="docs/receipt_mockup.png" width="260" alt="Death receipt mockup"></p>
 
 ### CLOGGED! SHAKE THE BOTTLE!
 

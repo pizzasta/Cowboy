@@ -23,6 +23,12 @@ enum SoundEffect: String, CaseIterable {
     case clogPfft        = "sfx_clog_pfft"      // dry, sad sputter when you fire while clogged
     case bottleShake     = "sfx_bottle_shake"   // wet pffft-splat on every shake
     case unclogSplat     = "sfx_unclog_splat"   // the glorious release
+    case ranchWipe       = "sfx_ranch_wipe"     // thumb squeegeeing ranch off the lens
+    case machineSpark    = "sfx_machine_spark"  // broken ice cream machine sputtering
+    case unplug          = "sfx_unplug"         // the machine powers down
+    case speakerCrackle  = "sfx_speaker_crackle"
+    case speakerSigh     = "sfx_speaker_sigh"   // "Suit yourself."
+    case receiptPrint    = "sfx_receipt_print"  // the death receipt printing
 }
 
 // MARK: - SoundManager

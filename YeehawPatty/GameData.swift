@@ -197,6 +197,17 @@ enum Weapon: String, CaseIterable, Identifiable {
     }
 }
 
+// MARK: - Death receipt
+
+/// One printed line on the game-over receipt.
+struct ReceiptLine: Identifiable {
+    let id = UUID()
+    let quantity: Int
+    let item: String
+    let price: String
+    var isFatal = false
+}
+
 // MARK: - Dumb achievement badges
 
 enum Badge: String, CaseIterable, Identifiable {

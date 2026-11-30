@@ -41,7 +41,6 @@ enum Tuning {
     static let cowgirlWidthFraction: CGFloat = 0.46
     static let cowgirlMaxWidth: CGFloat = 240
 
-    static let ranchDuration: TimeInterval = 2.6    // how long ranch covers the screen
     static let noSaladsBadgeScore = 300
 
     // Hot Sauce Hallucination
@@ -61,6 +60,21 @@ enum Tuning {
     static let shakeThresholdG: Double = 2.0        // acceleration (in g) that counts as a real shake
     static let tapUnclogValue: CGFloat = 0.25       // taps help a little; shaking is the real fix
     static let noClogsBefore: CGFloat = 6           // seconds of grace at the start of a run
+
+    // Ranch on the lens
+    static let ranchSafeProgress: CGFloat = 0.5     // shoot ranch before it's this close and it pops harmlessly
+    static let ranchScrubEffort: CGFloat = 2.4      // higher = more scrubbing per glob
+    static let ranchGiveUpAfter: TimeInterval = 25  // eventually it slides off on its own
+
+    // Broken ice cream machine
+    static let iceCreamFirstAfter: CGFloat = 40
+    static let iceCreamGap: ClosedRange<CGFloat> = 55...80
+    static let iceCreamMaxLife: CGFloat = 16
+
+    // Drive-thru speaker gamble
+    static let supersizeGoldMultiplier = 3
+    static let supersizePace: CGFloat = 1.3          // speed boost for supersized burgers
+    static let offendedSalads = 6
 
     static let maxTargetsOnScreen = 9
     static let touchSlop: CGFloat = 22              // extra forgiveness for thumbs
@@ -96,7 +110,7 @@ private enum ScenePalette {
 
 @MainActor
 protocol GameSceneDelegate: AnyObject {
-    func gameSceneDidEnd(score: Int, goldEarned: Int, epitaph: String, newBadges: [Badge])
+    func gameSceneDidEnd(score: Int, goldEarned: Int, epitaph: String, newBadges: [Badge], receipt: [ReceiptLine])
     func gameSceneDidRequestPause()
 }
 
@@ -114,6 +128,8 @@ enum TargetKind {
     case ghostPepper  // Hot Sauce Hallucination: 7 seconds of FEVER-DREAM, x5
     case customer     // The Angry Customer. Do NOT shoot her.
     case debris       // Whatever she's throwing: salads, fries, receipts, bags, ranch
+    case iceCreamMachine  // Broken machine: bolted down, can't be shot
+    case unplugSwitch     // The glowing red switch on its side: shoot this
 
     /// (points, Greasy Gold)
     var reward: (points: Int, gold: Int) {
@@ -128,6 +144,8 @@ enum TargetKind {
         case .chili:       return (20, 2)
         case .ghostPepper: return (50, 5)
         case .customer:    return (0, 0)
+        case .iceCreamMachine: return (0, 0)
+        case .unplugSwitch:    return (150, 10)
         case .debris:      return (5, 0)
         }
     }
@@ -147,6 +165,8 @@ final class Target: SKSpriteNode {
         case zip(speed: CGFloat, baseY: CGFloat, amplitude: CGFloat, frequency: CGFloat)
         /// Storms back and forth across the screen (uses `velocity.dx`).
         case patrol(baseY: CGFloat)
+        /// Sits in one spot (after dropping in from `dropHeight`), vibrating if it's broken.
+        case fixed(baseY: CGFloat)
     }
 
     let kind: TargetKind
@@ -163,6 +183,8 @@ final class Target: SKSpriteNode {
     var minScale: CGFloat = 0.32
     var isDead = false
     var isCracked = false
+    var leaving = false
+    var dropHeight: CGFloat = 0
     /// The asset this target normally wears (fever mode swaps it temporarily).
     var lookAsset: GameAsset = .burgerClassic
     /// Fever-mode swirl currently added on top of the normal motion.
@@ -347,6 +369,37 @@ final class GameScene: SKScene {
     private let clogSubtitle = ShadowLabel(font: Fonts.deadpan, size: 20, color: UIColor(red: 1, green: 0.85, blue: 0.3, alpha: 1))
     private let clogMeter = ShadowLabel(font: Fonts.western, size: 22, color: .white)
     private let clogBottle = SKSpriteNode()
+
+    // Ranch on the lens
+    private var ranchOnLens = 0
+    private var ranchScrubDistance: CGFloat = 0
+
+    // Broken ice cream machine
+    private weak var machine: Target?
+    private weak var machineSwitch: Target?
+    private var nextIceCreamAt: CGFloat = Tuning.iceCreamFirstAfter
+    private var machineSprayTimer: CGFloat = 0
+    private var machineLife: CGFloat = 0
+    private var machineSmokeTimer: CGFloat = 0
+    private var isMachineActive: Bool { machine.map { !$0.isDead } ?? false }
+
+    // Drive-thru speaker gamble
+    private var speakerActive = false
+    private var pendingSpeaker: CGFloat?
+    private var supersized = false
+    private var offendedSaladsLeft = 0
+    private var offendedTimer: CGFloat = 0
+    private let speakerNode = SKNode()
+    private let speakerYes = SKShapeNode(rectOf: CGSize(width: 130, height: 56), cornerRadius: 12)
+    private let speakerNo = SKShapeNode(rectOf: CGSize(width: 130, height: 56), cornerRadius: 12)
+    private var pace: CGFloat { supersized ? Tuning.supersizePace : 1 }
+
+    // Death receipt stats
+    private var kills: [TargetKind: Int] = [:]
+    private var earnedBy: [TargetKind: Int] = [:]
+    private var saladsShot = 0
+    private var customersShot = 0
+    private var complaintsTotal = 0
 
     private var isCustomerWave: Bool { if case .customer = bossPhase { return true } else { return false } }
     private weak var boss: Target?
@@ -692,6 +745,20 @@ final class GameScene: SKScene {
         customerLeaving = false
         complaints = 0
         complaintsThisWave = 0
+        ranchOnLens = 0
+        machine = nil
+        machineSwitch = nil
+        nextIceCreamAt = Tuning.iceCreamFirstAfter + CGFloat.random(in: 0...15)
+        speakerActive = false
+        pendingSpeaker = nil
+        supersized = false
+        offendedSaladsLeft = 0
+        speakerNode.removeFromParent()
+        kills = [:]
+        earnedBy = [:]
+        saladsShot = 0
+        customersShot = 0
+        complaintsTotal = 0
         shotASalad = false
         badgesThisRun = []
 
@@ -736,6 +803,9 @@ final class GameScene: SKScene {
         fxLayer.removeAllChildren()
         bannerLayer.removeAllChildren()
         ranchLayer.removeAllChildren()
+        speakerNode.removeAllChildren()
+        speakerNode.removeFromParent()
+        speakerActive = false
         vignette.removeAllActions()
         vignette.alpha = 0
         world.removeAction(forKey: "shake")
@@ -780,8 +850,18 @@ final class GameScene: SKScene {
             return
         }
 
+        // The drive-thru speaker freezes the action while it waits for an answer.
+        if speakerActive { return }
+        if let waiting = pendingSpeaker {
+            let next = waiting - dt
+            pendingSpeaker = next > 0 ? next : nil
+            if next <= 0 { showSpeaker() }
+        }
+
         elapsed += gdt
         if isClogged { pollShake() }
+        updateIceCreamMachine(gdt)
+        updateOffendedSalads(gdt)
 
         if isHighNoon {
             highNoonRemaining -= dt
@@ -818,7 +898,7 @@ final class GameScene: SKScene {
         spawnTimer -= dt
         guard spawnTimer <= 0 else { return }
 
-        let base = max(0.48, 1.3 - elapsed * 0.009) * (isFever ? 0.55 : 1)
+        let base = max(0.48, 1.3 - elapsed * 0.009) * (isFever ? 0.55 : 1) * (supersized ? 0.5 : 1)
         spawnTimer = isBossAlive ? base * 2.8 : base * CGFloat.random(in: 0.75...1.25)
 
         guard targets.count < Tuning.maxTargetsOnScreen else { return }
@@ -912,7 +992,7 @@ final class GameScene: SKScene {
 
             if Bool.random() {
                 // Charge down the road
-                let duration = max(2.6, 5.2 - elapsed * 0.025) * (isDouble ? 1.15 : 1)
+                let duration = max(2.6, 5.2 - elapsed * 0.025) * (isDouble ? 1.15 : 1) / pace
                 let startX = vanishX + CGFloat.random(in: -w * 0.04...w * 0.04)
                 let endX = w / 2 + CGFloat.random(in: -w * 0.3...w * 0.3)
                 let target = makeTarget(kind, asset: asset, width: width, hp: hp,
@@ -927,7 +1007,7 @@ final class GameScene: SKScene {
                 let fromLeft = Bool.random()
                 let x0 = fromLeft ? -width * 0.6 : w + width * 0.6
                 let y0 = h * CGFloat.random(in: 0.55...0.8)
-                let flightTime = max(2.3, 3.8 - elapsed * 0.015)
+                let flightTime = max(2.3, 3.8 - elapsed * 0.015) / pace
                 let x1 = w * CGFloat.random(in: 0.22...0.78)
                 target.velocity = CGVector(dx: (x1 - x0) / flightTime,
                                            dy: (groundY - y0 + 0.5 * gravity * flightTime * flightTime) / flightTime)
@@ -940,7 +1020,7 @@ final class GameScene: SKScene {
         case .curlyFry:
             let width = w * 0.2
             let fromLeft = Bool.random()
-            let speed = w / CGFloat.random(in: 0.95...1.3) * (fromLeft ? 1 : -1)
+            let speed = w / CGFloat.random(in: 0.95...1.3) * (fromLeft ? 1 : -1) * pace
             let baseY = h * CGFloat.random(in: 0.45...0.78)
             let target = makeTarget(.curlyFry, asset: .goldenCurlyFry, width: width, hp: 1,
                                     motion: .zip(speed: speed, baseY: baseY, amplitude: 34, frequency: 9))
@@ -974,15 +1054,16 @@ final class GameScene: SKScene {
             add(target)
 
         case .ranch:
-            let width = w * 0.22
-            let fromLeft = Bool.random()
-            let speed = w / CGFloat.random(in: 4.0...5.5) * (fromLeft ? 1 : -1)
-            let baseY = h * CGFloat.random(in: 0.45...0.75)
+            // Floats up the road straight at the camera lens, growing as it comes.
+            let width = w * 0.26
+            let startX = vanishX + CGFloat.random(in: -w * 0.04...w * 0.04)
+            let endX = w * CGFloat.random(in: 0.3...0.7)
+            let duration = max(3.2, 4.8 - elapsed * 0.01) / pace
             let target = makeTarget(.ranch, asset: .hazardRanch, width: width, hp: 1,
-                                    motion: .zip(speed: speed, baseY: baseY, amplitude: 16, frequency: 3))
-            target.position = CGPoint(x: fromLeft ? -width : w + width, y: baseY)
-            target.spin = fromLeft ? -0.6 : 0.6
-            target.zPosition = 13
+                                    motion: .road(startX: startX, endX: endX, duration: duration))
+            target.minScale = 0.28
+            target.setScale(target.minScale)
+            target.position = CGPoint(x: startX, y: horizonY)
             add(target)
 
         case .chili:
@@ -1018,8 +1099,8 @@ final class GameScene: SKScene {
         case .boss:
             spawnBoss()
 
-        case .customer, .debris:
-            break   // spawned by the Angry Customer wave (spawnCustomer / lobDebris)
+        case .customer, .debris, .iceCreamMachine, .unplugSwitch:
+            break   // spawned by their events (spawnCustomer / lobDebris / startIceCreamEvent)
         }
     }
 
@@ -1072,22 +1153,33 @@ final class GameScene: SKScene {
 
             case let .patrol(baseY):
                 // Storm-walk with a stomp and a lot of hand-waving.
-                if !customerLeaving {
+                if target.kind == .salad && target.age > 12 { target.leaving = true }   // offended salads give up
+                if !target.leaving {
                     if target.position.x < w * 0.22 && target.velocity.dx < 0 { target.velocity.dx = abs(target.velocity.dx) }
                     if target.position.x > w * 0.78 && target.velocity.dx > 0 { target.velocity.dx = -abs(target.velocity.dx) }
                 }
                 target.position.x += target.velocity.dx * dt
                 target.position.y = baseY + abs(sin(target.age * 9)) * 8
                 target.zRotation = sin(target.age * 5) * 0.07
-                if customerLeaving && target.position.x > w + target.baseSize.width {
+                if target.leaving && (target.position.x > w + target.baseSize.width || target.position.x < -target.baseSize.width) {
                     target.isDead = true
                     target.removeFromParent()
                 }
+
+
+            case let .fixed(baseY):
+                if target.dropHeight > 0 {
+                    target.dropHeight = max(0, target.dropHeight - 1500 * dt)
+                    if target.dropHeight == 0 && target.kind == .iceCreamMachine { machineLanded(target) }
+                }
+                let rattle = target.kind == .iceCreamMachine && target.dropHeight == 0 ? sin(target.age * 47) * 2 : 0
+                target.position.y = baseY + target.dropHeight + rattle
             }
         }
 
         if isFever {
-            for target in targets where !target.isDead && target.kind != .ghostPepper && target.kind != .customer {
+            let steady: Set<TargetKind> = [.ghostPepper, .customer, .iceCreamMachine, .unplugSwitch]
+            for target in targets where !target.isDead && !steady.contains(target.kind) {
                 let amp = Tuning.feverSwirl
                 let swirl = CGVector(dx: cos(target.age * 5.3 + target.swirlPhase) * amp,
                                      dy: sin(target.age * 7.1 + target.swirlPhase) * amp * 0.7)
@@ -1104,6 +1196,10 @@ final class GameScene: SKScene {
         guard !target.isDead else { return }
         if target.kind == .debris {
             debrisHitPatty(target)
+            return
+        }
+        if target.kind == .ranch {
+            ranchHitsLens(target)
             return
         }
         target.isDead = true
@@ -1147,6 +1243,11 @@ final class GameScene: SKScene {
                 return
             }
             guard gameOverCountdown == nil else { return }
+            if speakerActive {
+                handleSpeakerTap(at: scenePoint)
+                return
+            }
+            if isOnRanch(scenePoint) { continue }   // that's a scrub, not a shot
             fire(at: touch.location(in: world))
         }
     }
@@ -1320,7 +1421,7 @@ final class GameScene: SKScene {
             guard distance <= radius else { continue }
             // Closest (relative to size) wins; nearer-to-camera breaks ties.
             var score = distance / radius - target.zPosition * 0.001
-            if target.kind == .customer { score += 1 }   // anything else in range wins
+            if target.kind == .customer || target.kind == .iceCreamMachine { score += 1 }   // anything else in range wins
             if score < bestScore {
                 bestScore = score
                 best = target
@@ -1338,9 +1439,15 @@ final class GameScene: SKScene {
         case .doubleBacon where !target.isCracked:
             crack(target, at: point)
         case .ranch:
-            shotTheRanch(target)
+            shootRanch(target, at: point)
         case .customer:
             shotTheCustomer(target)
+        case .iceCreamMachine:
+            popup("IT'S BOLTED DOWN.", at: CGPoint(x: point.x, y: point.y + 30), color: .white, size: 15)
+            SoundManager.shared.play(.spatulaClang, volume: 0.5, rate: 1.4)
+            Haptics.shared.tap()
+        case .unplugSwitch:
+            unplugMachine(target)
         case .debris:
             swatDebris(target, at: point)
         case .classic, .doubleBacon, .curlyFry, .tumbleweed, .chili, .ghostPepper:
@@ -1364,7 +1471,7 @@ final class GameScene: SKScene {
             target.progress = max(0, target.progress - amount)
         case .lob:
             target.velocity.dy += amount * 3000
-        case .zip, .patrol:
+        case .zip, .patrol, .fixed:
             break
         }
     }
@@ -1396,6 +1503,7 @@ final class GameScene: SKScene {
         let multiplier = scoreMultiplier
         let reward = target.kind.reward
         addScore(reward.points * multiplier, gold: reward.gold, at: target.position)
+        record(target.kind, points: reward.points * multiplier)
         streak += 1
 
         burgerExplosion(target.kind, at: target.position)
@@ -1432,47 +1540,110 @@ final class GameScene: SKScene {
         updateHUD()
     }
 
-    private func shotTheRanch(_ target: Target) {
+    // MARK: Ranch on the lens
+
+    private func shootRanch(_ target: Target, at point: CGPoint) {
+        if target.progress < Tuning.ranchSafeProgress {
+            // Still far away: it pops harmlessly in the distance.
+            target.isDead = true
+            let points = 10 * scoreMultiplier
+            addScore(points, gold: 1, at: target.position)
+            record(.ranch, points: points)
+            burgerExplosion(.ranch, at: target.position, intensity: 0.5)
+            popup("RANCH AVERTED.", at: CGPoint(x: target.position.x, y: target.position.y + 30),
+                  color: ScenePalette.gold, size: 15)
+            SoundManager.shared.play(.burgerSplat, volume: 0.5, rate: 1.3)
+            Haptics.shared.splat()
+            target.run(.sequence([.group([.scale(by: 1.3, duration: 0.08), .fadeOut(withDuration: 0.08)]),
+                                  .removeFromParent()]))
+            updateHUD()
+        } else {
+            ranchHitsLens(target)
+        }
+    }
+
+    /// The packet bursts directly onto the "camera lens": thick ranch over half the screen.
+    private func ranchHitsLens(_ target: Target) {
         target.isDead = true
+        target.removeAllActions()
+        target.run(.sequence([.group([.scale(by: 2.2, duration: 0.1), .fadeOut(withDuration: 0.1)]), .removeFromParent()]))
         streak = 0
+        ranchOnLens += 1
         if isHighNoon { endHighNoon() }
 
-        SoundManager.shared.play(.burgerSplat, volume: 1, rate: 0.6)
+        SoundManager.shared.play(.burgerSplat, volume: 1, rate: 0.55)
         Haptics.shared.warning()
-        showBanner("RANCH. EVERYWHERE.", subtitle: nil, font: Fonts.deadpan, size: 32, color: .white, duration: 1.6)
+        Haptics.shared.bossHit()
+        shake(14)
+        showBanner("RANCH ON THE LENS!", subtitle: "SCRUB IT OFF WITH YOUR THUMB!", font: Fonts.western, size: 30,
+                   color: .white, duration: 1.6)
         alvieSays("Alvie is not cleaning that.")
 
-        // Big globs of ranch across the whole screen. You'll have to shoot around them.
-        ranchLayer.removeAllChildren()
+        let leftSide = Bool.random()
         let texture = SpriteSystem.shared.fxTexture(.ranchSplat)
-        for _ in 0..<4 {
+        for _ in 0..<5 {
             let glob = SKSpriteNode(texture: texture)
-            glob.size = sized(texture, width: size.width * CGFloat.random(in: 0.5...0.8))
-            glob.position = CGPoint(x: size.width * CGFloat.random(in: 0.15...0.85),
-                                    y: size.height * CGFloat.random(in: 0.3...0.8))
+            glob.size = sized(texture, width: size.width * CGFloat.random(in: 0.55...0.85))
+            let x = leftSide ? size.width * CGFloat.random(in: 0.05...0.45) : size.width * CGFloat.random(in: 0.55...0.95)
+            glob.position = CGPoint(x: x, y: size.height * CGFloat.random(in: 0.2...0.85))
             glob.zRotation = CGFloat.random(in: 0..<(2 * .pi))
-            glob.alpha = 0.95
-            glob.setScale(0.3)
+            glob.alpha = 0.97
+            glob.setScale(0.25)
             ranchLayer.addChild(glob)
             glob.run(.sequence([
                 .scale(to: 1, duration: 0.08),
-                .wait(forDuration: Tuning.ranchDuration),
-                .group([.fadeOut(withDuration: 0.6), .moveBy(x: 0, y: -60, duration: 0.6)]),
+                .moveBy(x: 0, y: -40, duration: Tuning.ranchGiveUpAfter),   // slow, gross drip
+                .fadeOut(withDuration: 1),
                 .removeFromParent()
             ]))
         }
-
-        target.removeAllActions()
-        target.run(.sequence([
-            .group([.scale(by: 1.4, duration: 0.1), .fadeOut(withDuration: 0.1)]),
-            .removeFromParent()
-        ]))
         updateHUD()
+    }
+
+    /// Windshield-wiper your thumb across the ranch to clear it.
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard isRunning, !isGameplayPaused, !ranchLayer.children.isEmpty else { return }
+        for touch in touches {
+            let point = touch.location(in: self)
+            let previous = touch.previousLocation(in: self)
+            let distance = hypot(point.x - previous.x, point.y - previous.y)
+            guard distance > 1 else { continue }
+
+            var scrubbed = false
+            for case let glob as SKSpriteNode in ranchLayer.children where glob.contains(point) && glob.alpha > 0.05 {
+                glob.alpha -= distance / (glob.size.width * Tuning.ranchScrubEffort)
+                scrubbed = true
+                if glob.alpha <= 0.12 {
+                    glob.removeAllActions()
+                    glob.run(.sequence([.fadeOut(withDuration: 0.12), .removeFromParent()]))
+                    glob.alpha = 0.05
+                    Haptics.shared.tap()
+                }
+            }
+            if scrubbed {
+                ranchScrubDistance += distance
+                if ranchScrubDistance > 70 {
+                    ranchScrubDistance = 0
+                    SoundManager.shared.play(.ranchWipe, volume: 0.7, rate: Float.random(in: 0.85...1.2))
+                    spawnDebris(SpriteSystem.shared.fxTexture(.softDot), at: touch.location(in: world), count: 2,
+                                width: size.width * 0.03, speed: 60...180, tint: ScenePalette.ranch)
+                }
+                if !ranchLayer.children.contains(where: { $0.alpha > 0.06 }) {
+                    popup("LENS CLEAN.", at: CGPoint(x: size.width / 2, y: size.height * 0.55), color: ScenePalette.gold, size: 22)
+                    Haptics.shared.success()
+                }
+            }
+        }
+    }
+
+    private func isOnRanch(_ point: CGPoint) -> Bool {
+        ranchLayer.children.contains { $0.alpha > 0.12 && $0.contains(point) }
     }
 
     private func shotTheSalad(_ target: Target) {
         target.isDead = true
         shotASalad = true
+        saladsShot += 1
         alvieSays("Alvie saw that.")
         streak = 0
         if isHighNoon { endHighNoon() }
@@ -1502,7 +1673,7 @@ final class GameScene: SKScene {
 
     private func addScore(_ points: Int, gold: Int, at position: CGPoint) {
         score += points
-        goldEarned += gold
+        goldEarned += gold * (supersized ? Tuning.supersizeGoldMultiplier : 1)
         let multiplier = scoreMultiplier
         let text = multiplier > 1 ? "+\(points) x\(multiplier)" : "+\(points)"
         let color: UIColor = isFever ? ScenePalette.neon.randomElement() ?? ScenePalette.gold
@@ -1575,7 +1746,7 @@ final class GameScene: SKScene {
             earn(.noSaladsAllowed, announce: false)
         }
         gameDelegate?.gameSceneDidEnd(score: score, goldEarned: goldEarned, epitaph: makeEpitaph(),
-                                      newBadges: badgesThisRun)
+                                      newBadges: badgesThisRun, receipt: makeReceipt())
     }
 
     private func makeEpitaph() -> String {
@@ -1736,9 +1907,11 @@ final class GameScene: SKScene {
     private func updateBoss(_ dt: CGFloat) {
         switch bossPhase {
         case .none:
+            guard !isMachineActive else { return }
             bossTimer += dt
             if bossTimer >= Tuning.bossInterval {
                 bossTimer = 0
+                supersized = false
                 bossPhase = .warning(remaining: Tuning.bossWarningDuration)
                 if nextWaveIsCustomer { announceCustomer() } else { announceBoss() }
             }
@@ -1763,6 +1936,7 @@ final class GameScene: SKScene {
                 bossPhase = .none
                 bossBar.isHidden = true
                 boss = nil
+                pendingSpeaker = 1.8     // wave survived: the speaker crackles to life
             }
         case .customer:
             updateCustomer(dt)
@@ -1821,6 +1995,7 @@ final class GameScene: SKScene {
             if customerThrowsLeft <= 0 && !debrisInFlight {
                 // Out of things to throw. She storms off to write a review.
                 customerLeaving = true
+                customer.leaving = true
                 customer.velocity.dx = size.width * 0.6
                 showBanner("SHE LEFT A 1-STAR REVIEW.", subtitle: nil, font: Fonts.deadpan, size: 28,
                            color: .white, duration: 1.6)
@@ -1875,6 +2050,7 @@ final class GameScene: SKScene {
         target.isDead = true
         let reward = TargetKind.debris.reward
         addScore(reward.points * scoreMultiplier, gold: reward.gold, at: target.position)
+        record(.debris, points: reward.points * scoreMultiplier)
         streak += 1
         burgerExplosion(.debris, at: target.position)
         weaponSplat(at: point, scale: 0.6)
@@ -1899,8 +2075,15 @@ final class GameScene: SKScene {
 
         complaints += 1
         complaintsThisWave += 1
+        complaintsTotal += 1
         streak = 0
-        popup("COMPLAINT FILED.", at: CGPoint(x: cowgirl.position.x, y: groundY + 60), color: .white, size: 16)
+        let landing: String
+        switch target.lookAsset {
+        case .thrownIceCream: landing = "BRAIN FREEZE."
+        case .thrownBolt:     landing = "BONK."
+        default:              landing = "COMPLAINT FILED."
+        }
+        popup(landing, at: CGPoint(x: cowgirl.position.x, y: groundY + 60), color: .white, size: 16)
         flashVignette(strength: 0.35, hold: 0.15)
         Haptics.shared.splat()
         shake(6)
@@ -1915,6 +2098,7 @@ final class GameScene: SKScene {
 
     private func shotTheCustomer(_ target: Target) {
         score = max(0, score - Tuning.customerPenalty)
+        customersShot += 1
         streak = 0
         customerThrowsLeft += 3          // she is now MORE upset
         customerThrowTotal += 3
@@ -1951,6 +2135,7 @@ final class GameScene: SKScene {
             alvieSays("Alvie would like to speak to YOU.")
         }
         Haptics.shared.success()
+        pendingSpeaker = 2.0
     }
 
     private func updateAngerBar() {
@@ -2029,6 +2214,7 @@ final class GameScene: SKScene {
         let multiplier = scoreMultiplier
         let reward = TargetKind.boss.reward
         addScore(reward.points * multiplier, gold: reward.gold, at: target.position)
+        record(.boss, points: reward.points * multiplier)
         streak += 3
         earn(.burgerBrawler)
         alvieSays("Alvie approves.")
@@ -2206,6 +2392,11 @@ final class GameScene: SKScene {
             }
         case .debris:
             spawnDebris(dot, at: point, count: n(8), width: w * 0.035, speed: 150...500, tint: ScenePalette.paper)
+        case .iceCreamMachine:
+            spawnDebris(art.texture(.thrownBolt), at: point, count: n(10), width: w * 0.06, speed: 300...800)
+            spawnDebris(dot, at: point, count: n(14), width: w * 0.05, speed: 200...700, tint: ScenePalette.paper)
+        case .unplugSwitch:
+            spawnDebris(dot, at: point, count: n(14), width: w * 0.03, speed: 200...600, tint: ScenePalette.gold)
         case .customer:
             break
         }
@@ -2324,6 +2515,309 @@ final class GameScene: SKScene {
         node.run(.sequence(steps))
     }
 
+    // MARK: Death receipt
+
+    private func record(_ kind: TargetKind, points: Int) {
+        kills[kind, default: 0] += 1
+        earnedBy[kind, default: 0] += points
+    }
+
+    private func makeReceipt() -> [ReceiptLine] {
+        let menu: [(TargetKind, String)] = [
+            (.classic, "Classic Burgers"),
+            (.doubleBacon, "Double Bacon Melts"),
+            (.curlyFry, "Curly Fries"),
+            (.boss, "Manager's Specials"),
+            (.tumbleweed, "Feral Tumbleweeds"),
+            (.chili, "Winged Chilis"),
+            (.ghostPepper, "Ghost Peppers"),
+            (.debris, "Thrown Items Returned"),
+            (.ranch, "Ranch Averted"),
+            (.unplugSwitch, "Ice Cream Machines Unplugged")
+        ]
+        var lines: [ReceiptLine] = []
+        for (kind, name) in menu {
+            guard let count = kills[kind], count > 0 else { continue }
+            lines.append(ReceiptLine(quantity: count, item: name, price: "$\(earnedBy[kind] ?? 0)"))
+        }
+        if ranchOnLens > 0 {
+            lines.append(ReceiptLine(quantity: ranchOnLens, item: "Ranch To The Face", price: "MESSY"))
+        }
+        if customersShot > 0 {
+            lines.append(ReceiptLine(quantity: customersShot, item: "Customers Shot",
+                                     price: "-$\(customersShot * Tuning.customerPenalty)"))
+        }
+        if complaintsTotal > 0 {
+            lines.append(ReceiptLine(quantity: complaintsTotal, item: "Complaints Filed", price: "NOTED"))
+        }
+        if saladsShot > 0 {
+            lines.append(ReceiptLine(quantity: saladsShot, item: saladsShot == 1 ? "Side Salad Shot" : "Side Salads Shot",
+                                     price: lastDeathCause == .salad ? "FATAL" : "-\(saladsShot) HAT",
+                                     isFatal: lastDeathCause == .salad))
+        }
+        switch lastDeathCause {
+        case .classic:     lines.append(ReceiptLine(quantity: 1, item: "Trampled By Burger", price: "FATAL", isFatal: true))
+        case .doubleBacon: lines.append(ReceiptLine(quantity: 1, item: "Trampled By Bacon", price: "FATAL", isFatal: true))
+        case .boss:        lines.append(ReceiptLine(quantity: 1, item: "Triple-Decker Trample", price: "FATAL", isFatal: true))
+        case .customer:    lines.append(ReceiptLine(quantity: 1, item: "Death By Complaint", price: "FATAL", isFatal: true))
+        case .salad, .unknown: break
+        }
+        if lines.isEmpty {
+            lines.append(ReceiptLine(quantity: 0, item: "Burgers Shot", price: "$0"))
+        }
+        return lines
+    }
+
+    // MARK: Broken ice cream machine
+
+    private func updateIceCreamMachine(_ dt: CGFloat) {
+        if !isMachineActive {
+            guard case .none = bossPhase, !isFever, elapsed >= nextIceCreamAt else { return }
+            startIceCreamEvent()
+            return
+        }
+        guard let machine, machine.dropHeight == 0 else { return }
+
+        machineLife += dt
+        machineSprayTimer -= dt
+        machineSmokeTimer -= dt
+
+        // Violent spraying: melted ice cream and loose bolts, aimed at Patty
+        if machineSprayTimer <= 0 {
+            machineSprayTimer = CGFloat.random(in: 0.4...0.65)
+            let nozzle = CGPoint(x: machine.position.x, y: machine.position.y - machine.baseSize.height * 0.1)
+            if CGFloat.random(in: 0..<1) < 0.65 {
+                lobDebris(.thrownIceCream, width: size.width * 0.13, from: nozzle)
+            } else {
+                lobDebris(.thrownBolt, width: size.width * 0.07, from: nozzle)
+            }
+            SoundManager.shared.play(.machineSpark, volume: 0.6, rate: Float.random(in: 0.8...1.3))
+        }
+
+        // Smoke and sparks
+        if machineSmokeTimer <= 0 {
+            machineSmokeTimer = 0.12
+            let top = CGPoint(x: machine.position.x + CGFloat.random(in: -20...20),
+                              y: machine.position.y + machine.baseSize.height * 0.45)
+            let puff = SKSpriteNode(texture: SpriteSystem.shared.fxTexture(.softDot))
+            puff.size = CGSize(width: 26, height: 26)
+            puff.color = UIColor(white: 0.25, alpha: 1)
+            puff.colorBlendFactor = 1
+            puff.alpha = 0.7
+            puff.position = top
+            puff.zPosition = 25
+            fxLayer.addChild(puff)
+            puff.run(.sequence([
+                .group([.moveBy(x: CGFloat.random(in: -20...20), y: 90, duration: 1.2),
+                        .scale(to: 3, duration: 1.2), .fadeOut(withDuration: 1.2)]),
+                .removeFromParent()
+            ]))
+            if Bool.random() {
+                spawnDebris(SpriteSystem.shared.fxTexture(.softDot), at: top, count: 3,
+                            width: size.width * 0.02, speed: 150...420, tint: ScenePalette.gold)
+            }
+        }
+
+        if machineLife >= Tuning.iceCreamMaxLife {
+            machineGivesUp(machine)
+        }
+    }
+
+    private func startIceCreamEvent() {
+        let w = size.width
+        showBanner("CRITICAL ERROR:\nICE CREAM MACHINE BROKEN.", subtitle: "SHOOT THE RED UNPLUG SWITCH!",
+                   font: Fonts.western, size: 24, color: .white, duration: 2.2, blink: true, band: ScenePalette.bloodRed)
+        SoundManager.shared.play(.siren)
+        Haptics.shared.warning()
+
+        let width = min(w * 0.34, 180)
+        let baseY = groundY + (horizonY - groundY) * 0.65
+        let x = w * CGFloat.random(in: 0.3...0.7)
+        let body = makeTarget(.iceCreamMachine, asset: .iceCreamMachine, width: width, hp: 1, motion: .fixed(baseY: baseY))
+        body.dropHeight = size.height
+        body.position = CGPoint(x: x, y: baseY + body.dropHeight)
+        body.zPosition = 16
+        add(body)
+        machine = body
+
+        let switchWidth = width * 0.3
+        let switchOffset = CGPoint(x: width * 0.5, y: body.baseSize.height * 0.05)
+        let plug = makeTarget(.unplugSwitch, asset: .unplugSwitch, width: switchWidth, hp: 1,
+                              motion: .fixed(baseY: baseY + switchOffset.y))
+        plug.dropHeight = size.height
+        plug.position = CGPoint(x: x + switchOffset.x, y: baseY + switchOffset.y + plug.dropHeight)
+        plug.zPosition = 17
+        add(plug)
+        machineSwitch = plug
+        let glow = SKAction.sequence([.scale(to: 1.25, duration: 0.25), .scale(to: 1.0, duration: 0.25)])
+        plug.run(.repeatForever(glow), withKey: "glow")
+
+        machineLife = 0
+        machineSprayTimer = 0.8
+        machineSmokeTimer = 0
+        nextIceCreamAt = elapsed + CGFloat.random(in: Tuning.iceCreamGap)
+    }
+
+    private func machineLanded(_ machine: Target) {
+        shake(18)
+        Haptics.shared.bossHit()
+        SoundManager.shared.play(.spatulaClang, volume: 1, rate: 0.6)
+        spawnDebris(SpriteSystem.shared.fxTexture(.softDot), at: CGPoint(x: machine.position.x, y: machine.position.y - machine.baseSize.height * 0.45),
+                    count: 10, width: size.width * 0.06, speed: 60...220, tint: ScenePalette.dust)
+    }
+
+    private func unplugMachine(_ plug: Target) {
+        guard let machine else { return }
+        plug.isDead = true
+        plug.removeAllActions()
+        plug.run(.sequence([.fadeOut(withDuration: 0.15), .removeFromParent()]))
+
+        let reward = TargetKind.unplugSwitch.reward
+        addScore(reward.points * scoreMultiplier, gold: reward.gold, at: machine.position)
+        record(.unplugSwitch, points: reward.points * scoreMultiplier)
+        streak += 1
+
+        machine.isDead = true
+        machine.run(.sequence([
+            .colorize(with: UIColor(white: 0.2, alpha: 1), colorBlendFactor: 0.6, duration: 0.3),
+            .wait(forDuration: 0.6),
+            .group([.fadeOut(withDuration: 0.6), .moveBy(x: 0, y: -30, duration: 0.6)]),
+            .removeFromParent()
+        ]))
+        burgerExplosion(.unplugSwitch, at: plug.position)
+        showBanner("MACHINE UNPLUGGED.", subtitle: "SERVICE RESUMES IN 6–8 BUSINESS DAYS.", font: Fonts.deadpan,
+                   size: 30, color: ScenePalette.gold, duration: 1.6)
+        SoundManager.shared.play(.unplug)
+        Haptics.shared.success()
+        alvieSays("Alvie misses the soft serve.")
+        checkHighNoon()
+        updateHUD()
+    }
+
+    private func machineGivesUp(_ machine: Target) {
+        machine.isDead = true
+        machineSwitch?.isDead = true
+        machineSwitch?.run(.sequence([.fadeOut(withDuration: 0.2), .removeFromParent()]))
+        burgerExplosion(.iceCreamMachine, at: machine.position)
+        machine.run(.sequence([.group([.scale(by: 1.3, duration: 0.15), .fadeOut(withDuration: 0.15)]), .removeFromParent()]))
+        showBanner("THE MACHINE GAVE UP.", subtitle: "NO SOFT SERVE TODAY.", font: Fonts.deadpan, size: 30,
+                   color: .white, duration: 1.4)
+        shake(16)
+    }
+
+    // MARK: Drive-thru speaker gamble
+
+    private func showSpeaker() {
+        guard isRunning, gameOverCountdown == nil else { return }
+        speakerActive = true
+        let w = size.width, h = size.height
+        speakerNode.removeAllActions()
+        speakerNode.removeAllChildren()
+        speakerNode.removeFromParent()
+        speakerNode.alpha = 1
+        speakerNode.zPosition = 40
+        hud.addChild(speakerNode)
+
+        let dim = SKSpriteNode(color: UIColor(white: 0, alpha: 0.6), size: size)
+        dim.position = CGPoint(x: w / 2, y: h / 2)
+        speakerNode.addChild(dim)
+
+        let texture = SpriteSystem.shared.texture(.driveThruSpeaker)
+        let box = SKSpriteNode(texture: texture)
+        box.size = sized(texture, width: min(w * 0.42, 210))
+        box.position = CGPoint(x: w / 2, y: h * 0.6)
+        speakerNode.addChild(box)
+        box.run(.repeatForever(.sequence([.rotate(toAngle: 0.02, duration: 0.07), .rotate(toAngle: -0.02, duration: 0.07)])))
+
+        let question = ShadowLabel(font: Fonts.deadpan, size: 21, color: .white)
+        question.text = "*kssshh* Would you like to\nSupersize your next wave? *krrk*"
+        question.setMultiline(maxWidth: w - 40)
+        question.position = CGPoint(x: w / 2, y: h * 0.37)
+        speakerNode.addChild(question)
+        // Distorted, crackling delivery
+        question.run(.repeatForever(.sequence([
+            .moveBy(x: 2, y: 0, duration: 0.04), .moveBy(x: -3, y: 1, duration: 0.04),
+            .moveBy(x: 1, y: -1, duration: 0.04), .fadeAlpha(to: 0.6, duration: 0.03), .fadeAlpha(to: 1, duration: 0.05)
+        ])))
+
+        let fine = ShadowLabel(font: Fonts.deadpan, size: 13, color: UIColor(white: 1, alpha: 0.8))
+        fine.text = "YES: 2X burgers, faster, 3X Greasy Gold.   NO: ...fine."
+        fine.setMultiline(maxWidth: w - 40)
+        fine.position = CGPoint(x: w / 2, y: h * 0.29)
+        speakerNode.addChild(fine)
+
+        for (button, title, fill, x) in [(speakerYes, "YES", ScenePalette.gold, w / 2 - 78),
+                                         (speakerNo, "NO", UIColor(red: 0.42, green: 0.24, blue: 0.12, alpha: 1), w / 2 + 78)] {
+            button.removeAllChildren()
+            button.fillColor = fill
+            button.strokeColor = UIColor(red: 0.2, green: 0.11, blue: 0.05, alpha: 1)
+            button.lineWidth = 3
+            button.position = CGPoint(x: x, y: h * 0.2)
+            let label = SKLabelNode(fontNamed: Fonts.western)
+            label.text = title
+            label.fontSize = 28
+            label.fontColor = title == "YES" ? UIColor(red: 0.2, green: 0.11, blue: 0.05, alpha: 1) : .white
+            label.verticalAlignmentMode = .center
+            label.zPosition = 1
+            button.addChild(label)
+            speakerNode.addChild(button)
+        }
+
+        SoundManager.shared.play(.speakerCrackle)
+        Haptics.shared.tap()
+    }
+
+    private func handleSpeakerTap(at point: CGPoint) {
+        if speakerYes.contains(point) {
+            chooseSupersize(true)
+        } else if speakerNo.contains(point) {
+            chooseSupersize(false)
+        }
+    }
+
+    private func chooseSupersize(_ yes: Bool) {
+        speakerActive = false
+        speakerNode.run(.sequence([.fadeOut(withDuration: 0.2), .removeFromParent()]))
+        if yes {
+            supersized = true
+            showBanner("SUPERSIZED.", subtitle: "2X BURGERS · FASTER · 3X GREASY GOLD", font: Fonts.western,
+                       size: 40, color: ScenePalette.gold, duration: 1.5)
+            SoundManager.shared.play(.speakerCrackle, rate: 1.3)
+            Haptics.shared.success()
+        } else {
+            showBanner("*sigh* \"Suit yourself.\"", subtitle: nil, font: Fonts.deadpan, size: 28,
+                       color: .white, duration: 1.6)
+            SoundManager.shared.play(.speakerSigh)
+            Haptics.shared.warning()
+            offendedSaladsLeft = Tuning.offendedSalads
+            offendedTimer = 1.2
+        }
+        updateHUD()
+    }
+
+    private func updateOffendedSalads(_ dt: CGFloat) {
+        guard offendedSaladsLeft > 0 else { return }
+        offendedTimer -= dt
+        guard offendedTimer <= 0 else { return }
+        offendedTimer = 0.55
+        offendedSaladsLeft -= 1
+
+        // Angry, offended salads that pace in front of you to block your shots.
+        let w = size.width
+        let fromLeft = Bool.random()
+        let width = w * 0.24
+        let baseY = groundY + (horizonY - groundY) * CGFloat.random(in: 0.55...1.2)
+        let salad = makeTarget(.salad, asset: .soggySalad, width: width, hp: 1, motion: .patrol(baseY: baseY))
+        salad.position = CGPoint(x: fromLeft ? -width : w + width, y: baseY)
+        salad.velocity = CGVector(dx: w * CGFloat.random(in: 0.18...0.3) * (fromLeft ? 1 : -1), dy: 0)
+        salad.color = UIColor(red: 1, green: 0.2, blue: 0.15, alpha: 1)
+        salad.colorBlendFactor = 0.3
+        salad.zPosition = 19
+        add(salad)
+        popup(["HMPH.", "RUDE.", "WE'RE HEALTHY.", "WOW. OKAY."].randomElement() ?? "HMPH.",
+              at: CGPoint(x: fromLeft ? width : w - width, y: baseY + 40), color: .white, size: 14)
+    }
+
     // MARK: Set 2 helpers
 
     /// Unlocks a badge (first time only) and, mid-run, shows it off.
@@ -2400,6 +2894,10 @@ final class GameScene: SKScene {
             streakLabel.isHidden = false
             streakLabel.fontColor = .white
             streakLabel.text = "STREAK \(streak)/\(Tuning.highNoonStreak)"
+        } else if supersized {
+            streakLabel.isHidden = false
+            streakLabel.fontColor = ScenePalette.gold
+            streakLabel.text = "SUPERSIZED · \(Tuning.supersizeGoldMultiplier)X GOLD"
         } else {
             streakLabel.isHidden = true
         }
