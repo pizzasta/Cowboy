@@ -19,28 +19,28 @@ A deadpan, hyper-realistic quick-draw arcade game for iPhone. Think gritty Weste
 | `YeehawPatty/WeaponShopView.swift` | The Greasy Gold weapon shop. |
 | `YeehawPatty/GameData.swift` | Saves high score, Greasy Gold, unlocked/equipped weapon and settings. Also holds the weapon catalog. |
 | `YeehawPatty/SoundManager.swift` | Optional sound hooks (AVFoundation) and haptics. |
+| `YeehawPatty.xcodeproj` | The ready-to-open Xcode project. |
+| `YeehawPatty/Assets.xcassets` | Where your PNG art and the app icon go. |
 | `YeehawPatty/SpriteAssets.swift` | The asset-ready sprite system. It uses your PNG if one is there, and draws a placeholder if not. |
 
 ---
 
-## Build checklist (Xcode 26, iOS 26 SDK)
+## Play it (Mac + Xcode 26)
 
-1. **Create the project.** Xcode → *File ▸ New ▸ Project…* → **iOS ▸ App** → Next.
-   - Product Name: `YeehawPatty`
-   - Interface: **SwiftUI**, Language: **Swift**, Testing System / Storage: **None**
-2. **Remove the template files.** In the Project navigator, delete `ContentView.swift` and the generated `YeehawPattyApp.swift` (choose *Move to Trash*).
-3. **Add the game files.** Drag all 7 `.swift` files from this repo's `YeehawPatty/` folder into the `YeehawPatty` group in Xcode. When asked, choose to **copy** the files (*Copy files to destination*) and make sure the **YeehawPatty** target is checked.
-4. **Target settings** (click the blue project icon ▸ *YeehawPatty* target ▸ **General**):
-   - **Minimum Deployments:** iOS **16.0**
-   - **Supported Destinations:** keep **iPhone**. Remove iPad and Mac (Designed for iPad) so the portrait lock is honored.
-   - **Device Orientation:** check **Portrait** only.
-   - **Status Bar Style:** tick *Hide during application launch* (optional).
-   - Under the **Info** tab, add `Requires full screen` (`UIRequiresFullScreen`) = `YES`.
-5. **Run it.** Pick an iPhone simulator or your phone and press ⌘R. You should land on the main menu with placeholder art. Tap **DRAW!**
-6. **Add your art** (optional, any time). See below.
-7. **Add your sounds** (optional, any time). See below.
+The repo includes a ready-made Xcode project, so there is nothing to set up by hand.
 
-> **If you see Swift 6 concurrency errors:** new Xcode 26 projects default to *Main Actor* isolation, which this code is written for. If your project is set differently, go to *Build Settings*, search "Default Actor Isolation" and set it to **MainActor**.
+1. **Download the code.** On GitHub, click the green **Code** button, then **Download ZIP**, and unzip it. If you use git, `git clone` works too.
+2. **Open the project.** Double-click **`YeehawPatty.xcodeproj`**.
+3. **Pick where to run it.** At the top of the Xcode window, choose an iPhone simulator, such as *iPhone 17 Pro*.
+4. **Press ⌘R** (or the ▶ Play button). The game opens on the main menu. Tap **DRAW!**
+
+**To play on your own iPhone:**
+1. Plug the phone in and select it at the top of Xcode.
+2. Click the blue **YeehawPatty** project icon, then go to *Signing & Capabilities* and choose your **Team** (sign in with your Apple ID if Xcode asks).
+3. If Xcode says the bundle identifier is taken, change `com.yeehawpatty.game` to something unique, such as `com.yourname.yeehawpatty`.
+4. The first time, your iPhone may ask you to trust the developer. Go to *Settings ▸ General ▸ VPN & Device Management*.
+
+The project is already set to iPhone only, portrait only, full screen, hidden status bar and iOS 16 or later. A placeholder app icon is included. Replace `YeehawPatty/Assets.xcassets/AppIcon.appiconset/AppIcon.png` with your own 1024 × 1024 PNG, which must have no transparency.
 
 ---
 
@@ -48,7 +48,7 @@ A deadpan, hyper-realistic quick-draw arcade game for iPhone. Think gritty Weste
 
 Each visual checks `Assets.xcassets` for an image with the **exact** name below. If it finds one, it uses it. Otherwise it draws a placeholder. You don't need to change any code.
 
-**How to add one:** make a transparent PNG, name it exactly as listed (e.g. `burger_classic.png`), and drag it into **Assets.xcassets** in Xcode. Xcode names the image set after the file. Rebuild.
+**How to add one:** make a transparent PNG, name it exactly as listed (e.g. `burger_classic.png`), and drag it onto **Assets.xcassets** in Xcode's left sidebar. Xcode names the image set after the file. Rebuild.
 
 | Asset name | What it should be | Suggested size |
 |---|---|---|
@@ -83,7 +83,7 @@ These are **optional extras**. The placeholders work fine, but you can override 
 
 ## Sound hooks
 
-Add any of these to the project, dragged in with the target checked. You can use `.wav`, `.mp3`, `.m4a`, `.caf` or `.aif`. Missing files are silently skipped.
+Drag any of these into the `YeehawPatty` folder in Xcode's left sidebar. You can use `.wav`, `.mp3`, `.m4a`, `.caf` or `.aif`. Missing files are silently skipped.
 
 | File name | When it plays |
 |---|---|
