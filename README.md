@@ -99,6 +99,8 @@ Drag any of these into the `YeehawPatty` folder in Xcode's left sidebar. You can
 | `sfx_high_noon_whistle` | HIGH NOON begins |
 | `sfx_spatula_clang` | Every swing of the Golden Spatula |
 | `bgm_western_loop` | Background music, looped |
+| `sfx_fever_start` | You shot the Ghost Pepper |
+| `bgm_fever_banjo` | FEVER-DREAM music: an aggressively fast, distorted banjo solo, looped |
 
 Audio uses the `.ambient` session. It mixes with the player's own music and respects the silent switch.
 
@@ -117,6 +119,14 @@ Audio uses the `.ambient` session. It mixes with the player's own music and resp
 - **Feral Tumbleweed:** rolls along the ground. It's a bonus target worth +15 pts and +2 Gold, and it's harmless if it gets away.
 - **Dreaded Ranch Dressing:** don't shoot it. If you do, ranch covers the screen for a few seconds and your streak resets. You don't lose a life.
 - **Winged Chili:** shoot it for instant HIGH NOON ("SPICY.").
+- **Ghost Pepper (Hot Sauce Hallucination):** a rare, blazing pepper streaks across the screen. Shoot it for **7 seconds of FEVER-DREAM and ×5 points**:
+  - The sunset turns into a neon space-desert, with a flickering fire border around the screen.
+  - Burgers grow googly eyes and tiny cowboy hats, and the boss becomes a multi-eyed horror. Everything swirls unpredictably.
+  - Every shot splatters neon sparks and rainbow condiments.
+  - The music switches to `bgm_fever_banjo`. If you haven't added that file, the regular loop plays sped up instead.
+  - No salads or ranch spawn. It's pure burger chaos.
+
+<p align="center"><img src="docs/fever_mockup.png" width="300" alt="FEVER-DREAM mode mockup"></p>
 - **Alvie** rocks in her chair beside the drive-thru and comments on your choices. **The pony** waits patiently with the order.
 
 ### Dumb achievement badges

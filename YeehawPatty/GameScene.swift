@@ -43,6 +43,11 @@ enum Tuning {
     static let ranchDuration: TimeInterval = 2.6    // how long ranch covers the screen
     static let noSaladsBadgeScore = 300
 
+    // Hot Sauce Hallucination
+    static let feverDuration: CGFloat = 7           // real-time seconds
+    static let feverMultiplier = 5
+    static let feverSwirl: CGFloat = 46             // how wildly targets swirl, in points
+
     static let maxTargetsOnScreen = 9
     static let touchSlop: CGFloat = 22              // extra forgiveness for thumbs
 }
@@ -63,6 +68,13 @@ private enum ScenePalette {
     static let twig = UIColor(red: 0.55, green: 0.38, blue: 0.20, alpha: 1)
     static let ranch = UIColor(red: 0.97, green: 0.95, blue: 0.86, alpha: 1)
     static let flame = UIColor(red: 1.00, green: 0.35, blue: 0.08, alpha: 1)
+    static let neon: [UIColor] = [
+        UIColor(red: 1.00, green: 0.10, blue: 0.60, alpha: 1),   // hot pink
+        UIColor(red: 0.20, green: 1.00, blue: 0.90, alpha: 1),   // cyan
+        UIColor(red: 0.70, green: 1.00, blue: 0.10, alpha: 1),   // lime
+        UIColor(red: 1.00, green: 0.85, blue: 0.10, alpha: 1),   // yellow
+        UIColor(red: 0.65, green: 0.30, blue: 1.00, alpha: 1)    // violet
+    ]
 }
 
 // MARK: - Delegate
@@ -84,6 +96,7 @@ enum TargetKind {
     case tumbleweed   // Feral Tumbleweed: rolls along the ground, bonus target
     case ranch        // Dreaded Ranch Dressing: shoot it and it gets EVERYWHERE
     case chili        // Winged chili power-up: instant HIGH NOON
+    case ghostPepper  // Hot Sauce Hallucination: 7 seconds of FEVER-DREAM, x5
 
     /// (points, Greasy Gold)
     var reward: (points: Int, gold: Int) {
@@ -96,6 +109,7 @@ enum TargetKind {
         case .tumbleweed:  return (15, 2)
         case .ranch:       return (0, 0)
         case .chili:       return (20, 2)
+        case .ghostPepper: return (50, 5)
         }
     }
 }
@@ -128,6 +142,11 @@ final class Target: SKSpriteNode {
     var minScale: CGFloat = 0.32
     var isDead = false
     var isCracked = false
+    /// The asset this target normally wears (fever mode swaps it temporarily).
+    var lookAsset: GameAsset = .burgerClassic
+    /// Fever-mode swirl currently added on top of the normal motion.
+    var appliedSwirl: CGVector = .zero
+    let swirlPhase = CGFloat.random(in: 0..<(2 * .pi))
 
     init(kind: TargetKind, texture: SKTexture, size: CGSize, hp: Int, motion: Motion) {
         self.kind = kind
@@ -295,6 +314,11 @@ final class GameScene: SKScene {
     private var shootPoseRemaining: CGFloat = 0
 
     private var isHighNoon: Bool { highNoonRemaining > 0 }
+    private var feverRemaining: CGFloat = 0
+    private var isFever: Bool { feverRemaining > 0 }
+    private var scoreMultiplier: Int { isFever ? Tuning.feverMultiplier : (isHighNoon ? 2 : 1) }
+    private let feverBackground = SKSpriteNode()
+    private let fireBorder = SKSpriteNode()
     private var isBossAlive: Bool { boss.map { !$0.isDead } ?? false }
 
     // MARK: Lifecycle
@@ -333,6 +357,11 @@ final class GameScene: SKScene {
         background.zPosition = -100
         world.addChild(background)
 
+        feverBackground.texture = art.texture(.backgroundFever)
+        feverBackground.zPosition = -99
+        feverBackground.alpha = 0
+        world.addChild(feverBackground)
+
         configureDust(farDust, near: false)
         world.addChild(farDust)
 
@@ -358,6 +387,12 @@ final class GameScene: SKScene {
         vignette.alpha = 0
         vignette.zPosition = 85
         addChild(vignette)
+
+        fireBorder.texture = art.fxTexture(.fireBorder)
+        fireBorder.alpha = 0
+        fireBorder.zPosition = 86
+        fireBorder.blendMode = .add
+        addChild(fireBorder)
 
         topBar.anchorPoint = CGPoint(x: 0.5, y: 0)
         bottomBar.anchorPoint = CGPoint(x: 0.5, y: 1)
@@ -466,6 +501,8 @@ final class GameScene: SKScene {
             background.size = CGSize(width: ts.width * s, height: ts.height * s)
         }
         background.position = center
+        feverBackground.size = background.size
+        feverBackground.position = center
         let horizonFraction = SpriteSystem.shared.hasCustomArt(.backgroundDesert)
             ? Tuning.horizonFromTop : Tuning.placeholderHorizonFromTop
         horizonY = background.position.y + background.size.height * (0.5 - horizonFraction)
@@ -502,6 +539,8 @@ final class GameScene: SKScene {
 
         // Overlays
         sepia.size = size
+        fireBorder.size = size
+        fireBorder.position = center
         sepia.position = center
         vignette.size = size
         vignette.position = center
@@ -571,6 +610,7 @@ final class GameScene: SKScene {
         bossPhase = .none
         boss = nil
         highNoonRemaining = 0
+        endFever(animated: false)
         timeScale = 1
         gameOverCountdown = nil
         lastDeathCause = .unknown
@@ -594,6 +634,7 @@ final class GameScene: SKScene {
         isRunning = false
         gameOverCountdown = nil
         highNoonRemaining = 0
+        endFever(animated: true)
         clearField()
         resetCowgirl()
         setLetterbox(false, animated: true)
@@ -641,7 +682,7 @@ final class GameScene: SKScene {
         let gdt = dt * timeScale
 
         // Golden sepia grade
-        let sepiaTarget: CGFloat = isHighNoon ? 1 : 0
+        let sepiaTarget: CGFloat = isHighNoon && !isFever ? 1 : 0
         sepiaAmount += (sepiaTarget - sepiaAmount) * min(1, dt * 5)
         applySepia()
 
@@ -669,6 +710,12 @@ final class GameScene: SKScene {
             updateHUD()
         }
 
+        if isFever {
+            feverRemaining -= dt
+            if feverRemaining <= 0 { endFever(animated: true) }
+            updateHUD()
+        }
+
         updateBoss(gdt)
         updateSpawning(gdt)
         updateTargets(gdt)
@@ -692,7 +739,7 @@ final class GameScene: SKScene {
         spawnTimer -= dt
         guard spawnTimer <= 0 else { return }
 
-        let base = max(0.48, 1.3 - elapsed * 0.009)
+        let base = max(0.48, 1.3 - elapsed * 0.009) * (isFever ? 0.55 : 1)
         spawnTimer = isBossAlive ? base * 2.8 : base * CGFloat.random(in: 0.75...1.25)
 
         guard targets.count < Tuning.maxTargetsOnScreen else { return }
@@ -706,11 +753,19 @@ final class GameScene: SKScene {
         let saladChance: CGFloat = elapsed > 6 ? 0.12 : 0
         let fryChance: CGFloat = 0.08
         let doubleChance: CGFloat = elapsed > 12 ? min(0.3, 0.12 + elapsed * 0.002) : 0
+        // FEVER-DREAM: pure burger chaos, no hazards.
+        if isFever {
+            let pick = CGFloat.random(in: 0..<1)
+            spawn(pick < 0.55 ? .classic : (pick < 0.85 ? .doubleBacon : .curlyFry))
+            return
+        }
+
         // Set 2 extras get their own roll so the burger mix stays the same.
         let extraRoll = CGFloat.random(in: 0..<1)
         if elapsed > 8, extraRoll < 0.08 { spawn(.tumbleweed); return }
         if elapsed > 15, extraRoll >= 0.08, extraRoll < 0.13 { spawn(.ranch); return }
         if elapsed > 10, !isHighNoon, extraRoll >= 0.13, extraRoll < 0.165 { spawn(.chili); return }
+        if elapsed > 20, extraRoll >= 0.165, extraRoll < 0.19 { spawn(.ghostPepper); return }
 
         let roll = CGFloat.random(in: 0..<1)
 
@@ -726,8 +781,29 @@ final class GameScene: SKScene {
     }
 
     private func makeTarget(_ kind: TargetKind, asset: GameAsset, width: CGFloat, hp: Int, motion: Target.Motion) -> Target {
+        let worn = isFever ? (feverAsset(for: kind) ?? asset) : asset
+        let texture = SpriteSystem.shared.texture(worn)
+        let target = Target(kind: kind, texture: texture, size: sized(texture, width: width), hp: hp, motion: motion)
+        target.lookAsset = asset
+        return target
+    }
+
+    /// Googly-eyed, hat-wearing, multi-eyed hallucination versions.
+    private func feverAsset(for kind: TargetKind) -> GameAsset? {
+        switch kind {
+        case .classic:     return .feverBurger
+        case .doubleBacon: return .feverBurgerAlt
+        case .boss:        return .feverDouble
+        default:           return nil
+        }
+    }
+
+    /// Re-skins a live target for (or back from) FEVER-DREAM mode, keeping its width.
+    private func applyLook(_ target: Target) {
+        let asset = isFever ? (feverAsset(for: target.kind) ?? target.lookAsset) : target.lookAsset
         let texture = SpriteSystem.shared.texture(asset)
-        return Target(kind: kind, texture: texture, size: sized(texture, width: width), hp: hp, motion: motion)
+        target.texture = texture
+        target.size = sized(texture, width: target.baseSize.width)
     }
 
     private func add(_ target: Target) {
@@ -833,6 +909,25 @@ final class GameScene: SKScene {
             target.zPosition = 15
             add(target)
 
+        case .ghostPepper:
+            // Rare, fast and blazing. Blink and you miss the hallucination.
+            let width = w * 0.22
+            let fromLeft = Bool.random()
+            let speed = w / CGFloat.random(in: 1.3...1.7) * (fromLeft ? 1 : -1)
+            let baseY = h * CGFloat.random(in: 0.5...0.78)
+            let target = makeTarget(.ghostPepper, asset: .powerupGhostPepper, width: width, hp: 1,
+                                    motion: .zip(speed: speed, baseY: baseY, amplitude: 28, frequency: 6))
+            target.position = CGPoint(x: fromLeft ? -width : w + width, y: baseY)
+            target.xScale = fromLeft ? -1 : 1      // the art faces left
+            target.color = UIColor(red: 1, green: 0.15, blue: 0.05, alpha: 1)
+            target.zPosition = 16
+            add(target)
+            let pulse = SKAction.sequence([
+                .colorize(withColorBlendFactor: 0.45, duration: 0.15),
+                .colorize(withColorBlendFactor: 0.05, duration: 0.15)
+            ])
+            target.run(.repeatForever(pulse), withKey: "pulse")
+
         case .boss:
             spawnBoss()
         }
@@ -845,6 +940,10 @@ final class GameScene: SKScene {
 
         for target in targets where !target.isDead {
             target.age += dt
+            // Remove last frame's fever swirl so the real motion stays on course.
+            target.position.x -= target.appliedSwirl.dx
+            target.position.y -= target.appliedSwirl.dy
+            target.appliedSwirl = .zero
 
             switch target.motion {
             case let .road(startX, endX, duration):
@@ -870,7 +969,7 @@ final class GameScene: SKScene {
             case let .zip(speed, baseY, amplitude, frequency):
                 target.position.x += speed * dt
                 target.position.y = baseY + sin(target.age * frequency) * amplitude
-                if target.kind == .salad || target.kind == .chili {
+                if target.kind == .salad || target.kind == .chili || target.kind == .ghostPepper {
                     target.zRotation = sin(target.age * 2.2) * 0.08
                 } else {
                     target.zRotation += target.spin * dt
@@ -880,6 +979,17 @@ final class GameScene: SKScene {
                     target.isDead = true
                     target.removeFromParent()
                 }
+            }
+        }
+
+        if isFever {
+            for target in targets where !target.isDead && target.kind != .ghostPepper {
+                let amp = Tuning.feverSwirl
+                let swirl = CGVector(dx: cos(target.age * 5.3 + target.swirlPhase) * amp,
+                                     dy: sin(target.age * 7.1 + target.swirlPhase) * amp * 0.7)
+                target.position.x += swirl.dx
+                target.position.y += swirl.dy
+                target.appliedSwirl = swirl
             }
         }
 
@@ -987,7 +1097,7 @@ final class GameScene: SKScene {
             crack(target, at: point)
         case .ranch:
             shotTheRanch(target)
-        case .classic, .doubleBacon, .curlyFry, .tumbleweed, .chili:
+        case .classic, .doubleBacon, .curlyFry, .tumbleweed, .chili, .ghostPepper:
             destroy(target, at: point)
         }
     }
@@ -1037,7 +1147,7 @@ final class GameScene: SKScene {
     private func destroy(_ target: Target, at point: CGPoint) {
         target.isDead = true
 
-        let multiplier = isHighNoon ? 2 : 1
+        let multiplier = scoreMultiplier
         let reward = target.kind.reward
         addScore(reward.points * multiplier, gold: reward.gold, at: target.position)
         streak += 1
@@ -1066,7 +1176,9 @@ final class GameScene: SKScene {
             ]))
         }
 
-        if target.kind == .chili {
+        if target.kind == .ghostPepper {
+            startFever()
+        } else if target.kind == .chili {
             startHighNoon(spicy: true)
         } else {
             checkHighNoon()
@@ -1145,8 +1257,11 @@ final class GameScene: SKScene {
     private func addScore(_ points: Int, gold: Int, at position: CGPoint) {
         score += points
         goldEarned += gold
-        let text = isHighNoon ? "+\(points) 2X" : "+\(points)"
-        popup(text, at: position, color: isHighNoon ? ScenePalette.gold : .white, size: 26)
+        let multiplier = scoreMultiplier
+        let text = multiplier > 1 ? "+\(points) x\(multiplier)" : "+\(points)"
+        let color: UIColor = isFever ? ScenePalette.neon.randomElement() ?? ScenePalette.gold
+            : (isHighNoon ? ScenePalette.gold : .white)
+        popup(text, at: position, color: color, size: isFever ? 32 : 26)
         if gold > 0 {
             goldLabel.removeAction(forKey: "pulse")
             goldLabel.setScale(1)
@@ -1188,6 +1303,7 @@ final class GameScene: SKScene {
     private func triggerGameOver() {
         gameOverCountdown = 1.8
         highNoonRemaining = 0
+        endFever(animated: true)
         bossBar.isHidden = true
         setLetterbox(true, animated: true)
 
@@ -1256,6 +1372,69 @@ final class GameScene: SKScene {
 
     // MARK: HIGH NOON
 
+    // MARK: Hot Sauce Hallucination
+
+    private func startFever() {
+        guard gameOverCountdown == nil else { return }
+        let wasFever = isFever
+        feverRemaining = Tuning.feverDuration
+        streak = 0
+
+        // FEVER-DREAM replaces HIGH NOON's letterbox and sepia.
+        if isHighNoon {
+            highNoonRemaining = 0
+            setLetterbox(false, animated: true)
+        }
+
+        feverBackground.removeAction(forKey: "fade")
+        feverBackground.run(.fadeAlpha(to: 1, duration: 0.35), withKey: "fade")
+
+        fireBorder.removeAllActions()
+        fireBorder.alpha = 1
+        let flicker = SKAction.sequence([
+            .group([.fadeAlpha(to: 0.7, duration: 0.08), .scale(to: 1.015, duration: 0.08)]),
+            .group([.fadeAlpha(to: 1.0, duration: 0.1), .scale(to: 1.0, duration: 0.1)])
+        ])
+        fireBorder.run(.repeatForever(flicker), withKey: "flicker")
+
+        if !wasFever {
+            targets.filter { !$0.isDead }.forEach(applyLook)
+            if let boss, !boss.isDead { applyLook(boss) }
+            SoundManager.shared.play(.feverStart)
+            SoundManager.shared.play(.highNoonWhistle, volume: 0.8, rate: 1.6)
+            SoundManager.shared.setFeverMusic(true)
+            alvieSays("Alvie has seen things.")
+        }
+        Haptics.shared.success()
+        Haptics.shared.bossHit()
+        shake(26)
+        flashVignette(strength: 0.6, hold: 0.1)
+        showBanner("FEVER-DREAM TIME!", subtitle: "x\(Tuning.feverMultiplier)!!", font: Fonts.western, size: 40,
+                   color: ScenePalette.gold, duration: 1.8)
+        updateHUD()
+    }
+
+    private func endFever(animated: Bool) {
+        let wasFever = isFever
+        feverRemaining = 0
+        fireBorder.removeAllActions()
+        feverBackground.removeAction(forKey: "fade")
+        if animated {
+            fireBorder.run(.fadeOut(withDuration: 0.4))
+            feverBackground.run(.fadeAlpha(to: 0, duration: 0.6), withKey: "fade")
+        } else {
+            fireBorder.alpha = 0
+            fireBorder.setScale(1)
+            feverBackground.alpha = 0
+        }
+        SoundManager.shared.setFeverMusic(false)
+        if wasFever {
+            targets.filter { !$0.isDead }.forEach(applyLook)
+            if let boss, !boss.isDead { applyLook(boss) }
+        }
+        updateHUD()
+    }
+
     private func checkHighNoon() {
         guard !isHighNoon, streak >= Tuning.highNoonStreak else { return }
         startHighNoon(spicy: false)
@@ -1263,7 +1442,7 @@ final class GameScene: SKScene {
 
     /// Starts (or, for the chili, refreshes) HIGH NOON.
     private func startHighNoon(spicy: Bool) {
-        guard gameOverCountdown == nil else { return }
+        guard gameOverCountdown == nil, !isFever else { return }
         streak = 0
         highNoonRemaining = Tuning.highNoonDuration
         setLetterbox(true, animated: true)
@@ -1365,7 +1544,7 @@ final class GameScene: SKScene {
 
     private func damageBoss(_ target: Target, at point: CGPoint) {
         target.hp -= 1
-        score += 5 * (isHighNoon ? 2 : 1)
+        score += 5 * scoreMultiplier
 
         target.removeAction(forKey: "flash")
         target.color = .white
@@ -1394,7 +1573,7 @@ final class GameScene: SKScene {
 
     private func defeatBoss(_ target: Target) {
         target.isDead = true
-        let multiplier = isHighNoon ? 2 : 1
+        let multiplier = scoreMultiplier
         let reward = TargetKind.boss.reward
         addScore(reward.points * multiplier, gold: reward.gold, at: target.position)
         streak += 3
@@ -1459,7 +1638,7 @@ final class GameScene: SKScene {
         path.move(to: start)
         path.addLine(to: end)
         let line = SKShapeNode(path: path)
-        line.strokeColor = weapon.flashColor
+        line.strokeColor = isFever ? (ScenePalette.neon.randomElement() ?? weapon.flashColor) : weapon.flashColor
         line.lineCap = .round
         switch weapon {
         case .ketchupCannon: line.lineWidth = 6
@@ -1473,6 +1652,21 @@ final class GameScene: SKScene {
     }
 
     private func weaponSplat(at point: CGPoint, scale: CGFloat) {
+        if isFever {
+            // Neon sparks and rainbow condiments.
+            let dot = SpriteSystem.shared.fxTexture(.softDot)
+            for color in ScenePalette.neon {
+                spawnDebris(dot, at: point, count: 3, width: size.width * 0.035, speed: 250...800, tint: color)
+            }
+            for _ in 0..<3 {
+                let spread: CGFloat = 50
+                splatDecal(at: CGPoint(x: point.x + CGFloat.random(in: -spread...spread),
+                                       y: point.y + CGFloat.random(in: -spread...spread)),
+                           style: Bool.random() ? .ketchup : .mustard, scale: 0.7 * scale,
+                           tint: ScenePalette.neon.randomElement())
+            }
+            return
+        }
         if weapon == .goldenSpatula {
             spawnDebris(SpriteSystem.shared.fxTexture(.softDot), at: point, count: 8,
                         width: size.width * 0.03, speed: 300...700, tint: ScenePalette.silver)
@@ -1487,7 +1681,7 @@ final class GameScene: SKScene {
         }
     }
 
-    private func splatDecal(at point: CGPoint, style: SplatStyle, scale: CGFloat) {
+    private func splatDecal(at point: CGPoint, style: SplatStyle, scale: CGFloat, tint: UIColor? = nil) {
         let asset: GameAsset
         switch style {
         case .ketchup: asset = .splatKetchup
@@ -1502,6 +1696,11 @@ final class GameScene: SKScene {
         splat.zRotation = CGFloat.random(in: 0..<(2 * .pi))
         splat.zPosition = -5
         splat.alpha = 0.92
+        if let tint {
+            splat.color = tint
+            splat.colorBlendFactor = 0.85
+            splat.blendMode = .add
+        }
         splat.setScale(0.35)
         fxLayer.addChild(splat)
         splat.run(.sequence([
@@ -1547,6 +1746,11 @@ final class GameScene: SKScene {
         case .chili:
             spawnDebris(dot, at: point, count: n(18), width: w * 0.04, speed: 200...700, tint: ScenePalette.gold)
             spawnDebris(dot, at: point, count: n(8), width: w * 0.04, speed: 200...700, tint: ScenePalette.flame)
+        case .ghostPepper:
+            spawnDebris(dot, at: point, count: n(24), width: w * 0.05, speed: 300...900, tint: ScenePalette.flame)
+            for color in ScenePalette.neon {
+                spawnDebris(dot, at: point, count: n(4), width: w * 0.04, speed: 300...900, tint: color)
+            }
         }
     }
 
@@ -1727,7 +1931,11 @@ final class GameScene: SKScene {
             hat.alpha = i < lives ? 1 : 0.2
         }
 
-        if isHighNoon {
+        if isFever {
+            streakLabel.isHidden = false
+            streakLabel.fontColor = ScenePalette.neon.randomElement() ?? ScenePalette.gold
+            streakLabel.text = "FEVER-DREAM · x\(Tuning.feverMultiplier) · \(Int(feverRemaining.rounded(.up)))"
+        } else if isHighNoon {
             streakLabel.isHidden = false
             streakLabel.fontColor = ScenePalette.gold
             streakLabel.text = "HIGH NOON · 2X · \(Int(highNoonRemaining.rounded(.up)))"

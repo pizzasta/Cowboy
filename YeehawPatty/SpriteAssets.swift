@@ -50,6 +50,13 @@ enum GameAsset: String, CaseIterable {
     case badgeBurgerBrawler    = "badge_burger_brawler"
     case signScore             = "sign_score"
     case signWantedGold        = "sign_wanted_gold"
+
+    // Hot Sauce Hallucination (FEVER-DREAM mode)
+    case backgroundFever       = "bg_fever"
+    case feverBurger           = "fever_burger"
+    case feverBurgerAlt        = "fever_burger_alt"
+    case feverDouble           = "fever_double"
+    case powerupGhostPepper    = "powerup_ghost_pepper"
 }
 
 /// Internal effect textures that are always generated in code.
@@ -58,6 +65,7 @@ enum FXTexture: CaseIterable {
     case vignette
     case crack
     case ranchSplat
+    case fireBorder
 }
 
 // MARK: - Loader
@@ -170,6 +178,16 @@ enum PlaceholderArt {
         case .badgeBurgerBrawler:    return emoji("🍔", CGSize(width: 160, height: 160))
         case .signScore:             return emoji("🪧", CGSize(width: 120, height: 160))
         case .signWantedGold:        return emoji("🪧", CGSize(width: 120, height: 160))
+        case .backgroundFever:
+            return render(CGSize(width: 750, height: 1624), scale: 1) { ctx, size in
+                linear(ctx, in: CGRect(origin: .zero, size: size),
+                       colors: [rgb(0.07, 0.02, 0.16), rgb(0.45, 0.08, 0.55), rgb(1.0, 0.35, 0.55), rgb(1.0, 0.7, 0.3), rgb(0.55, 0.15, 0.45)],
+                       locations: [0, 0.3, 0.55, 0.62, 1])
+            }
+        case .feverBurger:           return emoji("🍔", CGSize(width: 180, height: 180))
+        case .feverBurgerAlt:        return emoji("🍔", CGSize(width: 200, height: 200))
+        case .feverDouble:           return emoji("👁️", CGSize(width: 300, height: 380))
+        case .powerupGhostPepper:    return emoji("🌶️", CGSize(width: 180, height: 160))
         }
     }
 
@@ -188,6 +206,12 @@ enum PlaceholderArt {
             }
         case .crack:
             return render(CGSize(width: 100, height: 100), drawCrack)
+        case .fireBorder:
+            return render(CGSize(width: 300, height: 600), scale: 1) { ctx, size in
+                radial(ctx, center: CGPoint(x: size.width / 2, y: size.height / 2), from: 0, to: 345,
+                       colors: [rgb(1, 0.3, 0, 0), rgb(1, 0.35, 0.02, 0), rgb(1, 0.45, 0.05, 0.75), rgb(1, 0.85, 0.3, 1)],
+                       locations: [0, 0.62, 0.86, 1], extend: true)
+            }
         case .ranchSplat:
             return render(CGSize(width: 220, height: 220)) { ctx, size in
                 drawSplat(ctx, size, color: rgb(0.97, 0.95, 0.86), seed: 3.7)

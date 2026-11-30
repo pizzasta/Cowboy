@@ -18,6 +18,7 @@ enum SoundEffect: String, CaseIterable {
     case saladFail       = "sfx_salad_fail"
     case highNoonWhistle = "sfx_high_noon_whistle"
     case spatulaClang    = "sfx_spatula_clang"
+    case feverStart      = "sfx_fever_start"
 }
 
 // MARK: - SoundManager
@@ -27,6 +28,9 @@ final class SoundManager {
     static let shared = SoundManager()
 
     static let musicName = "bgm_western_loop"
+    /// Optional: an aggressively fast, distorted banjo solo for FEVER-DREAM mode.
+    /// If it's missing, the regular loop just plays faster.
+    static let feverMusicName = "bgm_fever_banjo"
 
     private let supportedExtensions = ["wav", "mp3", "m4a", "caf", "aif", "aiff"]
     private let voicesPerEffect = 4
@@ -38,6 +42,10 @@ final class SoundManager {
     private var music: AVAudioPlayer?
     private var musicMissing = false
     private var musicWanted = false
+
+    private var feverMusic: AVAudioPlayer?
+    private var feverMusicMissing = false
+    private var isFeverMusic = false
 
     private let musicVolume: Float = 0.45
     private let duckedMusicVolume: Float = 0.15
@@ -116,12 +124,51 @@ final class SoundManager {
         music?.setVolume(ducked ? duckedMusicVolume : musicVolume, fadeDuration: 0.4)
     }
 
+    /// Switches into (or out of) the FEVER-DREAM banjo frenzy.
+    func setFeverMusic(_ on: Bool) {
+        guard on != isFeverMusic else { return }
+        isFeverMusic = on
+        guard isEnabled, musicWanted else { return }
+
+        if on {
+            if let banjo = loadFeverMusic() {
+                music?.pause()
+                banjo.currentTime = 0
+                banjo.volume = musicVolume
+                banjo.play()
+            } else {
+                music?.rate = 1.45
+            }
+        } else {
+            feverMusic?.stop()
+            if let music {
+                music.rate = 1.0
+                if !music.isPlaying { music.play() }
+            }
+        }
+    }
+
+    private func loadFeverMusic() -> AVAudioPlayer? {
+        if let feverMusic { return feverMusic }
+        if feverMusicMissing { return nil }
+        guard let url = url(named: Self.feverMusicName),
+              let player = try? AVAudioPlayer(contentsOf: url) else {
+            feverMusicMissing = true
+            return nil
+        }
+        player.numberOfLoops = -1
+        player.prepareToPlay()
+        feverMusic = player
+        return player
+    }
+
     /// Called when the player toggles sound in the menu.
     func applySettings() {
         if isEnabled {
             if musicWanted { startMusic() }
         } else {
             music?.pause()
+            feverMusic?.stop()
         }
     }
 
@@ -135,6 +182,7 @@ final class SoundManager {
         }
         player.numberOfLoops = -1
         player.volume = musicVolume
+        player.enableRate = true
         player.prepareToPlay()
         music = player
         return player
