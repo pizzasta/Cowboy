@@ -7,6 +7,11 @@ A deadpan, hyper-realistic quick-draw arcade game for iPhone. Think gritty Weste
 - **No third-party packages, no SDKs, no servers.** Works fully offline. Saves to `UserDefaults`.
 - Playable right away with drawn placeholder art. Drop in photorealistic PNGs to get the full joke.
 
+
+<p align="center"><img src="docs/screen_mockup.png" width="300" alt="Yeehaw Patty gameplay mockup"></p>
+
+**The art is already installed.** The backdrop, Yeehaw Patty, all three burgers, the curly fry, the salad and the splatter effects are in `YeehawPatty/Assets.xcassets`. To swap any of them, replace the PNG in its image set with one of the same name.
+
 ---
 
 ## Files
@@ -74,8 +79,8 @@ These are **optional extras**. The placeholders work fine, but you can override 
 | `icon_cowboy_hat` | The tiny cowboy hats that show your lives |
 
 **Lining up your art.** Two values at the top of `GameScene.swift` → `enum Tuning` control this:
-- `horizonFromTop`: where the road meets the horizon in `bg_desert_sunset`, from 0 (top) to 1 (bottom). Default `0.42`.
-- `muzzleOffset`: where the revolver tip is in `cowgirl_shoot`. `x` is measured from the center (+ is right). `y` is measured from her feet (0) to the top of her hat (1). Default `(0.36, 0.885)`.
+- `horizonFromTop`: where the road meets the horizon in `bg_desert_sunset`, from 0 (top) to 1 (bottom). It's set to `0.64` for the current backdrop.
+- `muzzleOffset`: where the revolver tip is in `cowgirl_shoot`. `x` is measured from the center (+ is right). `y` is measured from her feet (0) to the top of her hat (1). It's set to `(0.36, 0.86)` for the current art, which is her right revolver.
 
 **Art tips:** Generate dramatic, studio-lit, hyper-realistic images. Have the cowgirl stare straight ahead like a movie poster, and make the burgers glossy like a commercial. Remove the backgrounds (Canva works), then export as PNG.
 

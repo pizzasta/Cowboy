@@ -53,12 +53,16 @@ final class SpriteSystem {
     private var images: [GameAsset: UIImage] = [:]
     private var textures: [GameAsset: SKTexture] = [:]
     private var fxTextures: [FXTexture: SKTexture] = [:]
+    private var customArt: [GameAsset: Bool] = [:]
 
     private init() {}
 
     /// `true` when a real PNG with this name exists in the asset catalog / bundle.
     func hasCustomArt(_ asset: GameAsset) -> Bool {
-        UIImage(named: asset.rawValue) != nil
+        if let known = customArt[asset] { return known }
+        let found = UIImage(named: asset.rawValue) != nil
+        customArt[asset] = found
+        return found
     }
 
     func image(_ asset: GameAsset) -> UIImage {

@@ -23,12 +23,18 @@ enum Tuning {
     static let highNoonTimeScale: CGFloat = 0.35    // slow-mo factor
 
     /// Where the road meets the horizon, measured from the TOP of `bg_desert_sunset` (0...1).
-    /// Match this to your background art.
-    static let horizonFromTop: CGFloat = 0.42
+    /// Match this to your background art. (The built-in placeholder uses its own value.)
+    static let horizonFromTop: CGFloat = 0.64
+    static let placeholderHorizonFromTop: CGFloat = 0.42
 
     /// Revolver tip inside `cowgirl_shoot`, as a fraction of the sprite:
     /// x from the center (+ = right), y from the feet (0 = feet, 1 = top of hat).
-    static let muzzleOffset = CGPoint(x: 0.36, y: 0.885)
+    static let muzzleOffset = CGPoint(x: 0.36, y: 0.86)
+    static let placeholderMuzzleOffset = CGPoint(x: 0.36, y: 0.885)
+
+    /// Cowgirl width as a fraction of screen width, and a cap in points.
+    static let cowgirlWidthFraction: CGFloat = 0.46
+    static let cowgirlMaxWidth: CGFloat = 240
 
     static let maxTargetsOnScreen = 9
     static let touchSlop: CGFloat = 22              // extra forgiveness for thumbs
@@ -413,10 +419,12 @@ final class GameScene: SKScene {
             background.size = CGSize(width: ts.width * s, height: ts.height * s)
         }
         background.position = center
-        horizonY = background.position.y + background.size.height * (0.5 - Tuning.horizonFromTop)
+        let horizonFraction = SpriteSystem.shared.hasCustomArt(.backgroundDesert)
+            ? Tuning.horizonFromTop : Tuning.placeholderHorizonFromTop
+        horizonY = background.position.y + background.size.height * (0.5 - horizonFraction)
 
         // Cowgirl, bottom center
-        cowgirlWidth = min(w * 0.36, 200)
+        cowgirlWidth = min(w * Tuning.cowgirlWidthFraction, Tuning.cowgirlMaxWidth)
         applyPose(shooting: shootPoseRemaining > 0)
         cowgirl.position = CGPoint(x: w / 2, y: insets.bottom + 6)
         groundY = cowgirl.position.y + cowgirl.size.height * 0.5
@@ -479,8 +487,9 @@ final class GameScene: SKScene {
     }
 
     private var muzzlePoint: CGPoint {
-        CGPoint(x: cowgirl.position.x + cowgirl.size.width * Tuning.muzzleOffset.x,
-                y: cowgirl.position.y + cowgirl.size.height * Tuning.muzzleOffset.y)
+        let offset = SpriteSystem.shared.hasCustomArt(.cowgirlShoot) ? Tuning.muzzleOffset : Tuning.placeholderMuzzleOffset
+        return CGPoint(x: cowgirl.position.x + cowgirl.size.width * offset.x,
+                       y: cowgirl.position.y + cowgirl.size.height * offset.y)
     }
 
     // MARK: Run control (called from SwiftUI)
