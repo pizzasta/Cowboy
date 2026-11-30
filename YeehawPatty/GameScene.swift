@@ -1,0 +1,1506 @@
+//
+//  GameScene.swift
+//  Yeehaw Patty — Cowgirl vs. Cheeseburger
+//
+//  The quick-draw arcade loop: targets, shooting, HIGH NOON, boss waves,
+//  particles, screen shake and the HUD.
+//
+
+import SpriteKit
+import UIKit
+
+// MARK: - Tuning knobs
+
+enum Tuning {
+    static let startingLives = 3
+
+    static let bossInterval: CGFloat = 30          // seconds of play between bosses
+    static let bossWarningDuration: CGFloat = 2.6
+    static let bossHP = 15
+
+    static let highNoonStreak = 10
+    static let highNoonDuration: CGFloat = 5        // real-time seconds
+    static let highNoonTimeScale: CGFloat = 0.35    // slow-mo factor
+
+    /// Where the road meets the horizon, measured from the TOP of `bg_desert_sunset` (0...1).
+    /// Match this to your background art.
+    static let horizonFromTop: CGFloat = 0.42
+
+    /// Revolver tip inside `cowgirl_shoot`, as a fraction of the sprite:
+    /// x from the center (+ = right), y from the feet (0 = feet, 1 = top of hat).
+    static let muzzleOffset = CGPoint(x: 0.36, y: 0.885)
+
+    static let maxTargetsOnScreen = 9
+    static let touchSlop: CGFloat = 22              // extra forgiveness for thumbs
+}
+
+enum Fonts {
+    static let western = "Copperplate-Bold"
+    static let deadpan = "AmericanTypewriter-Bold"
+}
+
+private enum ScenePalette {
+    static let gold = UIColor(red: 1.0, green: 0.80, blue: 0.30, alpha: 1)
+    static let silver = UIColor(red: 0.88, green: 0.90, blue: 0.96, alpha: 1)
+    static let bloodRed = UIColor(red: 0.55, green: 0.04, blue: 0.03, alpha: 1)
+    static let crumb = UIColor(red: 0.88, green: 0.60, blue: 0.30, alpha: 1)
+    static let dust = UIColor(red: 0.85, green: 0.70, blue: 0.50, alpha: 1)
+    static let bacon = UIColor(red: 0.62, green: 0.18, blue: 0.10, alpha: 1)
+    static let sadGreen = UIColor(red: 0.50, green: 0.55, blue: 0.32, alpha: 1)
+}
+
+// MARK: - Delegate
+
+@MainActor
+protocol GameSceneDelegate: AnyObject {
+    func gameSceneDidEnd(score: Int, goldEarned: Int, epitaph: String)
+    func gameSceneDidRequestPause()
+}
+
+// MARK: - Targets
+
+enum TargetKind {
+    case classic
+    case doubleBacon
+    case curlyFry
+    case salad
+    case boss
+
+    /// (points, Greasy Gold)
+    var reward: (points: Int, gold: Int) {
+        switch self {
+        case .classic:     return (10, 1)
+        case .doubleBacon: return (25, 3)
+        case .curlyFry:    return (50, 5)
+        case .boss:        return (250, 15)
+        case .salad:       return (0, 0)
+        }
+    }
+}
+
+enum DeathCause {
+    case classic, doubleBacon, boss, salad, unknown
+}
+
+final class Target: SKSpriteNode {
+    enum Motion {
+        /// Charges down the dusty road from the horizon toward the cowgirl.
+        case road(startX: CGFloat, endX: CGFloat, duration: CGFloat)
+        /// Lobbed across the sky on a ballistic arc that lands on the cowgirl.
+        case lob(gravity: CGFloat)
+        /// Flies straight across the screen with a wobble (fries, salads). Harmless if it escapes.
+        case zip(speed: CGFloat, baseY: CGFloat, amplitude: CGFloat, frequency: CGFloat)
+    }
+
+    let kind: TargetKind
+    let motion: Motion
+    let maxHP: Int
+    let baseSize: CGSize
+    let baseRadius: CGFloat
+
+    var hp: Int
+    var progress: CGFloat = 0
+    var velocity: CGVector = .zero
+    var spin: CGFloat = 0
+    var age: CGFloat = 0
+    var minScale: CGFloat = 0.32
+    var isDead = false
+    var isCracked = false
+
+    init(kind: TargetKind, texture: SKTexture, size: CGSize, hp: Int, motion: Motion) {
+        self.kind = kind
+        self.motion = motion
+        self.hp = hp
+        self.maxHP = hp
+        self.baseSize = size
+        self.baseRadius = (size.width + size.height) / 4
+        super.init(texture: texture, color: .white, size: size)
+    }
+
+    required init?(coder aDecoder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+}
+
+// MARK: - Labels
+
+/// An SKLabelNode with a hard drop shadow so text reads over bright desert skies.
+final class ShadowLabel: SKNode {
+    private let main = SKLabelNode()
+    private let shadow = SKLabelNode()
+
+    init(font: String, size: CGFloat, color: UIColor,
+         align: SKLabelHorizontalAlignmentMode = .center,
+         vertical: SKLabelVerticalAlignmentMode = .center) {
+        super.init()
+        for label in [shadow, main] {
+            label.fontName = font
+            label.fontSize = size
+            label.horizontalAlignmentMode = align
+            label.verticalAlignmentMode = vertical
+            addChild(label)
+        }
+        shadow.fontColor = UIColor(white: 0, alpha: 0.75)
+        shadow.position = CGPoint(x: 2, y: -2)
+        shadow.zPosition = -0.1
+        main.fontColor = color
+    }
+
+    required init?(coder aDecoder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    var text: String {
+        get { main.text ?? "" }
+        set {
+            main.text = newValue
+            shadow.text = newValue
+        }
+    }
+
+    var fontColor: UIColor? {
+        get { main.fontColor }
+        set { main.fontColor = newValue }
+    }
+
+    func setMultiline(maxWidth: CGFloat) {
+        for label in [main, shadow] {
+            label.numberOfLines = 0
+            label.preferredMaxLayoutWidth = maxWidth
+        }
+    }
+}
+
+// MARK: - Debris particles
+
+private struct Debris {
+    let node: SKSpriteNode
+    var velocity: CGVector
+    let spin: CGFloat
+    var life: CGFloat
+}
+
+// MARK: - GameScene
+
+final class GameScene: SKScene {
+
+    weak var gameDelegate: GameSceneDelegate?
+
+    /// Set by the SwiftUI layer. Freezes gameplay without killing ambient effects.
+    var isGameplayPaused = false
+
+    // Layers
+    private let world = SKNode()          // everything that shakes
+    private let targetLayer = SKNode()
+    private let fxLayer = SKNode()
+    private let hud = SKNode()
+    private let bannerLayer = SKNode()
+
+    // Scenery
+    private let background = SKSpriteNode()
+    private let cowgirl = SKSpriteNode()
+    private let farDust = SKEmitterNode()
+    private let nearDust = SKEmitterNode()
+
+    // Cinematic overlays
+    private let sepia = SKSpriteNode(color: .white, size: CGSize(width: 1, height: 1))
+    private let vignette = SKSpriteNode()
+    private let topBar = SKSpriteNode(color: .black, size: CGSize(width: 1, height: 1))
+    private let bottomBar = SKSpriteNode(color: .black, size: CGSize(width: 1, height: 1))
+
+    // HUD
+    private let scoreLabel = ShadowLabel(font: Fonts.western, size: 36, color: .white, align: .left, vertical: .top)
+    private let bestLabel = ShadowLabel(font: Fonts.western, size: 13, color: UIColor(white: 1, alpha: 0.8), align: .left, vertical: .top)
+    private let goldLabel = ShadowLabel(font: Fonts.western, size: 18, color: ScenePalette.gold, align: .right, vertical: .top)
+    private let streakLabel = ShadowLabel(font: Fonts.western, size: 18, color: .white)
+    private var hatNodes: [SKSpriteNode] = []
+    private let pauseButton = SKShapeNode(circleOfRadius: 19)
+    private let bossBar = SKNode()
+    private let bossBarBack = SKSpriteNode(color: UIColor(white: 0, alpha: 0.7), size: CGSize(width: 1, height: 1))
+    private let bossBarFill = SKSpriteNode(color: UIColor(red: 0.85, green: 0.12, blue: 0.08, alpha: 1), size: CGSize(width: 1, height: 1))
+    private let bossBarLabel = ShadowLabel(font: Fonts.western, size: 14, color: .white)
+
+    // Layout
+    private var built = false
+    private var lastInsets: UIEdgeInsets = .zero
+    private var horizonY: CGFloat = 0
+    private var groundY: CGFloat = 0
+    private var cowgirlWidth: CGFloat = 120
+    private var letterboxShown = false
+    private var dustWarmed = false
+
+    // Run state
+    private(set) var isRunning = false
+    private var weapon: Weapon = .rustySixShooter
+    private var score = 0
+    private var goldEarned = 0
+    private var lives = Tuning.startingLives
+    private var streak = 0
+    private var elapsed: CGFloat = 0
+    private var spawnTimer: CGFloat = 1.2
+    private var targets: [Target] = []
+    private var debris: [Debris] = []
+    private var lastDeathCause: DeathCause = .unknown
+    private var gameOverCountdown: CGFloat?
+
+    // Boss
+    private enum BossPhase {
+        case none
+        case warning(remaining: CGFloat)
+        case active
+    }
+    private var bossPhase: BossPhase = .none
+    private var bossTimer: CGFloat = 0
+    private var bossCount = 0
+    private weak var boss: Target?
+
+    // Time
+    private var lastUpdateTime: TimeInterval = 0
+    private var realTime: CGFloat = 0
+    private var timeScale: CGFloat = 1
+    private var highNoonRemaining: CGFloat = 0
+    private var sepiaAmount: CGFloat = 0
+    private var lastShotTime: CGFloat = -1
+    private var shootPoseRemaining: CGFloat = 0
+
+    private var isHighNoon: Bool { highNoonRemaining > 0 }
+    private var isBossAlive: Bool { boss.map { !$0.isDead } ?? false }
+
+    // MARK: Lifecycle
+
+    override init(size: CGSize) {
+        super.init(size: size)
+        scaleMode = .resizeFill
+        anchorPoint = .zero
+        buildScene()
+    }
+
+    required init?(coder aDecoder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    override func didMove(to view: SKView) {
+        view.isMultipleTouchEnabled = true
+        layoutScene()
+    }
+
+    override func didChangeSize(_ oldSize: CGSize) {
+        super.didChangeSize(oldSize)
+        layoutScene()
+    }
+
+    // MARK: Build
+
+    private func buildScene() {
+        backgroundColor = UIColor(red: 0.10, green: 0.05, blue: 0.04, alpha: 1)
+        let art = SpriteSystem.shared
+        art.preload()
+
+        addChild(world)
+
+        background.texture = art.texture(.backgroundDesert)
+        background.zPosition = -100
+        world.addChild(background)
+
+        configureDust(farDust, near: false)
+        world.addChild(farDust)
+
+        targetLayer.zPosition = 0
+        world.addChild(targetLayer)
+
+        cowgirl.anchorPoint = CGPoint(x: 0.5, y: 0)
+        cowgirl.zPosition = 40
+        world.addChild(cowgirl)
+
+        configureDust(nearDust, near: true)
+        world.addChild(nearDust)
+
+        fxLayer.zPosition = 60
+        world.addChild(fxLayer)
+
+        sepia.blendMode = .multiply
+        sepia.zPosition = 80
+        sepia.isHidden = true
+        addChild(sepia)
+
+        vignette.texture = art.fxTexture(.vignette)
+        vignette.alpha = 0
+        vignette.zPosition = 85
+        addChild(vignette)
+
+        topBar.anchorPoint = CGPoint(x: 0.5, y: 0)
+        bottomBar.anchorPoint = CGPoint(x: 0.5, y: 1)
+        topBar.zPosition = 95
+        bottomBar.zPosition = 95
+        addChild(topBar)
+        addChild(bottomBar)
+
+        hud.zPosition = 100
+        hud.isHidden = true
+        addChild(hud)
+        bannerLayer.zPosition = 110
+        addChild(bannerLayer)
+
+        [scoreLabel, bestLabel, goldLabel, streakLabel].forEach { hud.addChild($0) }
+
+        let hatTexture = art.texture(.cowboyHat)
+        for _ in 0..<Tuning.startingLives {
+            let hat = SKSpriteNode(texture: hatTexture)
+            hat.size = sized(hatTexture, width: 30)
+            hud.addChild(hat)
+            hatNodes.append(hat)
+        }
+
+        pauseButton.fillColor = UIColor(white: 0, alpha: 0.35)
+        pauseButton.strokeColor = UIColor(white: 1, alpha: 0.6)
+        pauseButton.lineWidth = 1.5
+        for x: CGFloat in [-5, 5] {
+            let bar = SKSpriteNode(color: .white, size: CGSize(width: 4, height: 14))
+            bar.position = CGPoint(x: x, y: 0)
+            bar.zPosition = 1
+            pauseButton.addChild(bar)
+        }
+        hud.addChild(pauseButton)
+
+        bossBarBack.anchorPoint = CGPoint(x: 0, y: 0.5)
+        bossBarFill.anchorPoint = CGPoint(x: 0, y: 0.5)
+        bossBarFill.zPosition = 1
+        bossBarLabel.text = "THE MANAGER'S SPECIAL"
+        bossBar.addChild(bossBarBack)
+        bossBar.addChild(bossBarFill)
+        bossBar.addChild(bossBarLabel)
+        bossBar.isHidden = true
+        hud.addChild(bossBar)
+
+        built = true
+        applyPose(shooting: false)
+        layoutScene()
+    }
+
+    private func configureDust(_ emitter: SKEmitterNode, near: Bool) {
+        emitter.particleTexture = SpriteSystem.shared.fxTexture(.softDot)
+        emitter.particleBirthRate = near ? 1.2 : 7
+        emitter.particleLifetime = near ? 6 : 9
+        emitter.particleLifetimeRange = 3
+        emitter.emissionAngle = 0
+        emitter.emissionAngleRange = 0.35
+        emitter.particleSpeed = near ? 90 : 38
+        emitter.particleSpeedRange = near ? 40 : 26
+        emitter.particleAlpha = near ? 0.12 : 0.28
+        emitter.particleAlphaRange = near ? 0.06 : 0.18
+        emitter.particleAlphaSpeed = -0.02
+        emitter.particleScale = near ? 1.6 : 0.35
+        emitter.particleScaleRange = near ? 0.8 : 0.3
+        emitter.particleColor = UIColor(red: 0.96, green: 0.82, blue: 0.62, alpha: 1)
+        emitter.particleColorBlendFactor = 1
+        emitter.particleBlendMode = .alpha
+        emitter.zPosition = near ? 50 : -50
+    }
+
+    // MARK: Layout
+
+    private func layoutScene() {
+        guard built, size.width > 1, size.height > 1 else { return }
+        let w = size.width, h = size.height
+        let insets = view?.safeAreaInsets ?? .zero
+        lastInsets = insets
+        let center = CGPoint(x: w / 2, y: h / 2)
+
+        // Background: aspect-fill
+        if let texture = background.texture {
+            let ts = texture.size()
+            let s = max(w / ts.width, h / ts.height)
+            background.size = CGSize(width: ts.width * s, height: ts.height * s)
+        }
+        background.position = center
+        horizonY = background.position.y + background.size.height * (0.5 - Tuning.horizonFromTop)
+
+        // Cowgirl, bottom center
+        cowgirlWidth = min(w * 0.36, 200)
+        applyPose(shooting: shootPoseRemaining > 0)
+        cowgirl.position = CGPoint(x: w / 2, y: insets.bottom + 6)
+        groundY = cowgirl.position.y + cowgirl.size.height * 0.5
+
+        // Dust drifts left-to-right across the whole screen
+        for emitter in [farDust, nearDust] {
+            emitter.position = CGPoint(x: -40, y: h / 2)
+            emitter.particlePositionRange = CGVector(dx: 0, dy: h)
+        }
+        if !dustWarmed {
+            dustWarmed = true
+            farDust.advanceSimulationTime(12)
+            nearDust.advanceSimulationTime(8)
+        }
+
+        // Overlays
+        sepia.size = size
+        sepia.position = center
+        vignette.size = size
+        vignette.position = center
+
+        let barHeight = max(56, h * 0.1)
+        topBar.size = CGSize(width: w, height: barHeight + insets.top)
+        bottomBar.size = CGSize(width: w, height: barHeight + insets.bottom)
+        topBar.removeAction(forKey: "letterbox")
+        bottomBar.removeAction(forKey: "letterbox")
+        topBar.position = CGPoint(x: w / 2, y: letterboxShown ? h - topBar.size.height : h)
+        bottomBar.position = CGPoint(x: w / 2, y: letterboxShown ? bottomBar.size.height : 0)
+
+        // HUD
+        let top = h - max(insets.top, 20) - 6
+        scoreLabel.position = CGPoint(x: 18, y: top)
+        bestLabel.position = CGPoint(x: 20, y: top - 40)
+        for (i, hat) in hatNodes.enumerated() {
+            hat.position = CGPoint(x: 34 + CGFloat(i) * 36, y: top - 74)
+        }
+        pauseButton.position = CGPoint(x: w - 36, y: top - 20)
+        goldLabel.position = CGPoint(x: w - 18, y: top - 50)
+        streakLabel.position = CGPoint(x: w / 2, y: top - 112)
+
+        let barWidth = w * 0.72
+        bossBar.position = CGPoint(x: w / 2, y: top - 146)
+        bossBarBack.size = CGSize(width: barWidth, height: 14)
+        bossBarBack.position = CGPoint(x: -barWidth / 2, y: 0)
+        bossBarFill.size = CGSize(width: barWidth - 4, height: 10)
+        bossBarFill.position = CGPoint(x: -barWidth / 2 + 2, y: 0)
+        bossBarLabel.position = CGPoint(x: 0, y: 20)
+    }
+
+    private func sized(_ texture: SKTexture, width: CGFloat) -> CGSize {
+        let s = texture.size()
+        guard s.width > 0 else { return CGSize(width: width, height: width) }
+        return CGSize(width: width, height: width * s.height / s.width)
+    }
+
+    private func applyPose(shooting: Bool) {
+        let texture = SpriteSystem.shared.texture(shooting ? .cowgirlShoot : .cowgirlIdle)
+        cowgirl.texture = texture
+        cowgirl.size = sized(texture, width: cowgirlWidth)
+    }
+
+    private var muzzlePoint: CGPoint {
+        CGPoint(x: cowgirl.position.x + cowgirl.size.width * Tuning.muzzleOffset.x,
+                y: cowgirl.position.y + cowgirl.size.height * Tuning.muzzleOffset.y)
+    }
+
+    // MARK: Run control (called from SwiftUI)
+
+    func startNewRun(weapon: Weapon) {
+        self.weapon = weapon
+        clearField()
+
+        score = 0
+        goldEarned = 0
+        lives = Tuning.startingLives
+        streak = 0
+        elapsed = 0
+        spawnTimer = 1.2
+        bossTimer = 0
+        bossCount = 0
+        bossPhase = .none
+        boss = nil
+        highNoonRemaining = 0
+        timeScale = 1
+        gameOverCountdown = nil
+        lastDeathCause = .unknown
+        lastShotTime = -1
+
+        resetCowgirl()
+        setLetterbox(false, animated: false)
+        isGameplayPaused = false
+        isRunning = true
+        hud.isHidden = false
+        bossBar.isHidden = true
+        updateHUD()
+
+        showBanner("DRAW.", subtitle: nil, font: Fonts.deadpan, size: 46, color: .white, duration: 0.8)
+    }
+
+    /// Quit to menu mid-run.
+    func abandonRun() {
+        isRunning = false
+        gameOverCountdown = nil
+        highNoonRemaining = 0
+        clearField()
+        resetCowgirl()
+        setLetterbox(false, animated: true)
+        hud.isHidden = true
+    }
+
+    private func resetCowgirl() {
+        cowgirl.removeAllActions()
+        cowgirl.zRotation = 0
+        cowgirl.yScale = 1
+        cowgirl.alpha = 1
+        shootPoseRemaining = 0
+        applyPose(shooting: false)
+    }
+
+    private func clearField() {
+        targets.forEach { $0.removeFromParent() }
+        targets.removeAll()
+        targetLayer.removeAllChildren()
+        debris.removeAll()
+        fxLayer.removeAllChildren()
+        bannerLayer.removeAllChildren()
+        vignette.removeAllActions()
+        vignette.alpha = 0
+        world.removeAction(forKey: "shake")
+        world.position = .zero
+    }
+
+    // MARK: Update loop
+
+    override func update(_ currentTime: TimeInterval) {
+        let raw = lastUpdateTime > 0 ? currentTime - lastUpdateTime : 1.0 / 60.0
+        lastUpdateTime = currentTime
+
+        if let view, view.safeAreaInsets != lastInsets { layoutScene() }
+        guard !isGameplayPaused else { return }
+
+        let dt = CGFloat(min(max(raw, 0), 1.0 / 20.0))
+        realTime += dt
+
+        // Ease in and out of slow motion
+        let targetScale: CGFloat = isHighNoon ? Tuning.highNoonTimeScale : 1
+        timeScale += (targetScale - timeScale) * min(1, dt * 8)
+        let gdt = dt * timeScale
+
+        // Golden sepia grade
+        let sepiaTarget: CGFloat = isHighNoon ? 1 : 0
+        sepiaAmount += (sepiaTarget - sepiaAmount) * min(1, dt * 5)
+        applySepia()
+
+        updateDebris(gdt)
+
+        if shootPoseRemaining > 0 {
+            shootPoseRemaining -= dt
+            if shootPoseRemaining <= 0 { applyPose(shooting: false) }
+        }
+
+        guard isRunning else { return }
+
+        if let countdown = gameOverCountdown {
+            let remaining = countdown - dt
+            gameOverCountdown = remaining
+            if remaining <= 0 { finishGameOver() }
+            return
+        }
+
+        elapsed += gdt
+
+        if isHighNoon {
+            highNoonRemaining -= dt
+            if highNoonRemaining <= 0 { endHighNoon() }
+            updateHUD()
+        }
+
+        updateBoss(gdt)
+        updateSpawning(gdt)
+        updateTargets(gdt)
+    }
+
+    private func applySepia() {
+        if sepiaAmount < 0.01 {
+            sepia.isHidden = true
+            return
+        }
+        sepia.isHidden = false
+        let a = sepiaAmount
+        sepia.color = UIColor(red: 1, green: 1 - 0.18 * a, blue: 1 - 0.48 * a, alpha: 1)
+    }
+
+    // MARK: Spawning
+
+    private func updateSpawning(_ dt: CGFloat) {
+        if case .warning = bossPhase { return }
+
+        spawnTimer -= dt
+        guard spawnTimer <= 0 else { return }
+
+        let base = max(0.48, 1.3 - elapsed * 0.009)
+        spawnTimer = isBossAlive ? base * 2.8 : base * CGFloat.random(in: 0.75...1.25)
+
+        guard targets.count < Tuning.maxTargetsOnScreen else { return }
+
+        if isBossAlive {
+            // The Manager sends in the sides to distract you.
+            spawn(Bool.random() ? .salad : .curlyFry)
+            return
+        }
+
+        let saladChance: CGFloat = elapsed > 6 ? 0.12 : 0
+        let fryChance: CGFloat = 0.08
+        let doubleChance: CGFloat = elapsed > 12 ? min(0.3, 0.12 + elapsed * 0.002) : 0
+        let roll = CGFloat.random(in: 0..<1)
+
+        if roll < saladChance {
+            spawn(.salad)
+        } else if roll < saladChance + fryChance {
+            spawn(.curlyFry)
+        } else if roll < saladChance + fryChance + doubleChance {
+            spawn(.doubleBacon)
+        } else {
+            spawn(.classic)
+        }
+    }
+
+    private func makeTarget(_ kind: TargetKind, asset: GameAsset, width: CGFloat, hp: Int, motion: Target.Motion) -> Target {
+        let texture = SpriteSystem.shared.texture(asset)
+        return Target(kind: kind, texture: texture, size: sized(texture, width: width), hp: hp, motion: motion)
+    }
+
+    private func add(_ target: Target) {
+        target.alpha = 0
+        target.run(.fadeIn(withDuration: 0.15))
+        targetLayer.addChild(target)
+        targets.append(target)
+    }
+
+    private func spawn(_ kind: TargetKind) {
+        let w = size.width, h = size.height
+
+        switch kind {
+        case .classic, .doubleBacon:
+            let isDouble = kind == .doubleBacon
+            let asset: GameAsset = isDouble ? .burgerDoubleBacon : .burgerClassic
+            let width = w * (isDouble ? 0.3 : 0.25)
+            let hp = isDouble ? 2 : 1
+
+            if Bool.random() {
+                // Charge down the road
+                let duration = max(2.6, 5.2 - elapsed * 0.025) * (isDouble ? 1.15 : 1)
+                let startX = w / 2 + CGFloat.random(in: -w * 0.06...w * 0.06)
+                let endX = w / 2 + CGFloat.random(in: -w * 0.3...w * 0.3)
+                let target = makeTarget(kind, asset: asset, width: width, hp: hp,
+                                        motion: .road(startX: startX, endX: endX, duration: duration))
+                target.position = CGPoint(x: startX, y: horizonY)
+                target.setScale(target.minScale)
+                add(target)
+            } else {
+                // Lobbed across the desert sky
+                let gravity: CGFloat = 420
+                let target = makeTarget(kind, asset: asset, width: width, hp: hp, motion: .lob(gravity: gravity))
+                let fromLeft = Bool.random()
+                let x0 = fromLeft ? -width * 0.6 : w + width * 0.6
+                let y0 = h * CGFloat.random(in: 0.55...0.8)
+                let flightTime = max(2.3, 3.8 - elapsed * 0.015)
+                let x1 = w * CGFloat.random(in: 0.22...0.78)
+                target.velocity = CGVector(dx: (x1 - x0) / flightTime,
+                                           dy: (groundY - y0 + 0.5 * gravity * flightTime * flightTime) / flightTime)
+                target.position = CGPoint(x: x0, y: y0)
+                target.spin = CGFloat.random(in: -1.2...1.2)
+                target.zPosition = 12
+                add(target)
+            }
+
+        case .curlyFry:
+            let width = w * 0.2
+            let fromLeft = Bool.random()
+            let speed = w / CGFloat.random(in: 0.95...1.3) * (fromLeft ? 1 : -1)
+            let baseY = h * CGFloat.random(in: 0.45...0.78)
+            let target = makeTarget(.curlyFry, asset: .goldenCurlyFry, width: width, hp: 1,
+                                    motion: .zip(speed: speed, baseY: baseY, amplitude: 34, frequency: 9))
+            target.position = CGPoint(x: fromLeft ? -width : w + width, y: baseY)
+            target.spin = fromLeft ? -9 : 9
+            target.zPosition = 14
+            add(target)
+
+        case .salad:
+            let width = w * 0.27
+            let fromLeft = Bool.random()
+            let speed = w / CGFloat.random(in: 4.5...6) * (fromLeft ? 1 : -1)
+            let baseY = h * CGFloat.random(in: 0.42...0.72)
+            let target = makeTarget(.salad, asset: .soggySalad, width: width, hp: 1,
+                                    motion: .zip(speed: speed, baseY: baseY, amplitude: 10, frequency: 2))
+            target.position = CGPoint(x: fromLeft ? -width : w + width, y: baseY)
+            target.zPosition = 13
+            add(target)
+
+        case .boss:
+            spawnBoss()
+        }
+    }
+
+    // MARK: Target movement
+
+    private func updateTargets(_ dt: CGFloat) {
+        let w = size.width
+
+        for target in targets where !target.isDead {
+            target.age += dt
+
+            switch target.motion {
+            case let .road(startX, endX, duration):
+                target.progress = min(1, target.progress + dt / duration)
+                let p = target.progress
+                let eased = pow(p, 1.4)
+                let gallop = abs(sin(target.age * 14)) * 5 * p
+                target.position = CGPoint(x: startX + (endX - startX) * p,
+                                          y: horizonY + (groundY - horizonY) * eased + gallop)
+                target.setScale(target.minScale + (1 - target.minScale) * p)
+                target.zPosition = 2 + p * 10
+                if p >= 1 { targetReachedCowgirl(target) }
+
+            case let .lob(gravity):
+                target.velocity.dy -= gravity * dt
+                target.position.x += target.velocity.dx * dt
+                target.position.y += target.velocity.dy * dt
+                target.zRotation += target.spin * dt
+                if target.velocity.dy < 0 && target.position.y <= groundY {
+                    targetReachedCowgirl(target)
+                }
+
+            case let .zip(speed, baseY, amplitude, frequency):
+                target.position.x += speed * dt
+                target.position.y = baseY + sin(target.age * frequency) * amplitude
+                if target.kind == .salad {
+                    target.zRotation = sin(target.age * 2.2) * 0.08
+                } else {
+                    target.zRotation += target.spin * dt
+                }
+                let margin = target.baseRadius * 2 + 40
+                if (speed > 0 && target.position.x > w + margin) || (speed < 0 && target.position.x < -margin) {
+                    target.isDead = true
+                    target.removeFromParent()
+                }
+            }
+        }
+
+        targets.removeAll { $0.isDead }
+    }
+
+    private func targetReachedCowgirl(_ target: Target) {
+        guard !target.isDead else { return }
+        target.isDead = true
+
+        let position = target.position
+        splatDecal(at: CGPoint(x: position.x, y: groundY), style: .ketchup, scale: target.kind == .boss ? 2.2 : 1.0)
+        burgerExplosion(target.kind, at: position, intensity: 0.6)
+        target.run(.sequence([
+            .group([.scale(by: 1.3, duration: 0.12), .fadeOut(withDuration: 0.12)]),
+            .removeFromParent()
+        ]))
+
+        let cause: DeathCause
+        switch target.kind {
+        case .boss:
+            cause = .boss
+            bossBar.isHidden = true
+            showBanner("TRAMPLED.", subtitle: nil, font: Fonts.deadpan, size: 40, color: .white, duration: 1.2)
+            shake(20)
+        case .doubleBacon:
+            cause = .doubleBacon
+            shake(12)
+        default:
+            cause = .classic
+            shake(10)
+        }
+        loseLife(cause: cause)
+    }
+
+    // MARK: Input
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard isRunning, !isGameplayPaused else { return }
+
+        for touch in touches {
+            let scenePoint = touch.location(in: self)
+            let dx = scenePoint.x - pauseButton.position.x
+            let dy = scenePoint.y - pauseButton.position.y
+            if dx * dx + dy * dy < 34 * 34 {
+                if gameOverCountdown == nil { gameDelegate?.gameSceneDidRequestPause() }
+                return
+            }
+            guard gameOverCountdown == nil else { return }
+            fire(at: touch.location(in: world))
+        }
+    }
+
+    // MARK: Shooting
+
+    private func fire(at point: CGPoint) {
+        guard realTime - lastShotTime >= weapon.cooldown else { return }
+        lastShotTime = realTime
+
+        SoundManager.shared.play(weapon.sound, volume: 0.9, rate: weapon.soundRate)
+        Haptics.shared.gunshot(weapon)
+
+        applyPose(shooting: true)
+        shootPoseRemaining = 0.16
+        cowgirl.run(.sequence([.scaleY(to: 0.97, duration: 0.03), .scaleY(to: 1, duration: 0.08)]), withKey: "recoil")
+
+        let muzzle = muzzlePoint
+        muzzleFlash(at: muzzle)
+        tracer(from: muzzle, to: point)
+        shake(weapon.shake)
+
+        if let struck = target(at: point) {
+            hit(struck, at: point)
+        } else {
+            missed(at: point)
+        }
+    }
+
+    private func target(at point: CGPoint) -> Target? {
+        var best: Target?
+        var bestScore = CGFloat.greatestFiniteMagnitude
+        for target in targets where !target.isDead {
+            let dx = target.position.x - point.x
+            let dy = target.position.y - point.y
+            let distance = (dx * dx + dy * dy).squareRoot()
+            let radius = target.baseRadius * abs(target.yScale) + Tuning.touchSlop
+            guard distance <= radius else { continue }
+            // Closest (relative to size) wins; nearer-to-camera breaks ties.
+            let score = distance / radius - target.zPosition * 0.001
+            if score < bestScore {
+                bestScore = score
+                best = target
+            }
+        }
+        return best
+    }
+
+    private func hit(_ target: Target, at point: CGPoint) {
+        switch target.kind {
+        case .salad:
+            shotTheSalad(target)
+        case .boss:
+            damageBoss(target, at: point)
+        case .doubleBacon where !target.isCracked:
+            crack(target, at: point)
+        case .classic, .doubleBacon, .curlyFry:
+            destroy(target, at: point)
+        }
+    }
+
+    private func missed(at point: CGPoint) {
+        if streak >= 3 {
+            popup("STREAK LOST", at: CGPoint(x: point.x, y: point.y + 20), color: UIColor(white: 1, alpha: 0.8), size: 16)
+        }
+        streak = 0
+        updateHUD()
+        spawnDebris(SpriteSystem.shared.fxTexture(.softDot), at: point, count: 6,
+                    width: size.width * 0.05, speed: 60...170, tint: ScenePalette.dust)
+    }
+
+    private func knockBack(_ target: Target, amount: CGFloat) {
+        switch target.motion {
+        case .road:
+            target.progress = max(0, target.progress - amount)
+        case .lob:
+            target.velocity.dy += amount * 3000
+        case .zip:
+            break
+        }
+    }
+
+    private func crack(_ target: Target, at point: CGPoint) {
+        target.isCracked = true
+        target.hp -= 1
+
+        let crack = SKSpriteNode(texture: SpriteSystem.shared.fxTexture(.crack))
+        crack.size = CGSize(width: target.baseSize.width * 0.75, height: target.baseSize.height * 0.75)
+        crack.zPosition = 1
+        target.addChild(crack)
+        target.color = UIColor(red: 1, green: 0.55, blue: 0.2, alpha: 1)
+        target.colorBlendFactor = 0.25
+
+        knockBack(target, amount: weapon.knockback)
+        spawnDebris(SpriteSystem.shared.texture(.flyingCheese), at: point, count: 5,
+                    width: size.width * 0.06, speed: 220...520)
+        weaponSplat(at: point, scale: 0.6)
+
+        popup("CRACKED", at: CGPoint(x: target.position.x, y: target.position.y + 30), color: ScenePalette.gold, size: 18)
+        SoundManager.shared.play(.burgerSplat, volume: 0.6, rate: 1.2)
+        Haptics.shared.splat()
+    }
+
+    private func destroy(_ target: Target, at point: CGPoint) {
+        target.isDead = true
+
+        let multiplier = isHighNoon ? 2 : 1
+        let reward = target.kind.reward
+        addScore(reward.points * multiplier, gold: reward.gold, at: target.position)
+        streak += 1
+
+        burgerExplosion(target.kind, at: target.position)
+        weaponSplat(at: point, scale: 1)
+        SoundManager.shared.play(.burgerSplat, volume: 0.9, rate: Float.random(in: 0.92...1.08))
+        Haptics.shared.splat()
+
+        if weapon == .goldenSpatula {
+            // Massive knockback: the whole burger leaves the county.
+            popup("CLANG!", at: CGPoint(x: point.x, y: point.y + 40), color: ScenePalette.silver, size: 28)
+            let direction: CGFloat = point.x < size.width / 2 ? -1 : 1
+            target.run(.sequence([
+                .group([
+                    .moveBy(x: direction * size.width, y: size.height * 0.5, duration: 0.55),
+                    .rotate(byAngle: -direction * 10, duration: 0.55),
+                    .fadeOut(withDuration: 0.55)
+                ]),
+                .removeFromParent()
+            ]))
+        } else {
+            target.run(.sequence([
+                .group([.scale(by: 1.25, duration: 0.07), .fadeOut(withDuration: 0.07)]),
+                .removeFromParent()
+            ]))
+        }
+
+        checkHighNoon()
+        updateHUD()
+    }
+
+    private func shotTheSalad(_ target: Target) {
+        target.isDead = true
+        streak = 0
+        if isHighNoon { endHighNoon() }
+
+        SoundManager.shared.play(.saladFail)
+        Haptics.shared.saladFail()
+        flashVignette(strength: 1, hold: 0.5)
+        showBanner("REALLY? A SALAD?", subtitle: nil, font: Fonts.deadpan, size: 32, color: .white, duration: 1.6)
+
+        spawnDebris(SpriteSystem.shared.texture(.flyingLettuce), at: target.position, count: 6,
+                    width: size.width * 0.08, speed: 120...320, tint: ScenePalette.sadGreen)
+
+        // The salad wilts. Slowly. With dignity.
+        target.removeAllActions()
+        target.run(.sequence([
+            .group([
+                .scaleY(to: target.yScale * 0.55, duration: 0.5),
+                .moveBy(x: 0, y: -40, duration: 0.5),
+                .rotate(byAngle: 0.4, duration: 0.5),
+                .fadeOut(withDuration: 0.6)
+            ]),
+            .removeFromParent()
+        ]))
+
+        loseLife(cause: .salad, quiet: true)
+    }
+
+    private func addScore(_ points: Int, gold: Int, at position: CGPoint) {
+        score += points
+        goldEarned += gold
+        let text = isHighNoon ? "+\(points) 2X" : "+\(points)"
+        popup(text, at: position, color: isHighNoon ? ScenePalette.gold : .white, size: 26)
+        if gold > 0 {
+            goldLabel.removeAction(forKey: "pulse")
+            goldLabel.setScale(1)
+            goldLabel.run(.sequence([.scale(to: 1.25, duration: 0.06), .scale(to: 1, duration: 0.12)]), withKey: "pulse")
+        }
+    }
+
+    // MARK: Lives & game over
+
+    private func loseLife(cause: DeathCause, quiet: Bool = false) {
+        guard lives > 0, gameOverCountdown == nil else { return }
+        lives -= 1
+        lastDeathCause = cause
+        streak = 0
+
+        // The lost hat blows away in the wind.
+        if lives < hatNodes.count, let ghost = hatNodes[lives].copy() as? SKSpriteNode {
+            hud.addChild(ghost)
+            ghost.run(.sequence([
+                .group([
+                    .moveBy(x: 60, y: 40, duration: 0.7),
+                    .rotate(byAngle: -2.5, duration: 0.7),
+                    .fadeOut(withDuration: 0.7)
+                ]),
+                .removeFromParent()
+            ]))
+        }
+
+        if !quiet {
+            flashVignette(strength: 0.7, hold: 0.25)
+            Haptics.shared.warning()
+        }
+        shake(12)
+        updateHUD()
+
+        if lives <= 0 { triggerGameOver() }
+    }
+
+    private func triggerGameOver() {
+        gameOverCountdown = 1.8
+        highNoonRemaining = 0
+        bossBar.isHidden = true
+        setLetterbox(true, animated: true)
+
+        for target in targets {
+            target.isDead = true
+            target.run(.sequence([.fadeOut(withDuration: 0.6), .removeFromParent()]))
+        }
+        targets.removeAll()
+
+        cowgirl.run(.rotate(toAngle: .pi / 2 * 0.95, duration: 0.6, shortestUnitArc: true))
+        showBanner("THE END.", subtitle: nil, font: Fonts.deadpan, size: 44, color: .white, duration: 1.4)
+        updateHUD()
+    }
+
+    private func finishGameOver() {
+        gameOverCountdown = nil
+        isRunning = false
+        setLetterbox(false, animated: true)
+        hud.isHidden = true
+        resetCowgirl()
+        gameDelegate?.gameSceneDidEnd(score: score, goldEarned: goldEarned, epitaph: makeEpitaph())
+    }
+
+    private func makeEpitaph() -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "h:mm a"
+        let time = formatter.string(from: Date())
+
+        let specific: [String]
+        switch lastDeathCause {
+        case .doubleBacon:
+            specific = ["Trampled by a Double Bacon Melt at \(time).",
+                        "Two patties. Zero mercy."]
+        case .classic:
+            specific = ["Outdrawn by a sesame seed bun.",
+                        "Flattened by a perfectly ordinary cheeseburger at \(time)."]
+        case .boss:
+            specific = ["The Manager's Special was, in fact, very special.",
+                        "Trampled by a Triple-Decker at \(time). No refunds."]
+        case .salad:
+            specific = ["She died doing what she loved: refusing to eat a side salad.",
+                        "Shot a salad. The desert does not forgive."]
+        case .unknown:
+            specific = []
+        }
+
+        let generic = [
+            "Trampled by a Double Bacon Melt at \(time).",
+            "She died doing what she loved: refusing to eat a side salad.",
+            "Outdrawn by a sesame seed bun.",
+            "Too much cheddar. Not enough grit.",
+            "The drive-thru claimed another soul.",
+            "Hold the pickles. Hold the funeral.",
+            "Survived by her horse, who is a vegetarian."
+        ]
+
+        if !specific.isEmpty, CGFloat.random(in: 0..<1) < 0.6, let line = specific.randomElement() {
+            return line
+        }
+        return generic.randomElement() ?? "The drive-thru claimed another soul."
+    }
+
+    // MARK: HIGH NOON
+
+    private func checkHighNoon() {
+        guard !isHighNoon, streak >= Tuning.highNoonStreak, gameOverCountdown == nil else { return }
+        streak = 0
+        highNoonRemaining = Tuning.highNoonDuration
+        setLetterbox(true, animated: true)
+        SoundManager.shared.play(.highNoonWhistle)
+        Haptics.shared.success()
+        showBanner("HIGH NOON", subtitle: "2X POINTS", font: Fonts.western, size: 52, color: ScenePalette.gold, duration: 1.6)
+        updateHUD()
+    }
+
+    private func endHighNoon() {
+        highNoonRemaining = 0
+        if gameOverCountdown == nil { setLetterbox(false, animated: true) }
+        updateHUD()
+    }
+
+    private func setLetterbox(_ shown: Bool, animated: Bool) {
+        letterboxShown = shown
+        let h = size.height
+        let topY = shown ? h - topBar.size.height : h
+        let bottomY = shown ? bottomBar.size.height : 0
+
+        topBar.removeAction(forKey: "letterbox")
+        bottomBar.removeAction(forKey: "letterbox")
+
+        if animated {
+            let top = SKAction.moveTo(y: topY, duration: 0.35)
+            let bottom = SKAction.moveTo(y: bottomY, duration: 0.35)
+            top.timingMode = .easeOut
+            bottom.timingMode = .easeOut
+            topBar.run(top, withKey: "letterbox")
+            bottomBar.run(bottom, withKey: "letterbox")
+        } else {
+            topBar.position.y = topY
+            bottomBar.position.y = bottomY
+        }
+    }
+
+    // MARK: Boss wave
+
+    private func updateBoss(_ dt: CGFloat) {
+        switch bossPhase {
+        case .none:
+            bossTimer += dt
+            if bossTimer >= Tuning.bossInterval {
+                bossTimer = 0
+                bossPhase = .warning(remaining: Tuning.bossWarningDuration)
+                announceBoss()
+            }
+        case let .warning(remaining):
+            let next = remaining - dt
+            if next <= 0 {
+                spawnBoss()
+                bossPhase = .active
+            } else {
+                bossPhase = .warning(remaining: next)
+            }
+        case .active:
+            if isBossAlive {
+                updateBossBar()
+            } else {
+                bossPhase = .none
+                bossBar.isHidden = true
+                boss = nil
+            }
+        }
+    }
+
+    private func announceBoss() {
+        showBanner("THE MANAGER'S SPECIAL\nAPPROACHES.", subtitle: "\(Tuning.bossHP) TAPS. NO SUBSTITUTIONS.",
+                   font: Fonts.western, size: 28, color: .white, duration: Tuning.bossWarningDuration,
+                   blink: true, band: ScenePalette.bloodRed)
+        Haptics.shared.warning()
+        flashVignette(strength: 0.5, hold: 0.8)
+    }
+
+    private func spawnBoss() {
+        let w = size.width
+        bossCount += 1
+        let width = min(w * 0.8, 420)
+        let duration = max(6.5, 10.5 - CGFloat(bossCount - 1) * 0.8)
+        let target = makeTarget(.boss, asset: .bossTripleDecker, width: width, hp: Tuning.bossHP,
+                                motion: .road(startX: w / 2, endX: w / 2, duration: duration))
+        target.minScale = 0.42
+        target.setScale(target.minScale)
+        target.position = CGPoint(x: w / 2, y: horizonY)
+        add(target)
+        boss = target
+
+        bossBar.isHidden = false
+        updateBossBar()
+        shake(8)
+    }
+
+    private func updateBossBar() {
+        guard let boss else { return }
+        bossBarFill.xScale = max(0, CGFloat(boss.hp) / CGFloat(boss.maxHP))
+    }
+
+    private func damageBoss(_ target: Target, at point: CGPoint) {
+        target.hp -= 1
+        score += 5 * (isHighNoon ? 2 : 1)
+
+        target.removeAction(forKey: "flash")
+        target.color = .white
+        target.colorBlendFactor = 0.7
+        target.run(.colorize(withColorBlendFactor: 0, duration: 0.15), withKey: "flash")
+
+        knockBack(target, amount: weapon.knockback * 0.35)
+
+        let art = SpriteSystem.shared
+        spawnDebris(art.texture(.flyingCheese), at: point, count: 2, width: size.width * 0.06, speed: 250...550)
+        spawnDebris(art.texture(.flyingLettuce), at: point, count: 1, width: size.width * 0.08, speed: 250...550)
+        spawnDebris(art.fxTexture(.softDot), at: point, count: 3, width: size.width * 0.035, speed: 200...500, tint: ScenePalette.crumb)
+        weaponSplat(at: point, scale: 0.5)
+
+        SoundManager.shared.play(.burgerSplat, volume: 0.7, rate: Float.random(in: 0.85...1.1))
+        Haptics.shared.bossHit()
+        shake(weapon.shake + 3)
+
+        if target.hp <= 0 {
+            defeatBoss(target)
+        } else {
+            updateBossBar()
+        }
+        updateHUD()
+    }
+
+    private func defeatBoss(_ target: Target) {
+        target.isDead = true
+        let multiplier = isHighNoon ? 2 : 1
+        let reward = TargetKind.boss.reward
+        addScore(reward.points * multiplier, gold: reward.gold, at: target.position)
+        streak += 3
+
+        burgerExplosion(.boss, at: target.position)
+        for i in 0..<3 {
+            let offset = CGPoint(x: CGFloat.random(in: -60...60), y: CGFloat.random(in: -60...60))
+            splatDecal(at: CGPoint(x: target.position.x + offset.x, y: target.position.y + offset.y),
+                       style: i % 2 == 0 ? .ketchup : .mustard, scale: 1.6)
+        }
+        target.run(.sequence([
+            .group([.scale(by: 1.4, duration: 0.18), .fadeOut(withDuration: 0.18)]),
+            .removeFromParent()
+        ]))
+
+        showBanner("ORDER UP.", subtitle: "+\(reward.points * multiplier)  ·  +\(reward.gold) GREASY GOLD",
+                   font: Fonts.deadpan, size: 44, color: ScenePalette.gold, duration: 1.4)
+        SoundManager.shared.play(.burgerSplat, volume: 1, rate: 0.7)
+        Haptics.shared.success()
+        shake(22)
+        bossBar.isHidden = true
+        checkHighNoon()
+    }
+
+    // MARK: Effects
+
+    private func shake(_ amount: CGFloat) {
+        guard amount > 0 else { return }
+        world.removeAction(forKey: "shake")
+        var steps: [SKAction] = []
+        for i in 0..<4 {
+            let falloff = amount * (1 - CGFloat(i) * 0.2)
+            steps.append(.move(to: CGPoint(x: CGFloat.random(in: -falloff...falloff),
+                                           y: CGFloat.random(in: -falloff...falloff)), duration: 0.03))
+        }
+        steps.append(.move(to: .zero, duration: 0.04))
+        world.run(.sequence(steps), withKey: "shake")
+    }
+
+    private func muzzleFlash(at point: CGPoint) {
+        let texture = SpriteSystem.shared.texture(.muzzleFlash)
+        let flash = SKSpriteNode(texture: texture)
+        flash.size = sized(texture, width: size.width * 0.16 * weapon.flashScale)
+        flash.position = point
+        flash.zPosition = 20
+        flash.color = weapon.flashColor
+        flash.colorBlendFactor = 0.65
+        flash.blendMode = .add
+        flash.zRotation = CGFloat.random(in: 0..<(2 * .pi))
+        flash.setScale(0.5)
+        fxLayer.addChild(flash)
+        flash.run(.sequence([
+            .group([.scale(to: 1.15, duration: 0.05), .fadeOut(withDuration: 0.09)]),
+            .removeFromParent()
+        ]))
+    }
+
+    private func tracer(from start: CGPoint, to end: CGPoint) {
+        let path = CGMutablePath()
+        path.move(to: start)
+        path.addLine(to: end)
+        let line = SKShapeNode(path: path)
+        line.strokeColor = weapon.flashColor
+        line.lineCap = .round
+        switch weapon {
+        case .ketchupCannon: line.lineWidth = 6
+        case .goldenSpatula: line.lineWidth = 8
+        default:             line.lineWidth = 2.5
+        }
+        line.alpha = 0.85
+        line.zPosition = 15
+        fxLayer.addChild(line)
+        line.run(.sequence([.fadeOut(withDuration: 0.09), .removeFromParent()]))
+    }
+
+    private func weaponSplat(at point: CGPoint, scale: CGFloat) {
+        if weapon == .goldenSpatula {
+            spawnDebris(SpriteSystem.shared.fxTexture(.softDot), at: point, count: 8,
+                        width: size.width * 0.03, speed: 300...700, tint: ScenePalette.silver)
+            return
+        }
+        splatDecal(at: point, style: weapon.splat, scale: weapon.splatScale * scale)
+        for _ in 0..<weapon.extraSplats {
+            let spread = 46 * weapon.splatScale
+            splatDecal(at: CGPoint(x: point.x + CGFloat.random(in: -spread...spread),
+                                   y: point.y + CGFloat.random(in: -spread...spread)),
+                       style: weapon.splat, scale: weapon.splatScale * scale * 0.55)
+        }
+    }
+
+    private func splatDecal(at point: CGPoint, style: SplatStyle, scale: CGFloat) {
+        let asset: GameAsset
+        switch style {
+        case .ketchup: asset = .splatKetchup
+        case .mustard: asset = .splatMustard
+        case .none:    return
+        }
+        guard scale > 0 else { return }
+        let texture = SpriteSystem.shared.texture(asset)
+        let splat = SKSpriteNode(texture: texture)
+        splat.size = sized(texture, width: size.width * 0.2 * scale)
+        splat.position = point
+        splat.zRotation = CGFloat.random(in: 0..<(2 * .pi))
+        splat.zPosition = -5
+        splat.alpha = 0.92
+        splat.setScale(0.35)
+        fxLayer.addChild(splat)
+        splat.run(.sequence([
+            .scale(to: 1, duration: 0.07),
+            .wait(forDuration: 0.7),
+            .fadeOut(withDuration: 0.8),
+            .removeFromParent()
+        ]))
+    }
+
+    private func burgerExplosion(_ kind: TargetKind, at point: CGPoint, intensity: CGFloat = 1) {
+        let art = SpriteSystem.shared
+        let w = size.width
+        let dot = art.fxTexture(.softDot)
+        func n(_ count: Int) -> Int { max(1, Int(CGFloat(count) * intensity)) }
+
+        switch kind {
+        case .classic:
+            spawnDebris(art.texture(.flyingLettuce), at: point, count: n(4), width: w * 0.09, speed: 250...650)
+            spawnDebris(art.texture(.flyingPickle), at: point, count: n(3), width: w * 0.06, speed: 250...650)
+            spawnDebris(art.texture(.flyingCheese), at: point, count: n(3), width: w * 0.06, speed: 250...650)
+            spawnDebris(dot, at: point, count: n(5), width: w * 0.035, speed: 200...550, tint: ScenePalette.crumb)
+        case .doubleBacon:
+            spawnDebris(art.texture(.flyingLettuce), at: point, count: n(4), width: w * 0.09, speed: 250...700)
+            spawnDebris(art.texture(.flyingPickle), at: point, count: n(3), width: w * 0.06, speed: 250...700)
+            spawnDebris(art.texture(.flyingCheese), at: point, count: n(6), width: w * 0.065, speed: 250...700)
+            spawnDebris(dot, at: point, count: n(6), width: w * 0.035, speed: 200...600, tint: ScenePalette.crumb)
+            spawnDebris(dot, at: point, count: n(5), width: w * 0.04, speed: 200...600, tint: ScenePalette.bacon)
+        case .curlyFry:
+            spawnDebris(dot, at: point, count: n(16), width: w * 0.04, speed: 150...600, tint: ScenePalette.gold)
+        case .boss:
+            spawnDebris(art.texture(.flyingLettuce), at: point, count: n(12), width: w * 0.11, speed: 350...950)
+            spawnDebris(art.texture(.flyingPickle), at: point, count: n(10), width: w * 0.07, speed: 350...950)
+            spawnDebris(art.texture(.flyingCheese), at: point, count: n(14), width: w * 0.08, speed: 350...950)
+            spawnDebris(dot, at: point, count: n(16), width: w * 0.045, speed: 300...900, tint: ScenePalette.crumb)
+        case .salad:
+            spawnDebris(art.texture(.flyingLettuce), at: point, count: n(6), width: w * 0.08, speed: 120...320, tint: ScenePalette.sadGreen)
+        }
+    }
+
+    private func spawnDebris(_ texture: SKTexture, at point: CGPoint, count: Int, width: CGFloat,
+                             speed: ClosedRange<CGFloat>, tint: UIColor? = nil) {
+        let budget = max(0, 180 - debris.count)
+        for _ in 0..<min(count, budget) {
+            let node = SKSpriteNode(texture: texture)
+            node.size = sized(texture, width: width * CGFloat.random(in: 0.7...1.2))
+            node.position = point
+            node.zPosition = CGFloat.random(in: 0...5)
+            node.zRotation = CGFloat.random(in: 0..<(2 * .pi))
+            if let tint {
+                node.color = tint
+                node.colorBlendFactor = 0.85
+            }
+            fxLayer.addChild(node)
+
+            let angle = CGFloat.random(in: 0.1 * .pi...0.9 * .pi)   // mostly upward
+            let magnitude = CGFloat.random(in: speed)
+            debris.append(Debris(node: node,
+                                 velocity: CGVector(dx: cos(angle) * magnitude, dy: sin(angle) * magnitude),
+                                 spin: CGFloat.random(in: -10...10),
+                                 life: CGFloat.random(in: 0.8...1.3)))
+        }
+    }
+
+    private func updateDebris(_ dt: CGFloat) {
+        var i = 0
+        while i < debris.count {
+            var piece = debris[i]
+            piece.life -= dt
+            if piece.life <= 0 {
+                piece.node.removeFromParent()
+                debris.swapAt(i, debris.count - 1)
+                debris.removeLast()
+                continue
+            }
+            piece.velocity.dy -= 1100 * dt
+            piece.node.position.x += piece.velocity.dx * dt
+            piece.node.position.y += piece.velocity.dy * dt
+            piece.node.zRotation += piece.spin * dt
+            piece.node.alpha = min(1, piece.life / 0.35)
+            debris[i] = piece
+            i += 1
+        }
+    }
+
+    private func flashVignette(strength: CGFloat, hold: TimeInterval) {
+        vignette.removeAllActions()
+        vignette.alpha = strength
+        vignette.run(.sequence([.wait(forDuration: hold), .fadeOut(withDuration: 0.5)]))
+    }
+
+    private func popup(_ text: String, at point: CGPoint, color: UIColor, size fontSize: CGFloat) {
+        let label = ShadowLabel(font: Fonts.western, size: fontSize, color: color)
+        label.text = text
+        label.position = point
+        label.zPosition = 30
+        label.setScale(0.6)
+        fxLayer.addChild(label)
+        label.run(.sequence([
+            .group([
+                .sequence([.scale(to: 1.08, duration: 0.1), .scale(to: 1, duration: 0.08)]),
+                .moveBy(x: 0, y: 64, duration: 0.8),
+                .sequence([.wait(forDuration: 0.45), .fadeOut(withDuration: 0.35)])
+            ]),
+            .removeFromParent()
+        ]))
+    }
+
+    private func showBanner(_ title: String, subtitle: String?, font: String, size fontSize: CGFloat,
+                            color: UIColor, duration: CGFloat, blink: Bool = false, band: UIColor? = nil) {
+        let w = size.width
+        let node = SKNode()
+        node.position = CGPoint(x: w / 2, y: size.height * 0.6)
+
+        let lineCount = CGFloat(title.components(separatedBy: "\n").count)
+        if let band {
+            let height = fontSize * 1.3 * lineCount + (subtitle == nil ? 40 : 70)
+            let strip = SKSpriteNode(color: band, size: CGSize(width: w, height: height))
+            strip.alpha = 0.88
+            strip.position = CGPoint(x: 0, y: subtitle == nil ? 0 : -10)
+            strip.zPosition = -1
+            node.addChild(strip)
+        }
+
+        let titleLabel = ShadowLabel(font: font, size: fontSize, color: color)
+        titleLabel.text = title
+        titleLabel.setMultiline(maxWidth: w - 32)
+        titleLabel.position = CGPoint(x: 0, y: subtitle == nil ? 0 : 14)
+        node.addChild(titleLabel)
+
+        if let subtitle {
+            let sub = ShadowLabel(font: Fonts.deadpan, size: 17, color: .white)
+            sub.text = subtitle
+            sub.position = CGPoint(x: 0, y: -fontSize * 0.65 * lineCount - 14)
+            node.addChild(sub)
+        }
+
+        node.alpha = 0
+        node.setScale(0.7)
+        bannerLayer.addChild(node)
+
+        var steps: [SKAction] = [.group([.fadeIn(withDuration: 0.15), .scale(to: 1, duration: 0.15)])]
+        if blink {
+            let pulse = SKAction.sequence([.fadeAlpha(to: 0.35, duration: 0.18), .fadeAlpha(to: 1, duration: 0.18)])
+            steps.append(.repeat(pulse, count: max(1, Int(duration / 0.36))))
+        } else {
+            steps.append(.wait(forDuration: TimeInterval(duration)))
+        }
+        steps.append(.fadeOut(withDuration: 0.25))
+        steps.append(.removeFromParent())
+        node.run(.sequence(steps))
+    }
+
+    // MARK: HUD
+
+    private func updateHUD() {
+        scoreLabel.text = "\(score)"
+        bestLabel.text = "BEST \(max(GameData.shared.highScore, score))"
+        goldLabel.text = "GOLD +\(goldEarned)"
+
+        for (i, hat) in hatNodes.enumerated() {
+            hat.alpha = i < lives ? 1 : 0.2
+        }
+
+        if isHighNoon {
+            streakLabel.isHidden = false
+            streakLabel.fontColor = ScenePalette.gold
+            streakLabel.text = "HIGH NOON · 2X · \(Int(highNoonRemaining.rounded(.up)))"
+        } else if streak >= 2 {
+            streakLabel.isHidden = false
+            streakLabel.fontColor = .white
+            streakLabel.text = "STREAK \(streak)/\(Tuning.highNoonStreak)"
+        } else {
+            streakLabel.isHidden = true
+        }
+    }
+}
