@@ -188,6 +188,7 @@ enum Weapon: String, CaseIterable, Identifiable {
 enum Badge: String, CaseIterable, Identifiable {
     case noSaladsAllowed = "no_salads_allowed"
     case burgerBrawler   = "burger_brawler"
+    case managersBadge   = "managers_badge"
 
     var id: String { rawValue }
 
@@ -195,6 +196,7 @@ enum Badge: String, CaseIterable, Identifiable {
         switch self {
         case .noSaladsAllowed: return "No Salads Allowed"
         case .burgerBrawler:   return "Burger Brawler"
+        case .managersBadge:   return "Manager's Badge"
         }
     }
 
@@ -202,6 +204,7 @@ enum Badge: String, CaseIterable, Identifiable {
         switch self {
         case .noSaladsAllowed: return "Score 300+ without shooting a single salad."
         case .burgerBrawler:   return "Defeat the Manager's Special."
+        case .managersBadge:   return "Survive the Angry Customer with zero complaints."
         }
     }
 
@@ -209,6 +212,7 @@ enum Badge: String, CaseIterable, Identifiable {
         switch self {
         case .noSaladsAllowed: return .badgeNoSalads
         case .burgerBrawler:   return .badgeBurgerBrawler
+        case .managersBadge:   return .badgeManager
         }
     }
 }

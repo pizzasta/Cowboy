@@ -19,6 +19,7 @@ enum SoundEffect: String, CaseIterable {
     case highNoonWhistle = "sfx_high_noon_whistle"
     case spatulaClang    = "sfx_spatula_clang"
     case feverStart      = "sfx_fever_start"
+    case siren           = "sfx_siren"
 }
 
 // MARK: - SoundManager

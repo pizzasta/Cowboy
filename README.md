@@ -100,6 +100,7 @@ Drag any of these into the `YeehawPatty` folder in Xcode's left sidebar. You can
 | `sfx_spatula_clang` | Every swing of the Golden Spatula |
 | `bgm_western_loop` | Background music, looped |
 | `sfx_fever_start` | You shot the Ghost Pepper |
+| `sfx_siren` | The Angry Customer is coming |
 | `bgm_fever_banjo` | FEVER-DREAM music: an aggressively fast, distorted banjo solo, looped |
 
 Audio uses the `.ambient` session. It mixes with the player's own music and respects the silent switch.
@@ -129,12 +130,25 @@ Audio uses the `.ambient` session. It mixes with the player's own music and resp
 <p align="center"><img src="docs/fever_mockup.png" width="300" alt="FEVER-DREAM mode mockup"></p>
 - **Alvie** rocks in her chair beside the drive-thru and comments on your choices. **The pony** waits patiently with the order.
 
+### Boss wave: The Angry Customer
+
+Boss waves alternate. The Manager's Special comes first, at 30 seconds. Then the siren sounds and a storm-walking, hand-waving **Angry Customer** demands to speak to the manager.
+
+- She lobs **side salads, handfuls of loose fries, crumpled receipts, paper bags and ranch cups** at Patty. Shoot them down. Thrown salads are fine to shoot ("SALAD EXCEPTION.").
+- **ANGER LEVEL** drains as she runs out of things to throw. **COMPLAINT METER** fills each time something hits Patty. Four complaints cost a hat.
+- **Don't shoot her.** It costs 100 points and your streak ("SHE'S A CUSTOMER."), and she throws three more things.
+- Regular burgers keep coming behind her at a slower rate.
+- She leaves a 1-star review and storms off. You get +300 points and +20 Greasy Gold. Take **zero complaints** to earn +15 more Gold and the **Manager's Badge**.
+
+<p align="center"><img src="docs/customer_mockup.png" width="300" alt="Angry Customer boss wave mockup"></p>
+
 ### Dumb achievement badges
 
 | Badge | How to earn it |
 |---|---|
 | No Salads Allowed | Score 300+ in a run without shooting a single salad |
 | Burger Brawler | Defeat the Manager's Special |
+| Manager's Badge | Survive the Angry Customer with zero complaints |
 
 Earned badges light up on the main menu and are announced on the game-over card.
 

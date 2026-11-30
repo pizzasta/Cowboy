@@ -48,6 +48,13 @@ enum Tuning {
     static let feverMultiplier = 5
     static let feverSwirl: CGFloat = 46             // how wildly targets swirl, in points
 
+    // Boss wave: The Angry Customer (alternates with the Manager's Special)
+    static let customerThrows = 14                  // things she lobs before storming off
+    static let complaintsPerHat = 4                 // hits on Patty before a hat is lost
+    static let customerPenalty = 100                // points lost for shooting a customer
+    static let customerGold = 20
+    static let customerFlawlessGold = 15
+
     static let maxTargetsOnScreen = 9
     static let touchSlop: CGFloat = 22              // extra forgiveness for thumbs
 }
@@ -68,6 +75,7 @@ private enum ScenePalette {
     static let twig = UIColor(red: 0.55, green: 0.38, blue: 0.20, alpha: 1)
     static let ranch = UIColor(red: 0.97, green: 0.95, blue: 0.86, alpha: 1)
     static let flame = UIColor(red: 1.00, green: 0.35, blue: 0.08, alpha: 1)
+    static let paper = UIColor(red: 0.95, green: 0.92, blue: 0.84, alpha: 1)
     static let neon: [UIColor] = [
         UIColor(red: 1.00, green: 0.10, blue: 0.60, alpha: 1),   // hot pink
         UIColor(red: 0.20, green: 1.00, blue: 0.90, alpha: 1),   // cyan
@@ -97,6 +105,8 @@ enum TargetKind {
     case ranch        // Dreaded Ranch Dressing: shoot it and it gets EVERYWHERE
     case chili        // Winged chili power-up: instant HIGH NOON
     case ghostPepper  // Hot Sauce Hallucination: 7 seconds of FEVER-DREAM, x5
+    case customer     // The Angry Customer. Do NOT shoot her.
+    case debris       // Whatever she's throwing: salads, fries, receipts, bags, ranch
 
     /// (points, Greasy Gold)
     var reward: (points: Int, gold: Int) {
@@ -110,12 +120,14 @@ enum TargetKind {
         case .ranch:       return (0, 0)
         case .chili:       return (20, 2)
         case .ghostPepper: return (50, 5)
+        case .customer:    return (0, 0)
+        case .debris:      return (5, 0)
         }
     }
 }
 
 enum DeathCause {
-    case classic, doubleBacon, boss, salad, unknown
+    case classic, doubleBacon, boss, salad, customer, unknown
 }
 
 final class Target: SKSpriteNode {
@@ -126,6 +138,8 @@ final class Target: SKSpriteNode {
         case lob(gravity: CGFloat)
         /// Flies straight across the screen with a wobble (fries, salads). Harmless if it escapes.
         case zip(speed: CGFloat, baseY: CGFloat, amplitude: CGFloat, frequency: CGFloat)
+        /// Storms back and forth across the screen (uses `velocity.dx`).
+        case patrol(baseY: CGFloat)
     }
 
     let kind: TargetKind
@@ -298,10 +312,23 @@ final class GameScene: SKScene {
         case none
         case warning(remaining: CGFloat)
         case active
+        case customer
     }
     private var bossPhase: BossPhase = .none
     private var bossTimer: CGFloat = 0
     private var bossCount = 0
+    private var nextWaveIsCustomer = false
+
+    // Angry Customer wave
+    private weak var customer: Target?
+    private var customerThrowsLeft = 0
+    private var customerThrowTotal = 0
+    private var customerThrowTimer: CGFloat = 0
+    private var customerLeaving = false
+    private var complaints = 0
+    private var complaintsThisWave = 0
+    private let complaintLabel = ShadowLabel(font: Fonts.western, size: 13, color: .white)
+    private var isCustomerWave: Bool { if case .customer = bossPhase { return true } else { return false } }
     private weak var boss: Target?
 
     // Time
@@ -435,6 +462,9 @@ final class GameScene: SKScene {
         bossBar.addChild(bossBarBack)
         bossBar.addChild(bossBarFill)
         bossBar.addChild(bossBarLabel)
+        complaintLabel.position = CGPoint(x: 0, y: -22)
+        complaintLabel.isHidden = true
+        bossBar.addChild(complaintLabel)
         bossBar.isHidden = true
         hud.addChild(bossBar)
 
@@ -615,6 +645,11 @@ final class GameScene: SKScene {
         gameOverCountdown = nil
         lastDeathCause = .unknown
         lastShotTime = -1
+        nextWaveIsCustomer = false
+        customer = nil
+        customerLeaving = false
+        complaints = 0
+        complaintsThisWave = 0
         shotASalad = false
         badgesThisRun = []
 
@@ -743,6 +778,14 @@ final class GameScene: SKScene {
         spawnTimer = isBossAlive ? base * 2.8 : base * CGFloat.random(in: 0.75...1.25)
 
         guard targets.count < Tuning.maxTargetsOnScreen else { return }
+
+        if isCustomerWave {
+            // Regular targets keep coming behind her, just fewer of them.
+            spawnTimer = base * 1.9
+            let pick = CGFloat.random(in: 0..<1)
+            spawn(pick < 0.6 ? .classic : (pick < 0.85 ? .doubleBacon : .curlyFry))
+            return
+        }
 
         if isBossAlive {
             // The Manager sends in the sides to distract you.
@@ -930,6 +973,9 @@ final class GameScene: SKScene {
 
         case .boss:
             spawnBoss()
+
+        case .customer, .debris:
+            break   // spawned by the Angry Customer wave (spawnCustomer / lobDebris)
         }
     }
 
@@ -979,11 +1025,25 @@ final class GameScene: SKScene {
                     target.isDead = true
                     target.removeFromParent()
                 }
+
+            case let .patrol(baseY):
+                // Storm-walk with a stomp and a lot of hand-waving.
+                if !customerLeaving {
+                    if target.position.x < w * 0.22 && target.velocity.dx < 0 { target.velocity.dx = abs(target.velocity.dx) }
+                    if target.position.x > w * 0.78 && target.velocity.dx > 0 { target.velocity.dx = -abs(target.velocity.dx) }
+                }
+                target.position.x += target.velocity.dx * dt
+                target.position.y = baseY + abs(sin(target.age * 9)) * 8
+                target.zRotation = sin(target.age * 5) * 0.07
+                if customerLeaving && target.position.x > w + target.baseSize.width {
+                    target.isDead = true
+                    target.removeFromParent()
+                }
             }
         }
 
         if isFever {
-            for target in targets where !target.isDead && target.kind != .ghostPepper {
+            for target in targets where !target.isDead && target.kind != .ghostPepper && target.kind != .customer {
                 let amp = Tuning.feverSwirl
                 let swirl = CGVector(dx: cos(target.age * 5.3 + target.swirlPhase) * amp,
                                      dy: sin(target.age * 7.1 + target.swirlPhase) * amp * 0.7)
@@ -998,6 +1058,10 @@ final class GameScene: SKScene {
 
     private func targetReachedCowgirl(_ target: Target) {
         guard !target.isDead else { return }
+        if target.kind == .debris {
+            debrisHitPatty(target)
+            return
+        }
         target.isDead = true
 
         let position = target.position
@@ -1078,7 +1142,8 @@ final class GameScene: SKScene {
             let radius = target.baseRadius * abs(target.yScale) + Tuning.touchSlop
             guard distance <= radius else { continue }
             // Closest (relative to size) wins; nearer-to-camera breaks ties.
-            let score = distance / radius - target.zPosition * 0.001
+            var score = distance / radius - target.zPosition * 0.001
+            if target.kind == .customer { score += 1 }   // anything else in range wins
             if score < bestScore {
                 bestScore = score
                 best = target
@@ -1097,6 +1162,10 @@ final class GameScene: SKScene {
             crack(target, at: point)
         case .ranch:
             shotTheRanch(target)
+        case .customer:
+            shotTheCustomer(target)
+        case .debris:
+            swatDebris(target, at: point)
         case .classic, .doubleBacon, .curlyFry, .tumbleweed, .chili, .ghostPepper:
             destroy(target, at: point)
         }
@@ -1118,7 +1187,7 @@ final class GameScene: SKScene {
             target.progress = max(0, target.progress - amount)
         case .lob:
             target.velocity.dy += amount * 3000
-        case .zip:
+        case .zip, .patrol:
             break
         }
     }
@@ -1350,6 +1419,9 @@ final class GameScene: SKScene {
         case .salad:
             specific = ["She died doing what she loved: refusing to eat a side salad.",
                         "Shot a salad. The desert does not forgive."]
+        case .customer:
+            specific = ["Asked to speak to the manager. The manager was Death.",
+                        "Killed by a strongly worded receipt at \(time)."]
         case .unknown:
             specific = []
         }
@@ -1490,13 +1562,19 @@ final class GameScene: SKScene {
             if bossTimer >= Tuning.bossInterval {
                 bossTimer = 0
                 bossPhase = .warning(remaining: Tuning.bossWarningDuration)
-                announceBoss()
+                if nextWaveIsCustomer { announceCustomer() } else { announceBoss() }
             }
         case let .warning(remaining):
             let next = remaining - dt
             if next <= 0 {
-                spawnBoss()
-                bossPhase = .active
+                if nextWaveIsCustomer {
+                    spawnCustomer()
+                    bossPhase = .customer
+                } else {
+                    spawnBoss()
+                    bossPhase = .active
+                }
+                nextWaveIsCustomer.toggle()
             } else {
                 bossPhase = .warning(remaining: next)
             }
@@ -1508,7 +1586,202 @@ final class GameScene: SKScene {
                 bossBar.isHidden = true
                 boss = nil
             }
+        case .customer:
+            updateCustomer(dt)
         }
+    }
+
+    // MARK: Boss wave: The Angry Customer
+
+    private func announceCustomer() {
+        showBanner("SHE WANTS TO SPEAK\nTO THE MANAGER.", subtitle: "SHOOT WHAT SHE THROWS. NOT HER.",
+                   font: Fonts.western, size: 26, color: .white, duration: Tuning.bossWarningDuration,
+                   blink: true, band: ScenePalette.bloodRed)
+        SoundManager.shared.play(.siren)
+        Haptics.shared.warning()
+        flashVignette(strength: 0.6, hold: 0.8)
+    }
+
+    private func spawnCustomer() {
+        let w = size.width, h = size.height
+        let width = min(w * 0.42, 230)
+        let target = makeTarget(.customer, asset: .bossAngryCustomer, width: width, hp: 1,
+                                motion: .patrol(baseY: h * 0.6))
+        target.position = CGPoint(x: w + width * 0.6, y: h * 0.6)
+        target.velocity = CGVector(dx: -w * 0.24, dy: 0)
+        target.zPosition = 18
+        add(target)
+        customer = target
+
+        customerThrowTotal = Tuning.customerThrows
+        customerThrowsLeft = Tuning.customerThrows
+        customerThrowTimer = 1.0
+        customerLeaving = false
+        complaintsThisWave = 0
+
+        bossBarLabel.text = "ANGER LEVEL"
+        complaintLabel.isHidden = false
+        bossBar.isHidden = false
+        updateAngerBar()
+        shake(10)
+    }
+
+    private func updateCustomer(_ dt: CGFloat) {
+        guard let customer, !customer.isDead else {
+            finishCustomerWave()
+            return
+        }
+
+        if !customerLeaving {
+            customerThrowTimer -= dt
+            if customerThrowTimer <= 0 && customerThrowsLeft > 0 {
+                customerThrows(from: customer)
+                customerThrowsLeft -= 1
+                customerThrowTimer = CGFloat.random(in: 0.75...1.2)
+            }
+            let debrisInFlight = targets.contains { $0.kind == .debris && !$0.isDead }
+            if customerThrowsLeft <= 0 && !debrisInFlight {
+                // Out of things to throw. She storms off to write a review.
+                customerLeaving = true
+                customer.velocity.dx = size.width * 0.6
+                showBanner("SHE LEFT A 1-STAR REVIEW.", subtitle: nil, font: Fonts.deadpan, size: 28,
+                           color: .white, duration: 1.6)
+            }
+        }
+        updateAngerBar()
+    }
+
+    private func customerThrows(from customer: Target) {
+        let w = size.width
+        let roll = CGFloat.random(in: 0..<1)
+        let hand = CGPoint(x: customer.position.x - customer.baseSize.width * 0.3,
+                           y: customer.position.y + customer.baseSize.height * 0.15)
+
+        if roll < 0.25 {
+            // Loose fries come in handfuls.
+            for i in 0..<3 {
+                lobDebris(.thrownFries, width: w * 0.1, from: hand, delayFactor: 1 + CGFloat(i) * 0.08)
+            }
+        } else if roll < 0.5 {
+            lobDebris(.soggySalad, width: w * 0.2, from: hand)
+        } else if roll < 0.7 {
+            lobDebris(.thrownReceipt, width: w * 0.18, from: hand)
+        } else if roll < 0.85 {
+            lobDebris(.thrownBag, width: w * 0.13, from: hand)
+        } else {
+            lobDebris(.thrownRanchCup, width: w * 0.13, from: hand)
+        }
+        if Bool.random() {
+            popup(["MANAGER!", "RUINED.", "UNACCEPTABLE.", "I HAVE A COUPON.", "I'M A REGULAR."].randomElement() ?? "MANAGER!",
+                  at: CGPoint(x: customer.position.x, y: customer.position.y + customer.baseSize.height * 0.55),
+                  color: .white, size: 15)
+        }
+    }
+
+    /// Lobs one piece of debris on an arc that lands right on Patty.
+    private func lobDebris(_ asset: GameAsset, width: CGFloat, from start: CGPoint, delayFactor: CGFloat = 1) {
+        let gravity: CGFloat = 520
+        let target = makeTarget(.debris, asset: asset, width: width, hp: 1, motion: .lob(gravity: gravity))
+        target.lookAsset = asset
+        let flightTime = CGFloat.random(in: 1.5...2.0) * delayFactor
+        let landX = cowgirl.position.x + CGFloat.random(in: -size.width * 0.12...size.width * 0.12)
+        target.velocity = CGVector(dx: (landX - start.x) / flightTime,
+                                   dy: (groundY - start.y + 0.5 * gravity * flightTime * flightTime) / flightTime)
+        target.position = start
+        target.spin = CGFloat.random(in: -6...6)
+        target.zPosition = 20
+        add(target)
+    }
+
+    private func swatDebris(_ target: Target, at point: CGPoint) {
+        target.isDead = true
+        let reward = TargetKind.debris.reward
+        addScore(reward.points * scoreMultiplier, gold: reward.gold, at: target.position)
+        streak += 1
+        burgerExplosion(.debris, at: target.position)
+        weaponSplat(at: point, scale: 0.6)
+        let line = target.lookAsset == .soggySalad
+            ? "SALAD EXCEPTION."
+            : (["DENIED.", "NO REFUNDS.", "RETURN TO SENDER.", "NOT TODAY."].randomElement() ?? "DENIED.")
+        popup(line, at: CGPoint(x: target.position.x, y: target.position.y + 30), color: ScenePalette.gold, size: 15)
+        SoundManager.shared.play(.burgerSplat, volume: 0.6, rate: 1.3)
+        Haptics.shared.splat()
+        target.run(.sequence([
+            .group([.scale(by: 1.3, duration: 0.08), .fadeOut(withDuration: 0.08)]),
+            .removeFromParent()
+        ]))
+        checkHighNoon()
+        updateHUD()
+    }
+
+    private func debrisHitPatty(_ target: Target) {
+        target.isDead = true
+        burgerExplosion(.debris, at: target.position, intensity: 0.6)
+        target.run(.sequence([.fadeOut(withDuration: 0.15), .removeFromParent()]))
+
+        complaints += 1
+        complaintsThisWave += 1
+        streak = 0
+        popup("COMPLAINT FILED.", at: CGPoint(x: cowgirl.position.x, y: groundY + 60), color: .white, size: 16)
+        flashVignette(strength: 0.35, hold: 0.15)
+        Haptics.shared.splat()
+        shake(6)
+
+        if complaints >= Tuning.complaintsPerHat {
+            complaints = 0
+            loseLife(cause: .customer)
+        }
+        updateAngerBar()
+        updateHUD()
+    }
+
+    private func shotTheCustomer(_ target: Target) {
+        score = max(0, score - Tuning.customerPenalty)
+        streak = 0
+        customerThrowsLeft += 3          // she is now MORE upset
+        customerThrowTotal += 3
+        customerThrowTimer = 0.2
+
+        target.removeAction(forKey: "flash")
+        target.color = .red
+        target.colorBlendFactor = 0.6
+        target.run(.colorize(withColorBlendFactor: 0, duration: 0.3), withKey: "flash")
+
+        showBanner("SHE'S A CUSTOMER.", subtitle: "-\(Tuning.customerPenalty). SHE'S CALLING CORPORATE.",
+                   font: Fonts.deadpan, size: 30, color: .white, duration: 1.4)
+        alvieSays("Alvie is filing a report.")
+        SoundManager.shared.play(.saladFail)
+        Haptics.shared.saladFail()
+        flashVignette(strength: 0.8, hold: 0.3)
+        updateHUD()
+    }
+
+    private func finishCustomerWave() {
+        bossPhase = .none
+        bossBar.isHidden = true
+        complaintLabel.isHidden = true
+        customer = nil
+        customerLeaving = false
+
+        let flawless = complaintsThisWave == 0
+        let gold = Tuning.customerGold + (flawless ? Tuning.customerFlawlessGold : 0)
+        addScore(300 * scoreMultiplier, gold: gold, at: CGPoint(x: size.width / 2, y: size.height * 0.5))
+        showBanner(flawless ? "FLAWLESS SERVICE." : "SHE'S GONE.", subtitle: "+\(gold) GREASY GOLD",
+                   font: Fonts.deadpan, size: 34, color: ScenePalette.gold, duration: 1.6)
+        if flawless {
+            earn(.managersBadge)
+            alvieSays("Alvie would like to speak to YOU.")
+        }
+        Haptics.shared.success()
+    }
+
+    private func updateAngerBar() {
+        let inFlight = targets.filter { $0.kind == .debris && !$0.isDead }.count
+        let total = max(1, customerThrowTotal)
+        bossBarFill.xScale = max(0, min(1, CGFloat(customerThrowsLeft + inFlight) / CGFloat(total)))
+        let filled = String(repeating: "●", count: complaints)
+        let empty = String(repeating: "○", count: max(0, Tuning.complaintsPerHat - complaints))
+        complaintLabel.text = "COMPLAINT METER \(filled)\(empty)"
     }
 
     private func announceBoss() {
@@ -1532,6 +1805,8 @@ final class GameScene: SKScene {
         add(target)
         boss = target
 
+        bossBarLabel.text = "THE MANAGER'S SPECIAL"
+        complaintLabel.isHidden = true
         bossBar.isHidden = false
         updateBossBar()
         shake(8)
@@ -1751,6 +2026,10 @@ final class GameScene: SKScene {
             for color in ScenePalette.neon {
                 spawnDebris(dot, at: point, count: n(4), width: w * 0.04, speed: 300...900, tint: color)
             }
+        case .debris:
+            spawnDebris(dot, at: point, count: n(8), width: w * 0.035, speed: 150...500, tint: ScenePalette.paper)
+        case .customer:
+            break
         }
     }
 

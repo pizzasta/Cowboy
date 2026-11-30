@@ -57,6 +57,14 @@ enum GameAsset: String, CaseIterable {
     case feverBurgerAlt        = "fever_burger_alt"
     case feverDouble           = "fever_double"
     case powerupGhostPepper    = "powerup_ghost_pepper"
+
+    // Boss wave: The Angry Customer
+    case bossAngryCustomer     = "boss_angry_customer"
+    case thrownReceipt         = "thrown_receipt"
+    case thrownBag             = "thrown_bag"
+    case thrownRanchCup        = "thrown_ranch_cup"
+    case thrownFries           = "thrown_fries"
+    case badgeManager          = "badge_manager"
 }
 
 /// Internal effect textures that are always generated in code.
@@ -188,6 +196,12 @@ enum PlaceholderArt {
         case .feverBurgerAlt:        return emoji("🍔", CGSize(width: 200, height: 200))
         case .feverDouble:           return emoji("👁️", CGSize(width: 300, height: 380))
         case .powerupGhostPepper:    return emoji("🌶️", CGSize(width: 180, height: 160))
+        case .bossAngryCustomer:     return emoji("😡", CGSize(width: 220, height: 300))
+        case .thrownReceipt:         return emoji("🧾", CGSize(width: 140, height: 90))
+        case .thrownBag:             return emoji("🛍️", CGSize(width: 120, height: 140))
+        case .thrownRanchCup:        return emoji("🥛", CGSize(width: 120, height: 120))
+        case .thrownFries:           return emoji("🍟", CGSize(width: 100, height: 70))
+        case .badgeManager:          return emoji("📛", CGSize(width: 160, height: 120))
         }
     }
 
