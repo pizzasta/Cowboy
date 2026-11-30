@@ -159,6 +159,20 @@ enum Weapon: String, CaseIterable, Identifiable {
         }
     }
 
+    /// Condiment guns clog. Shake the phone to fix them.
+    var canClog: Bool {
+        self == .ketchupCannon || self == .mustardRepeater
+    }
+
+    /// How many shots before the next clog (picked at random from this range).
+    var shotsBetweenClogs: ClosedRange<Int> {
+        switch self {
+        case .ketchupCannon:   return 18...30
+        case .mustardRepeater: return 30...48
+        default:               return Int.max...Int.max
+        }
+    }
+
     /// Shop artwork, when there is some. Others fall back to `emoji`.
     var iconAsset: GameAsset? {
         switch self {

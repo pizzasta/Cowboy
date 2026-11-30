@@ -101,6 +101,9 @@ Drag any of these into the `YeehawPatty` folder in Xcode's left sidebar. You can
 | `bgm_western_loop` | Background music, looped |
 | `sfx_fever_start` | You shot the Ghost Pepper |
 | `sfx_siren` | The Angry Customer is coming |
+| `sfx_clog_pfft` | Firing while clogged, a dry sad sputter |
+| `sfx_bottle_shake` | Every shake, an aggressive wet pffft-splat |
+| `sfx_unclog_splat` | The bottle unclogs |
 | `bgm_fever_banjo` | FEVER-DREAM music: an aggressively fast, distorted banjo solo, looped |
 
 Audio uses the `.ambient` session. It mixes with the player's own music and respects the silent switch.
@@ -151,6 +154,17 @@ Boss waves alternate. The Manager's Special comes first, at 30 seconds. Then the
 | Manager's Badge | Survive the Angry Customer with zero complaints |
 
 Earned badges light up on the main menu and are announced on the game-over card.
+
+### CLOGGED! SHAKE THE BOTTLE!
+
+The **Ketchup Cannon** and **Mustard Repeater** have no reload button. Instead, they clog. The cannon clogs every 18–30 shots and the repeater every 30–48. Runs get 6 seconds of grace before the first clog.
+
+- A giant blinking red **"CLOGGED! SHAKE THE BOTTLE!"** banner pops up. Firing only gets you a sad, dry *pffft*.
+- **Physically shake your iPhone.** The game reads Apple's built-in motion sensor through CoreMotion. Each hard shake plays a wet *pffft-splat*, buzzes the phone and fills the meter: `SHAKE ●●●○○○`.
+- Six good shakes gives **"UNCLOGGED!"** and condiment explodes across the whole screen.
+- Taps help a little (a quarter of a shake each), so nobody gets permanently stuck. On the iPhone simulator, which has no motion sensor, taps count fully ("TAP LIKE YOU MEAN IT!").
+- Reading the shake sensor needs no permission pop-up.
+- The Rusty Six-Shooter and Golden Spatula never clog.
 
 ### Weapon shop
 

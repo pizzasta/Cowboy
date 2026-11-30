@@ -20,6 +20,9 @@ enum SoundEffect: String, CaseIterable {
     case spatulaClang    = "sfx_spatula_clang"
     case feverStart      = "sfx_fever_start"
     case siren           = "sfx_siren"
+    case clogPfft        = "sfx_clog_pfft"      // dry, sad sputter when you fire while clogged
+    case bottleShake     = "sfx_bottle_shake"   // wet pffft-splat on every shake
+    case unclogSplat     = "sfx_unclog_splat"   // the glorious release
 }
 
 // MARK: - SoundManager

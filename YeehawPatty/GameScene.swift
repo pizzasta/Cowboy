@@ -6,6 +6,7 @@
 //  particles, screen shake and the HUD.
 //
 
+import CoreMotion
 import SpriteKit
 import UIKit
 
@@ -54,6 +55,12 @@ enum Tuning {
     static let customerPenalty = 100                // points lost for shooting a customer
     static let customerGold = 20
     static let customerFlawlessGold = 15
+
+    // Clogged condiment guns
+    static let shakesToUnclog: CGFloat = 6
+    static let shakeThresholdG: Double = 2.0        // acceleration (in g) that counts as a real shake
+    static let tapUnclogValue: CGFloat = 0.25       // taps help a little; shaking is the real fix
+    static let noClogsBefore: CGFloat = 6           // seconds of grace at the start of a run
 
     static let maxTargetsOnScreen = 9
     static let touchSlop: CGFloat = 22              // extra forgiveness for thumbs
@@ -328,6 +335,19 @@ final class GameScene: SKScene {
     private var complaints = 0
     private var complaintsThisWave = 0
     private let complaintLabel = ShadowLabel(font: Fonts.western, size: 13, color: .white)
+    // Clogged bottle
+    private let motion = CMMotionManager()
+    private var isClogged = false
+    private var shotsUntilClog = Int.max
+    private var shakeProgress: CGFloat = 0
+    private var lastShakeTime: CGFloat = -1
+    private let clogNode = SKNode()
+    private let clogBand = SKSpriteNode(color: UIColor(red: 0.6, green: 0.03, blue: 0.02, alpha: 1), size: CGSize(width: 1, height: 1))
+    private let clogTitle = ShadowLabel(font: Fonts.western, size: 46, color: .white)
+    private let clogSubtitle = ShadowLabel(font: Fonts.deadpan, size: 20, color: UIColor(red: 1, green: 0.85, blue: 0.3, alpha: 1))
+    private let clogMeter = ShadowLabel(font: Fonts.western, size: 22, color: .white)
+    private let clogBottle = SKSpriteNode()
+
     private var isCustomerWave: Bool { if case .customer = bossPhase { return true } else { return false } }
     private weak var boss: Target?
 
@@ -468,6 +488,23 @@ final class GameScene: SKScene {
         bossBar.isHidden = true
         hud.addChild(bossBar)
 
+        // CLOGGED! SHAKE THE BOTTLE!
+        clogBand.alpha = 0.88
+        clogBand.zPosition = -1
+        clogNode.addChild(clogBand)
+        clogTitle.text = "CLOGGED!"
+        clogTitle.position = CGPoint(x: 0, y: 34)
+        clogNode.addChild(clogTitle)
+        clogSubtitle.position = CGPoint(x: 0, y: -4)
+        clogNode.addChild(clogSubtitle)
+        clogMeter.position = CGPoint(x: 0, y: -40)
+        clogNode.addChild(clogMeter)
+        clogBottle.zPosition = 1
+        clogNode.addChild(clogBottle)
+        clogNode.zPosition = 20
+        clogNode.isHidden = true
+        hud.addChild(clogNode)
+
         goldIcon.texture = art.texture(.iconGreasyGold)
         hud.addChild(goldIcon)
 
@@ -603,6 +640,10 @@ final class GameScene: SKScene {
         bossBarFill.size = CGSize(width: barWidth - 4, height: 10)
         bossBarFill.position = CGPoint(x: -barWidth / 2 + 2, y: 0)
         bossBarLabel.position = CGPoint(x: 0, y: 20)
+
+        clogNode.position = CGPoint(x: w / 2, y: h * 0.42)
+        clogBand.size = CGSize(width: w, height: 150)
+        clogBottle.position = CGPoint(x: w / 2 - 50, y: 6)
     }
 
     private func sized(_ texture: SKTexture, width: CGFloat) -> CGSize {
@@ -627,6 +668,7 @@ final class GameScene: SKScene {
 
     func startNewRun(weapon: Weapon) {
         self.weapon = weapon
+        clearClog()
         clearField()
 
         score = 0
@@ -670,6 +712,7 @@ final class GameScene: SKScene {
         gameOverCountdown = nil
         highNoonRemaining = 0
         endFever(animated: true)
+        clearClog()
         clearField()
         resetCowgirl()
         setLetterbox(false, animated: true)
@@ -738,6 +781,7 @@ final class GameScene: SKScene {
         }
 
         elapsed += gdt
+        if isClogged { pollShake() }
 
         if isHighNoon {
             highNoonRemaining -= dt
@@ -1113,6 +1157,14 @@ final class GameScene: SKScene {
         guard realTime - lastShotTime >= weapon.cooldown else { return }
         lastShotTime = realTime
 
+        if isClogged {
+            // Nothing comes out but a sad little pffft.
+            SoundManager.shared.play(.clogPfft, volume: 0.8, rate: Float.random(in: 0.85...1.2))
+            Haptics.shared.tap()
+            registerShake(power: motion.isAccelerometerAvailable ? Tuning.tapUnclogValue : 1)
+            return
+        }
+
         SoundManager.shared.play(weapon.sound, volume: 0.9, rate: weapon.soundRate)
         Haptics.shared.gunshot(weapon)
 
@@ -1130,6 +1182,131 @@ final class GameScene: SKScene {
         } else {
             missed(at: point)
         }
+
+        if weapon.canClog && elapsed > Tuning.noClogsBefore {
+            shotsUntilClog -= 1
+            if shotsUntilClog <= 0 { clog() }
+        }
+    }
+
+    // MARK: Clogged condiment guns
+
+    private func resetClogCounter() {
+        let range = weapon.shotsBetweenClogs
+        shotsUntilClog = weapon.canClog ? Int.random(in: range) : Int.max
+    }
+
+    private func clog() {
+        guard !isClogged else { return }
+        isClogged = true
+        shakeProgress = 0
+        lastShakeTime = -1
+
+        if motion.isAccelerometerAvailable {
+            motion.accelerometerUpdateInterval = 1.0 / 60.0
+            motion.startAccelerometerUpdates()
+            clogSubtitle.text = "SHAKE THE BOTTLE!"
+        } else {
+            clogSubtitle.text = "TAP LIKE YOU MEAN IT!"   // simulator / no motion sensor
+        }
+
+        if let asset = weapon.iconAsset {
+            let texture = SpriteSystem.shared.texture(asset)
+            clogBottle.texture = texture
+            clogBottle.size = sized(texture, width: 70)
+            clogBottle.isHidden = false
+            clogTitle.position = CGPoint(x: 40, y: 34)
+            clogSubtitle.position = CGPoint(x: 40, y: -4)
+            clogMeter.position = CGPoint(x: 40, y: -40)
+            clogBottle.position = CGPoint(x: -size.width * 0.32, y: 0)
+        } else {
+            clogBottle.isHidden = true
+        }
+        updateClogMeter()
+
+        clogNode.isHidden = false
+        clogNode.alpha = 1
+        clogNode.setScale(0.6)
+        clogNode.run(.scale(to: 1, duration: 0.12))
+        let blink = SKAction.sequence([.fadeAlpha(to: 0.25, duration: 0.22), .fadeAlpha(to: 1, duration: 0.22)])
+        clogTitle.run(.repeatForever(blink), withKey: "blink")
+
+        SoundManager.shared.play(.clogPfft, volume: 1, rate: 0.8)
+        Haptics.shared.warning()
+        popup("pffft.", at: muzzlePoint, color: .white, size: 18)
+    }
+
+    /// Reads the accelerometer each frame while clogged. A sharp spike = one good shake.
+    private func pollShake() {
+        guard let a = motion.accelerometerData?.acceleration else { return }
+        let magnitude = (a.x * a.x + a.y * a.y + a.z * a.z).squareRoot()
+        if magnitude > Tuning.shakeThresholdG && realTime - lastShakeTime > 0.14 {
+            lastShakeTime = realTime
+            registerShake(power: 1)
+        }
+    }
+
+    private func registerShake(power: CGFloat) {
+        guard isClogged else { return }
+        shakeProgress += power
+
+        // Aggressive wet pffft-splat, buzz, and a wobbling bottle
+        if power >= 1 {
+            SoundManager.shared.play(.bottleShake, volume: 1, rate: Float.random(in: 0.8...1.3))
+            Haptics.shared.splat()
+            shake(5)
+        }
+        clogBottle.removeAction(forKey: "wiggle")
+        clogBottle.run(.sequence([
+            .rotate(toAngle: 0.35, duration: 0.05),
+            .rotate(toAngle: -0.35, duration: 0.08),
+            .rotate(toAngle: 0, duration: 0.05)
+        ]), withKey: "wiggle")
+        let color = weapon == .ketchupCannon ? ScenePalette.flame : ScenePalette.gold
+        let drip = CGPoint(x: clogNode.position.x + clogBottle.position.x, y: clogNode.position.y + 30)
+        spawnDebris(SpriteSystem.shared.fxTexture(.softDot), at: drip, count: power >= 1 ? 4 : 1,
+                    width: size.width * 0.03, speed: 120...360, tint: color)
+
+        updateClogMeter()
+        if shakeProgress >= Tuning.shakesToUnclog { unclog() }
+    }
+
+    private func unclog() {
+        isClogged = false
+        motion.stopAccelerometerUpdates()
+        clogTitle.removeAction(forKey: "blink")
+        clogNode.run(.sequence([.fadeOut(withDuration: 0.15), .hide()]))
+
+        // The glorious release: condiment everywhere.
+        let style: SplatStyle = weapon == .mustardRepeater ? .mustard : .ketchup
+        for _ in 0..<7 {
+            splatDecal(at: CGPoint(x: size.width * CGFloat.random(in: 0.1...0.9),
+                                   y: size.height * CGFloat.random(in: 0.25...0.85)),
+                       style: style, scale: CGFloat.random(in: 1.0...1.8))
+        }
+        SoundManager.shared.play(.unclogSplat)
+        Haptics.shared.bossHit()
+        Haptics.shared.success()
+        shake(16)
+        showBanner("UNCLOGGED!", subtitle: nil, font: Fonts.western, size: 44, color: ScenePalette.gold, duration: 0.9)
+        if Bool.random() { alvieSays("Alvie needs a towel.") }
+        resetClogCounter()
+    }
+
+    private func clearClog() {
+        isClogged = false
+        shakeProgress = 0
+        motion.stopAccelerometerUpdates()
+        clogTitle.removeAction(forKey: "blink")
+        clogNode.removeAllActions()
+        clogNode.isHidden = true
+        resetClogCounter()
+    }
+
+    private func updateClogMeter() {
+        let total = Int(Tuning.shakesToUnclog)
+        let filled = min(total, Int(shakeProgress))
+        clogMeter.text = "SHAKE " + String(repeating: "●", count: filled) + String(repeating: "○", count: total - filled)
     }
 
     private func target(at point: CGPoint) -> Target? {
@@ -1373,6 +1550,7 @@ final class GameScene: SKScene {
         gameOverCountdown = 1.8
         highNoonRemaining = 0
         endFever(animated: true)
+        clearClog()
         bossBar.isHidden = true
         setLetterbox(true, animated: true)
 

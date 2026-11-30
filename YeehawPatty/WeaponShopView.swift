@@ -126,6 +126,11 @@ struct WeaponShopView: View {
                     rating("RATE", weapon.fireRateRating)
                     rating("MESS", weapon.messRating)
                 }
+                if weapon.canClog {
+                    Text("⚠︎ May clog. Shake your phone to fix.")
+                        .font(.typewriterBold(11))
+                        .foregroundColor(WesternPalette.blood)
+                }
                 if brokeMessageFor == weapon {
                     Text("Insufficient grease.")
                         .font(.typewriterBold(12))
