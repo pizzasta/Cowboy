@@ -159,6 +159,15 @@ enum Weapon: String, CaseIterable, Identifiable {
         }
     }
 
+    /// Shop artwork, when there is some. Others fall back to `emoji`.
+    var iconAsset: GameAsset? {
+        switch self {
+        case .ketchupCannon:   return .weaponKetchupCannon
+        case .mustardRepeater: return .weaponMustardRepeater
+        default:               return nil
+        }
+    }
+
     var sound: SoundEffect {
         self == .goldenSpatula ? .spatulaClang : .revolver
     }
@@ -170,6 +179,36 @@ enum Weapon: String, CaseIterable, Identifiable {
         case .ketchupCannon:   return 0.72
         case .mustardRepeater: return 1.35
         case .goldenSpatula:   return 1.0
+        }
+    }
+}
+
+// MARK: - Dumb achievement badges
+
+enum Badge: String, CaseIterable, Identifiable {
+    case noSaladsAllowed = "no_salads_allowed"
+    case burgerBrawler   = "burger_brawler"
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .noSaladsAllowed: return "No Salads Allowed"
+        case .burgerBrawler:   return "Burger Brawler"
+        }
+    }
+
+    var requirement: String {
+        switch self {
+        case .noSaladsAllowed: return "Score 300+ without shooting a single salad."
+        case .burgerBrawler:   return "Defeat the Manager's Special."
+        }
+    }
+
+    var asset: GameAsset {
+        switch self {
+        case .noSaladsAllowed: return .badgeNoSalads
+        case .burgerBrawler:   return .badgeBurgerBrawler
         }
     }
 }
@@ -189,12 +228,14 @@ final class GameData: ObservableObject {
         static let equippedWeapon  = "yp.equippedWeapon"
         static let soundEnabled    = "yp.soundEnabled"
         static let hapticsEnabled  = "yp.hapticsEnabled"
+        static let badges          = "yp.badges"
     }
 
     @Published private(set) var highScore: Int
     @Published private(set) var greasyGold: Int
     @Published private(set) var unlockedWeapons: Set<Weapon>
     @Published private(set) var equippedWeapon: Weapon
+    @Published private(set) var badges: Set<Badge>
 
     @Published var soundEnabled: Bool {
         didSet {
@@ -228,6 +269,8 @@ final class GameData: ObservableObject {
             equippedWeapon = .rustySixShooter
         }
 
+        badges = Set((defaults.stringArray(forKey: Key.badges) ?? []).compactMap(Badge.init(rawValue:)))
+
         soundEnabled = defaults.bool(forKey: Key.soundEnabled)
         hapticsEnabled = defaults.bool(forKey: Key.hapticsEnabled)
     }
@@ -243,6 +286,17 @@ final class GameData: ObservableObject {
         guard score > highScore else { return false }
         highScore = score
         defaults.set(highScore, forKey: Key.highScore)
+        return true
+    }
+
+    // MARK: Badges
+
+    /// Unlocks a badge. Returns `true` only the first time.
+    @discardableResult
+    func unlock(_ badge: Badge) -> Bool {
+        guard !badges.contains(badge) else { return false }
+        badges.insert(badge)
+        defaults.set(badges.map(\.rawValue), forKey: Key.badges)
         return true
     }
 

@@ -10,7 +10,7 @@ A deadpan, hyper-realistic quick-draw arcade game for iPhone. Think gritty Weste
 
 <p align="center"><img src="docs/screen_mockup.png" width="300" alt="Yeehaw Patty gameplay mockup"></p>
 
-**The art is already installed.** The backdrop, Yeehaw Patty, all three burgers, the curly fry, the salad and the splatter effects are in `YeehawPatty/Assets.xcassets`. To swap any of them, replace the PNG in its image set with one of the same name.
+**The art is already installed.** That covers the Drive-Thru backdrop, Yeehaw Patty, all three burgers, the curly fry, the salad and the splatter effects. It also covers the Set 2 extras: Alvie, the pony, Greasy Gold, the weapon art, the tumbleweed, ranch, the chili, the badges, the signposts and the red hats. Everything is in `YeehawPatty/Assets.xcassets`. To swap any of them, replace the PNG in its image set with one of the same name.
 
 ---
 
@@ -79,7 +79,8 @@ These are **optional extras**. The placeholders work fine, but you can override 
 | `icon_cowboy_hat` | The tiny cowboy hats that show your lives |
 
 **Lining up your art.** Two values at the top of `GameScene.swift` → `enum Tuning` control this:
-- `horizonFromTop`: where the road meets the horizon in `bg_desert_sunset`, from 0 (top) to 1 (bottom). It's set to `0.64` for the current backdrop.
+- `horizonFromTop`: where the road meets the horizon in `bg_desert_sunset`, from 0 (top) to 1 (bottom). It's set to `0.693` for the Drive-Thru backdrop.
+- `roadVanishX`: where the road vanishes, from 0 (left) to 1 (right). It's set to `0.266`.
 - `muzzleOffset`: where the revolver tip is in `cowgirl_shoot`. `x` is measured from the center (+ is right). `y` is measured from her feet (0) to the top of her hat (1). It's set to `(0.36, 0.86)` for the current art, which is her right revolver.
 
 **Art tips:** Generate dramatic, studio-lit, hyper-realistic images. Have the cowgirl stare straight ahead like a movie poster, and make the burgers glossy like a commercial. Remove the backgrounds (Canva works), then export as PNG.
@@ -112,7 +113,20 @@ Audio uses the `.ambient` session. It mixes with the player's own music and resp
 - **Soggy Side Salad:** **DO NOT SHOOT.** Shooting it costs 1 life, kills your streak and shows "REALLY? A SALAD?"
 - **HIGH NOON:** 10 kills in a row gives 5 seconds of slow-mo, letterbox bars, a golden sepia tint and **2× points**.
 - **Boss wave (every 30 s):** "THE MANAGER'S SPECIAL APPROACHES." The Triple-Decker needs 15 taps before it reaches you.
-- **Lives:** 3 tiny cowboy hats. You lose one when a burger reaches you or when you shoot a salad.
+- **Lives:** 3 tiny red cowboy hats. You lose one when a burger reaches you or when you shoot a salad.
+- **Feral Tumbleweed:** rolls along the ground. It's a bonus target worth +15 pts and +2 Gold, and it's harmless if it gets away.
+- **Dreaded Ranch Dressing:** don't shoot it. If you do, ranch covers the screen for a few seconds and your streak resets. You don't lose a life.
+- **Winged Chili:** shoot it for instant HIGH NOON ("SPICY.").
+- **Alvie** rocks in her chair beside the drive-thru and comments on your choices. **The pony** waits patiently with the order.
+
+### Dumb achievement badges
+
+| Badge | How to earn it |
+|---|---|
+| No Salads Allowed | Score 300+ in a run without shooting a single salad |
+| Burger Brawler | Defeat the Manager's Special |
+
+Earned badges light up on the main menu and are announced on the game-over card.
 
 ### Weapon shop
 

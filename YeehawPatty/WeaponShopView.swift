@@ -66,6 +66,9 @@ struct WeaponShopView: View {
                 .accessibilityLabel("Close shop")
             }
 
+            AssetImage(asset: .goldSacks)
+                .frame(height: 64)
+
             Text("GREASY GOLD")
                 .font(.western(30))
                 .foregroundColor(WesternPalette.ink)
@@ -75,8 +78,8 @@ struct WeaponShopView: View {
                 .foregroundColor(WesternPalette.leather)
 
             HStack(spacing: 6) {
-                Image(systemName: "dollarsign.circle.fill")
-                    .foregroundColor(WesternPalette.goldDark)
+                AssetImage(asset: .iconGreasyGold)
+                    .frame(width: 22, height: 22)
                 Text("\(data.greasyGold) GOLD")
                     .font(.western(20))
                     .foregroundColor(WesternPalette.ink)
@@ -97,10 +100,17 @@ struct WeaponShopView: View {
         let equipped = data.equippedWeapon == weapon
 
         return HStack(alignment: .center, spacing: 12) {
-            Text(weapon.emoji)
-                .font(.system(size: 38))
-                .frame(width: 54, height: 54)
-                .background(Circle().fill(Color(uiColor: weapon.flashColor).opacity(0.35)))
+            Group {
+                if let asset = weapon.iconAsset {
+                    AssetImage(asset: asset)
+                        .padding(4)
+                } else {
+                    Text(weapon.emoji)
+                        .font(.system(size: 38))
+                }
+            }
+            .frame(width: 60, height: 60)
+            .background(Circle().fill(Color(uiColor: weapon.flashColor).opacity(0.35)))
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(weapon.displayName.uppercased())

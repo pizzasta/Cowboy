@@ -35,6 +35,21 @@ enum GameAsset: String, CaseIterable {
     case flyingCheese      = "flying_cheese"
     case muzzleFlash       = "fx_muzzle_flash"
     case cowboyHat         = "icon_cowboy_hat"
+
+    // Set 2: wholesome & hilarious extras
+    case sidekickAlvie         = "sidekick_alvie"
+    case mountPony             = "mount_pony"
+    case iconGreasyGold        = "icon_greasy_gold"
+    case goldSacks             = "gold_sacks"
+    case weaponKetchupCannon   = "weapon_ketchup_cannon"
+    case weaponMustardRepeater = "weapon_mustard_repeater"
+    case hazardTumbleweed      = "hazard_tumbleweed"
+    case hazardRanch           = "hazard_ranch"
+    case powerupChili          = "powerup_chili"
+    case badgeNoSalads         = "badge_no_salads"
+    case badgeBurgerBrawler    = "badge_burger_brawler"
+    case signScore             = "sign_score"
+    case signWantedGold        = "sign_wanted_gold"
 }
 
 /// Internal effect textures that are always generated in code.
@@ -42,6 +57,7 @@ enum FXTexture: CaseIterable {
     case softDot
     case vignette
     case crack
+    case ranchSplat
 }
 
 // MARK: - Loader
@@ -141,6 +157,19 @@ enum PlaceholderArt {
             return render(CGSize(width: 128, height: 128), drawMuzzleFlash)
         case .cowboyHat:
             return render(CGSize(width: 90, height: 56), drawHat)
+        case .sidekickAlvie:         return emoji("🐈", CGSize(width: 200, height: 240))
+        case .mountPony:             return emoji("🐴", CGSize(width: 260, height: 240))
+        case .iconGreasyGold:        return emoji("🪙", CGSize(width: 64, height: 64))
+        case .goldSacks:             return emoji("💰", CGSize(width: 160, height: 110))
+        case .weaponKetchupCannon:   return emoji("🍅", CGSize(width: 160, height: 160))
+        case .weaponMustardRepeater: return emoji("🌭", CGSize(width: 160, height: 140))
+        case .hazardTumbleweed:      return emoji("🌾", CGSize(width: 160, height: 140))
+        case .hazardRanch:           return emoji("🥛", CGSize(width: 150, height: 160))
+        case .powerupChili:          return emoji("🌶️", CGSize(width: 160, height: 160))
+        case .badgeNoSalads:         return emoji("🥗", CGSize(width: 160, height: 160))
+        case .badgeBurgerBrawler:    return emoji("🍔", CGSize(width: 160, height: 160))
+        case .signScore:             return emoji("🪧", CGSize(width: 120, height: 160))
+        case .signWantedGold:        return emoji("🪧", CGSize(width: 120, height: 160))
         }
     }
 
@@ -159,6 +188,26 @@ enum PlaceholderArt {
             }
         case .crack:
             return render(CGSize(width: 100, height: 100), drawCrack)
+        case .ranchSplat:
+            return render(CGSize(width: 220, height: 220)) { ctx, size in
+                drawSplat(ctx, size, color: rgb(0.97, 0.95, 0.86), seed: 3.7)
+                rgb(0.55, 0.65, 0.40, 0.8).setFill()
+                for i in 0..<14 {
+                    UIBezierPath(ovalIn: CGRect(x: 60 + 100 * hash(CGFloat(i) * 1.9), y: 60 + 100 * hash(CGFloat(i) * 3.1),
+                                                width: 4, height: 4)).fill()
+                }
+            }
+        }
+    }
+
+    /// Generic placeholder: an emoji on a transparent canvas.
+    private static func emoji(_ glyph: String, _ size: CGSize) -> UIImage {
+        render(size) { _, size in
+            let attrs: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: min(size.width, size.height) * 0.78)]
+            let text = glyph as NSString
+            let measured = text.size(withAttributes: attrs)
+            text.draw(at: CGPoint(x: (size.width - measured.width) / 2, y: (size.height - measured.height) / 2),
+                      withAttributes: attrs)
         }
     }
 

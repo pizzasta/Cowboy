@@ -28,6 +28,7 @@ final class GameViewModel: ObservableObject {
         let highScore: Int
         let isNewHighScore: Bool
         let epitaph: String
+        let newBadges: [Badge]
     }
 
     @Published var phase: Phase = .menu
@@ -87,13 +88,13 @@ final class GameViewModel: ObservableObject {
 }
 
 extension GameViewModel: GameSceneDelegate {
-    func gameSceneDidEnd(score: Int, goldEarned: Int, epitaph: String) {
+    func gameSceneDidEnd(score: Int, goldEarned: Int, epitaph: String, newBadges: [Badge]) {
         let data = GameData.shared
         let isNew = data.recordRun(score: score, goldEarned: goldEarned)
         result = RunResult(score: score, goldEarned: goldEarned, highScore: data.highScore,
-                           isNewHighScore: isNew, epitaph: epitaph)
+                           isNewHighScore: isNew, epitaph: epitaph, newBadges: newBadges)
         phase = .gameOver
-        if isNew { Haptics.shared.success() }
+        if isNew || !newBadges.isEmpty { Haptics.shared.success() }
     }
 
     func gameSceneDidRequestPause() {
@@ -161,6 +162,17 @@ extension Font {
     static func typewriterBold(_ size: CGFloat) -> Font { .custom("AmericanTypewriter-Bold", size: size) }
 }
 
+/// Shows a game asset (your PNG, or its placeholder) in SwiftUI.
+struct AssetImage: View {
+    let asset: GameAsset
+
+    var body: some View {
+        Image(uiImage: SpriteSystem.shared.image(asset))
+            .resizable()
+            .scaledToFit()
+    }
+}
+
 struct WesternButtonStyle: ButtonStyle {
     enum Kind {
         case primary
@@ -224,11 +236,13 @@ private struct MainMenuOverlay: View {
                 }
                 .padding(.top, 36)
 
-                HStack(spacing: 28) {
-                    statBlock(title: "HIGH SCORE", value: "\(data.highScore)")
-                    statBlock(title: "GREASY GOLD", value: "\(data.greasyGold)")
+                HStack(alignment: .top, spacing: 26) {
+                    signpost(.signScore, value: "\(data.highScore)", label: "High score")
+                    signpost(.signWantedGold, value: "\(data.greasyGold)", label: "Greasy Gold")
                 }
                 .padding(.top, 4)
+
+                badgeShelf
 
                 Spacer()
 
@@ -264,16 +278,30 @@ private struct MainMenuOverlay: View {
         }
     }
 
-    private func statBlock(title: String, value: String) -> some View {
+    private func signpost(_ asset: GameAsset, value: String, label: String) -> some View {
         VStack(spacing: 2) {
-            Text(title)
-                .font(.western(12))
-                .foregroundColor(WesternPalette.parchment.opacity(0.8))
+            AssetImage(asset: asset)
+                .frame(height: 62)
             Text(value)
-                .font(.western(26))
+                .font(.western(24))
                 .foregroundColor(.white)
+                .shadow(color: .black, radius: 0, x: 1, y: 2)
         }
-        .shadow(color: .black, radius: 0, x: 1, y: 2)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(label): \(value)")
+    }
+
+    private var badgeShelf: some View {
+        HStack(spacing: 14) {
+            ForEach(Badge.allCases) { badge in
+                let earned = data.badges.contains(badge)
+                AssetImage(asset: badge.asset)
+                    .frame(width: 46, height: 46)
+                    .saturation(earned ? 1 : 0)
+                    .opacity(earned ? 1 : 0.35)
+                    .accessibilityLabel("\(badge.title) badge, \(earned ? "earned" : "locked"). \(badge.requirement)")
+            }
+        }
     }
 
     private func settingToggle(isOn: Bool, on: String, off: String, label: String,
@@ -361,10 +389,37 @@ private struct GameOverOverlay: View {
                         .foregroundColor(WesternPalette.blood)
                 }
 
+                ForEach(result.newBadges) { badge in
+                    HStack(spacing: 10) {
+                        AssetImage(asset: badge.asset)
+                            .frame(width: 44, height: 44)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("BADGE EARNED")
+                                .font(.western(11))
+                                .foregroundColor(WesternPalette.blood)
+                            Text(badge.title.uppercased())
+                                .font(.western(16))
+                                .foregroundColor(WesternPalette.ink)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 8)
+                }
+
                 VStack(spacing: 6) {
                     statRow("SCORE", "\(result.score)")
                     statRow("HIGH SCORE", "\(result.highScore)")
-                    statRow("GREASY GOLD", "+\(result.goldEarned)")
+                    HStack {
+                        Text("GREASY GOLD")
+                            .font(.western(15))
+                        Spacer()
+                        AssetImage(asset: .iconGreasyGold)
+                            .frame(width: 20, height: 20)
+                        Text("+\(result.goldEarned)")
+                            .font(.western(20))
+                    }
+                    .foregroundColor(WesternPalette.ink)
+                    .padding(.horizontal, 8)
                 }
                 .padding(.vertical, 6)
 

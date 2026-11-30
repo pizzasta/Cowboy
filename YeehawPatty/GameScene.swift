@@ -24,8 +24,12 @@ enum Tuning {
 
     /// Where the road meets the horizon, measured from the TOP of `bg_desert_sunset` (0...1).
     /// Match this to your background art. (The built-in placeholder uses its own value.)
-    static let horizonFromTop: CGFloat = 0.64
+    static let horizonFromTop: CGFloat = 0.693
     static let placeholderHorizonFromTop: CGFloat = 0.42
+
+    /// Where the road vanishes, measured from the LEFT of `bg_desert_sunset` (0...1).
+    static let roadVanishX: CGFloat = 0.266
+    static let placeholderRoadVanishX: CGFloat = 0.5
 
     /// Revolver tip inside `cowgirl_shoot`, as a fraction of the sprite:
     /// x from the center (+ = right), y from the feet (0 = feet, 1 = top of hat).
@@ -35,6 +39,9 @@ enum Tuning {
     /// Cowgirl width as a fraction of screen width, and a cap in points.
     static let cowgirlWidthFraction: CGFloat = 0.46
     static let cowgirlMaxWidth: CGFloat = 240
+
+    static let ranchDuration: TimeInterval = 2.6    // how long ranch covers the screen
+    static let noSaladsBadgeScore = 300
 
     static let maxTargetsOnScreen = 9
     static let touchSlop: CGFloat = 22              // extra forgiveness for thumbs
@@ -53,13 +60,16 @@ private enum ScenePalette {
     static let dust = UIColor(red: 0.85, green: 0.70, blue: 0.50, alpha: 1)
     static let bacon = UIColor(red: 0.62, green: 0.18, blue: 0.10, alpha: 1)
     static let sadGreen = UIColor(red: 0.50, green: 0.55, blue: 0.32, alpha: 1)
+    static let twig = UIColor(red: 0.55, green: 0.38, blue: 0.20, alpha: 1)
+    static let ranch = UIColor(red: 0.97, green: 0.95, blue: 0.86, alpha: 1)
+    static let flame = UIColor(red: 1.00, green: 0.35, blue: 0.08, alpha: 1)
 }
 
 // MARK: - Delegate
 
 @MainActor
 protocol GameSceneDelegate: AnyObject {
-    func gameSceneDidEnd(score: Int, goldEarned: Int, epitaph: String)
+    func gameSceneDidEnd(score: Int, goldEarned: Int, epitaph: String, newBadges: [Badge])
     func gameSceneDidRequestPause()
 }
 
@@ -71,6 +81,9 @@ enum TargetKind {
     case curlyFry
     case salad
     case boss
+    case tumbleweed   // Feral Tumbleweed: rolls along the ground, bonus target
+    case ranch        // Dreaded Ranch Dressing: shoot it and it gets EVERYWHERE
+    case chili        // Winged chili power-up: instant HIGH NOON
 
     /// (points, Greasy Gold)
     var reward: (points: Int, gold: Int) {
@@ -80,6 +93,9 @@ enum TargetKind {
         case .curlyFry:    return (50, 5)
         case .boss:        return (250, 15)
         case .salad:       return (0, 0)
+        case .tumbleweed:  return (15, 2)
+        case .ranch:       return (0, 0)
+        case .chili:       return (20, 2)
         }
     }
 }
@@ -225,12 +241,19 @@ final class GameScene: SKScene {
     private let bossBarBack = SKSpriteNode(color: UIColor(white: 0, alpha: 0.7), size: CGSize(width: 1, height: 1))
     private let bossBarFill = SKSpriteNode(color: UIColor(red: 0.85, green: 0.12, blue: 0.08, alpha: 1), size: CGSize(width: 1, height: 1))
     private let bossBarLabel = ShadowLabel(font: Fonts.western, size: 14, color: .white)
+    private let goldIcon = SKSpriteNode()
+
+    // Set 2 extras
+    private let alvie = SKSpriteNode()        // the sidekick, in her rocking chair
+    private let pony = SKSpriteNode()         // the drive-thru mount
+    private let ranchLayer = SKNode()         // ranch dressing covering the screen
 
     // Layout
     private var built = false
     private var lastInsets: UIEdgeInsets = .zero
     private var horizonY: CGFloat = 0
     private var groundY: CGFloat = 0
+    private var vanishX: CGFloat = 0
     private var cowgirlWidth: CGFloat = 120
     private var letterboxShown = false
     private var dustWarmed = false
@@ -248,6 +271,8 @@ final class GameScene: SKScene {
     private var debris: [Debris] = []
     private var lastDeathCause: DeathCause = .unknown
     private var gameOverCountdown: CGFloat?
+    private var shotASalad = false
+    private var badgesThisRun: [Badge] = []
 
     // Boss
     private enum BossPhase {
@@ -378,6 +403,28 @@ final class GameScene: SKScene {
         bossBar.isHidden = true
         hud.addChild(bossBar)
 
+        goldIcon.texture = art.texture(.iconGreasyGold)
+        hud.addChild(goldIcon)
+
+        alvie.texture = art.texture(.sidekickAlvie)
+        alvie.anchorPoint = CGPoint(x: 0.5, y: 0)
+        alvie.zPosition = 38
+        world.addChild(alvie)
+        let rock = SKAction.sequence([.rotate(toAngle: 0.07, duration: 0.9), .rotate(toAngle: -0.05, duration: 0.9)])
+        rock.timingMode = .easeInEaseOut
+        alvie.run(.repeatForever(rock), withKey: "rock")
+
+        pony.texture = art.texture(.mountPony)
+        pony.anchorPoint = CGPoint(x: 0.5, y: 0)
+        pony.zPosition = 37
+        world.addChild(pony)
+        let breathe = SKAction.sequence([.scaleY(to: 1.02, duration: 1.4), .scaleY(to: 1.0, duration: 1.4)])
+        breathe.timingMode = .easeInEaseOut
+        pony.run(.repeatForever(breathe), withKey: "breathe")
+
+        ranchLayer.zPosition = 88
+        addChild(ranchLayer)
+
         built = true
         applyPose(shooting: false)
         layoutScene()
@@ -422,12 +469,25 @@ final class GameScene: SKScene {
         let horizonFraction = SpriteSystem.shared.hasCustomArt(.backgroundDesert)
             ? Tuning.horizonFromTop : Tuning.placeholderHorizonFromTop
         horizonY = background.position.y + background.size.height * (0.5 - horizonFraction)
+        let vanishFraction = SpriteSystem.shared.hasCustomArt(.backgroundDesert)
+            ? Tuning.roadVanishX : Tuning.placeholderRoadVanishX
+        vanishX = background.position.x + background.size.width * (vanishFraction - 0.5)
 
         // Cowgirl, bottom center
         cowgirlWidth = min(w * Tuning.cowgirlWidthFraction, Tuning.cowgirlMaxWidth)
         applyPose(shooting: shootPoseRemaining > 0)
         cowgirl.position = CGPoint(x: w / 2, y: insets.bottom + 6)
         groundY = cowgirl.position.y + cowgirl.size.height * 0.5
+
+        // Sidekicks flank the cowgirl
+        if let texture = alvie.texture {
+            alvie.size = sized(texture, width: min(w * 0.26, 140))
+            alvie.position = CGPoint(x: alvie.size.width * 0.45, y: insets.bottom + 4)
+        }
+        if let texture = pony.texture {
+            pony.size = sized(texture, width: min(w * 0.36, 200))
+            pony.position = CGPoint(x: w - pony.size.width * 0.38, y: insets.bottom + 2)
+        }
 
         // Dust drifts left-to-right across the whole screen
         for emitter in [farDust, nearDust] {
@@ -463,6 +523,8 @@ final class GameScene: SKScene {
         }
         pauseButton.position = CGPoint(x: w - 36, y: top - 20)
         goldLabel.position = CGPoint(x: w - 18, y: top - 50)
+        if let texture = goldIcon.texture { goldIcon.size = sized(texture, width: 24) }
+        positionGoldIcon()
         streakLabel.position = CGPoint(x: w / 2, y: top - 112)
 
         let barWidth = w * 0.72
@@ -513,6 +575,8 @@ final class GameScene: SKScene {
         gameOverCountdown = nil
         lastDeathCause = .unknown
         lastShotTime = -1
+        shotASalad = false
+        badgesThisRun = []
 
         resetCowgirl()
         setLetterbox(false, animated: false)
@@ -552,6 +616,7 @@ final class GameScene: SKScene {
         debris.removeAll()
         fxLayer.removeAllChildren()
         bannerLayer.removeAllChildren()
+        ranchLayer.removeAllChildren()
         vignette.removeAllActions()
         vignette.alpha = 0
         world.removeAction(forKey: "shake")
@@ -634,13 +699,19 @@ final class GameScene: SKScene {
 
         if isBossAlive {
             // The Manager sends in the sides to distract you.
-            spawn(Bool.random() ? .salad : .curlyFry)
+            spawn([TargetKind.salad, .curlyFry, .ranch].randomElement() ?? .salad)
             return
         }
 
         let saladChance: CGFloat = elapsed > 6 ? 0.12 : 0
         let fryChance: CGFloat = 0.08
         let doubleChance: CGFloat = elapsed > 12 ? min(0.3, 0.12 + elapsed * 0.002) : 0
+        // Set 2 extras get their own roll so the burger mix stays the same.
+        let extraRoll = CGFloat.random(in: 0..<1)
+        if elapsed > 8, extraRoll < 0.08 { spawn(.tumbleweed); return }
+        if elapsed > 15, extraRoll >= 0.08, extraRoll < 0.13 { spawn(.ranch); return }
+        if elapsed > 10, !isHighNoon, extraRoll >= 0.13, extraRoll < 0.165 { spawn(.chili); return }
+
         let roll = CGFloat.random(in: 0..<1)
 
         if roll < saladChance {
@@ -679,7 +750,7 @@ final class GameScene: SKScene {
             if Bool.random() {
                 // Charge down the road
                 let duration = max(2.6, 5.2 - elapsed * 0.025) * (isDouble ? 1.15 : 1)
-                let startX = w / 2 + CGFloat.random(in: -w * 0.06...w * 0.06)
+                let startX = vanishX + CGFloat.random(in: -w * 0.04...w * 0.04)
                 let endX = w / 2 + CGFloat.random(in: -w * 0.3...w * 0.3)
                 let target = makeTarget(kind, asset: asset, width: width, hp: hp,
                                         motion: .road(startX: startX, endX: endX, duration: duration))
@@ -726,6 +797,42 @@ final class GameScene: SKScene {
             target.zPosition = 13
             add(target)
 
+        case .tumbleweed:
+            // Rolls along the ground between the cowgirl and the horizon.
+            let width = w * 0.2
+            let fromLeft = Bool.random()
+            let speed = w / CGFloat.random(in: 2.2...3.2) * (fromLeft ? 1 : -1)
+            let baseY = groundY + (horizonY - groundY) * CGFloat.random(in: 0.3...0.7)
+            let target = makeTarget(.tumbleweed, asset: .hazardTumbleweed, width: width, hp: 1,
+                                    motion: .zip(speed: speed, baseY: baseY, amplitude: 14, frequency: 8))
+            target.position = CGPoint(x: fromLeft ? -width : w + width, y: baseY)
+            target.spin = -speed / (width / 2)
+            target.zPosition = 11
+            add(target)
+
+        case .ranch:
+            let width = w * 0.22
+            let fromLeft = Bool.random()
+            let speed = w / CGFloat.random(in: 4.0...5.5) * (fromLeft ? 1 : -1)
+            let baseY = h * CGFloat.random(in: 0.45...0.75)
+            let target = makeTarget(.ranch, asset: .hazardRanch, width: width, hp: 1,
+                                    motion: .zip(speed: speed, baseY: baseY, amplitude: 16, frequency: 3))
+            target.position = CGPoint(x: fromLeft ? -width : w + width, y: baseY)
+            target.spin = fromLeft ? -0.6 : 0.6
+            target.zPosition = 13
+            add(target)
+
+        case .chili:
+            let width = w * 0.22
+            let fromLeft = Bool.random()
+            let speed = w / CGFloat.random(in: 1.6...2.2) * (fromLeft ? 1 : -1)
+            let baseY = h * CGFloat.random(in: 0.55...0.8)
+            let target = makeTarget(.chili, asset: .powerupChili, width: width, hp: 1,
+                                    motion: .zip(speed: speed, baseY: baseY, amplitude: 40, frequency: 4))
+            target.position = CGPoint(x: fromLeft ? -width : w + width, y: baseY)
+            target.zPosition = 15
+            add(target)
+
         case .boss:
             spawnBoss()
         }
@@ -763,7 +870,7 @@ final class GameScene: SKScene {
             case let .zip(speed, baseY, amplitude, frequency):
                 target.position.x += speed * dt
                 target.position.y = baseY + sin(target.age * frequency) * amplitude
-                if target.kind == .salad {
+                if target.kind == .salad || target.kind == .chili {
                     target.zRotation = sin(target.age * 2.2) * 0.08
                 } else {
                     target.zRotation += target.spin * dt
@@ -878,7 +985,9 @@ final class GameScene: SKScene {
             damageBoss(target, at: point)
         case .doubleBacon where !target.isCracked:
             crack(target, at: point)
-        case .classic, .doubleBacon, .curlyFry:
+        case .ranch:
+            shotTheRanch(target)
+        case .classic, .doubleBacon, .curlyFry, .tumbleweed, .chili:
             destroy(target, at: point)
         }
     }
@@ -957,12 +1066,56 @@ final class GameScene: SKScene {
             ]))
         }
 
-        checkHighNoon()
+        if target.kind == .chili {
+            startHighNoon(spicy: true)
+        } else {
+            checkHighNoon()
+        }
+        updateHUD()
+    }
+
+    private func shotTheRanch(_ target: Target) {
+        target.isDead = true
+        streak = 0
+        if isHighNoon { endHighNoon() }
+
+        SoundManager.shared.play(.burgerSplat, volume: 1, rate: 0.6)
+        Haptics.shared.warning()
+        showBanner("RANCH. EVERYWHERE.", subtitle: nil, font: Fonts.deadpan, size: 32, color: .white, duration: 1.6)
+        alvieSays("Alvie is not cleaning that.")
+
+        // Big globs of ranch across the whole screen. You'll have to shoot around them.
+        ranchLayer.removeAllChildren()
+        let texture = SpriteSystem.shared.fxTexture(.ranchSplat)
+        for _ in 0..<4 {
+            let glob = SKSpriteNode(texture: texture)
+            glob.size = sized(texture, width: size.width * CGFloat.random(in: 0.5...0.8))
+            glob.position = CGPoint(x: size.width * CGFloat.random(in: 0.15...0.85),
+                                    y: size.height * CGFloat.random(in: 0.3...0.8))
+            glob.zRotation = CGFloat.random(in: 0..<(2 * .pi))
+            glob.alpha = 0.95
+            glob.setScale(0.3)
+            ranchLayer.addChild(glob)
+            glob.run(.sequence([
+                .scale(to: 1, duration: 0.08),
+                .wait(forDuration: Tuning.ranchDuration),
+                .group([.fadeOut(withDuration: 0.6), .moveBy(x: 0, y: -60, duration: 0.6)]),
+                .removeFromParent()
+            ]))
+        }
+
+        target.removeAllActions()
+        target.run(.sequence([
+            .group([.scale(by: 1.4, duration: 0.1), .fadeOut(withDuration: 0.1)]),
+            .removeFromParent()
+        ]))
         updateHUD()
     }
 
     private func shotTheSalad(_ target: Target) {
         target.isDead = true
+        shotASalad = true
+        alvieSays("Alvie saw that.")
         streak = 0
         if isHighNoon { endHighNoon() }
 
@@ -1055,7 +1208,11 @@ final class GameScene: SKScene {
         setLetterbox(false, animated: true)
         hud.isHidden = true
         resetCowgirl()
-        gameDelegate?.gameSceneDidEnd(score: score, goldEarned: goldEarned, epitaph: makeEpitaph())
+        if !shotASalad && score >= Tuning.noSaladsBadgeScore {
+            earn(.noSaladsAllowed, announce: false)
+        }
+        gameDelegate?.gameSceneDidEnd(score: score, goldEarned: goldEarned, epitaph: makeEpitaph(),
+                                      newBadges: badgesThisRun)
     }
 
     private func makeEpitaph() -> String {
@@ -1100,13 +1257,20 @@ final class GameScene: SKScene {
     // MARK: HIGH NOON
 
     private func checkHighNoon() {
-        guard !isHighNoon, streak >= Tuning.highNoonStreak, gameOverCountdown == nil else { return }
+        guard !isHighNoon, streak >= Tuning.highNoonStreak else { return }
+        startHighNoon(spicy: false)
+    }
+
+    /// Starts (or, for the chili, refreshes) HIGH NOON.
+    private func startHighNoon(spicy: Bool) {
+        guard gameOverCountdown == nil else { return }
         streak = 0
         highNoonRemaining = Tuning.highNoonDuration
         setLetterbox(true, animated: true)
         SoundManager.shared.play(.highNoonWhistle)
         Haptics.shared.success()
-        showBanner("HIGH NOON", subtitle: "2X POINTS", font: Fonts.western, size: 52, color: ScenePalette.gold, duration: 1.6)
+        showBanner("HIGH NOON", subtitle: spicy ? "SPICY. 2X POINTS" : "2X POINTS",
+                   font: Fonts.western, size: 52, color: ScenePalette.gold, duration: 1.6)
         updateHUD()
     }
 
@@ -1182,10 +1346,10 @@ final class GameScene: SKScene {
         let width = min(w * 0.8, 420)
         let duration = max(6.5, 10.5 - CGFloat(bossCount - 1) * 0.8)
         let target = makeTarget(.boss, asset: .bossTripleDecker, width: width, hp: Tuning.bossHP,
-                                motion: .road(startX: w / 2, endX: w / 2, duration: duration))
+                                motion: .road(startX: vanishX, endX: w / 2, duration: duration))
         target.minScale = 0.42
         target.setScale(target.minScale)
-        target.position = CGPoint(x: w / 2, y: horizonY)
+        target.position = CGPoint(x: vanishX, y: horizonY)
         add(target)
         boss = target
 
@@ -1234,6 +1398,8 @@ final class GameScene: SKScene {
         let reward = TargetKind.boss.reward
         addScore(reward.points * multiplier, gold: reward.gold, at: target.position)
         streak += 3
+        earn(.burgerBrawler)
+        alvieSays("Alvie approves.")
 
         burgerExplosion(.boss, at: target.position)
         for i in 0..<3 {
@@ -1373,6 +1539,14 @@ final class GameScene: SKScene {
             spawnDebris(dot, at: point, count: n(16), width: w * 0.045, speed: 300...900, tint: ScenePalette.crumb)
         case .salad:
             spawnDebris(art.texture(.flyingLettuce), at: point, count: n(6), width: w * 0.08, speed: 120...320, tint: ScenePalette.sadGreen)
+        case .tumbleweed:
+            spawnDebris(dot, at: point, count: n(14), width: w * 0.035, speed: 150...550, tint: ScenePalette.twig)
+            spawnDebris(dot, at: point, count: n(8), width: w * 0.05, speed: 60...200, tint: ScenePalette.dust)
+        case .ranch:
+            spawnDebris(dot, at: point, count: n(12), width: w * 0.05, speed: 200...600, tint: ScenePalette.ranch)
+        case .chili:
+            spawnDebris(dot, at: point, count: n(18), width: w * 0.04, speed: 200...700, tint: ScenePalette.gold)
+            spawnDebris(dot, at: point, count: n(8), width: w * 0.04, speed: 200...700, tint: ScenePalette.flame)
         }
     }
 
@@ -1489,12 +1663,65 @@ final class GameScene: SKScene {
         node.run(.sequence(steps))
     }
 
+    // MARK: Set 2 helpers
+
+    /// Unlocks a badge (first time only) and, mid-run, shows it off.
+    private func earn(_ badge: Badge, announce: Bool = true) {
+        guard GameData.shared.unlock(badge) else { return }
+        badgesThisRun.append(badge)
+        guard announce else { return }
+
+        let texture = SpriteSystem.shared.texture(badge.asset)
+        let toast = SKNode()
+        toast.position = CGPoint(x: size.width / 2, y: size.height * 0.36)
+        let icon = SKSpriteNode(texture: texture)
+        icon.size = sized(texture, width: min(size.width * 0.3, 130))
+        toast.addChild(icon)
+        let title = ShadowLabel(font: Fonts.western, size: 18, color: ScenePalette.gold)
+        title.text = "BADGE: \(badge.title.uppercased())"
+        title.position = CGPoint(x: 0, y: -icon.size.height / 2 - 18)
+        toast.addChild(title)
+        toast.setScale(0.4)
+        toast.alpha = 0
+        bannerLayer.addChild(toast)
+        toast.run(.sequence([
+            .group([.fadeIn(withDuration: 0.2), .scale(to: 1, duration: 0.2)]),
+            .wait(forDuration: 1.6),
+            .group([.fadeOut(withDuration: 0.4), .moveBy(x: 0, y: 40, duration: 0.4)]),
+            .removeFromParent()
+        ]))
+        Haptics.shared.success()
+    }
+
+    /// Alvie offers deadpan commentary from her rocking chair.
+    private func alvieSays(_ line: String) {
+        let label = ShadowLabel(font: Fonts.deadpan, size: 14, color: .white)
+        label.text = line
+        let anchor = alvie.position
+        label.position = CGPoint(x: max(90, anchor.x + 30), y: anchor.y + alvie.size.height + 14)
+        label.alpha = 0
+        label.zPosition = 30
+        fxLayer.addChild(label)
+        label.run(.sequence([
+            .fadeIn(withDuration: 0.15),
+            .wait(forDuration: 1.8),
+            .fadeOut(withDuration: 0.4),
+            .removeFromParent()
+        ]))
+    }
+
+    private func positionGoldIcon() {
+        let textWidth = CGFloat(goldLabel.text.count) * 11.5
+        goldIcon.position = CGPoint(x: goldLabel.position.x - textWidth - 16, y: goldLabel.position.y - 10)
+    }
+
     // MARK: HUD
 
     private func updateHUD() {
         scoreLabel.text = "\(score)"
         bestLabel.text = "BEST \(max(GameData.shared.highScore, score))"
-        goldLabel.text = "GOLD +\(goldEarned)"
+        goldLabel.text = "+\(goldEarned)"
+        positionGoldIcon()
 
         for (i, hat) in hatNodes.enumerated() {
             hat.alpha = i < lives ? 1 : 0.2
