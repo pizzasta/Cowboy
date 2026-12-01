@@ -34,7 +34,7 @@ class Tuning {
   static const double muzzleY = 0.86;
 
   // Clog heat meter (shake to unclog)
-  static const double heatCoolPerSecond = 0.15;
+  static const double heatCoolPerSecond = 0.20;
   static const double heatCoolDelay = 0.6;
   static const int shakesToUnclog = 5;
   static const int tapsToUnclog = 4; // No-Shake Mode
@@ -68,7 +68,7 @@ class Tuning {
 
   // Chaos guardrails
   static const double hazardCooldown =
-      4; // seconds between clog / ranch splat / ice cream machine
+      6; // seconds between clog / ranch splat / ice cream machine
   static const double saladGap =
       60; // min px between a salad and any burger at spawn
 
@@ -86,7 +86,7 @@ class Tuning {
 
   // Burger mechanics
   /// Pickle Taunt: how long a classic burger taunts at the top of its arc (s).
-  static const double tauntWindow = 0.7;
+  static const double tauntWindow = 0.9;
 
   /// Upward speed (px/s) below which a rising burger starts its taunt.
   static const double tauntApexSpeed = 60;
