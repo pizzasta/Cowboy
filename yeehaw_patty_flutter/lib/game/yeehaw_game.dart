@@ -88,6 +88,83 @@ class YeehawGame extends FlameGame {
   final Haptics haptics = Haptics.instance;
   final math.Random _rng = math.Random();
 
+  double _rareWait = 150;
+  double _rareAge = 0;
+  int _rareKind = 0; // 1 UFO, 2 funeral, 3 golden bun
+  Offset get _rareCenter => Offset(
+    size.x * (-0.15 + _rareAge / 8 * 1.3),
+    size.y * (_rareKind == 1 ? 0.29 : _rareKind == 2 ? 0.68 : 0.43));
+  void _updateRare(double dt) {
+    if (!_inAction || gameOverCountdown != null) return;
+    if (_rareKind != 0) {
+      _rareAge += dt;
+      if (_rareAge >= 8) {
+        _rareKind = 0;
+        _rareWait = 150 + _rng.nextDouble() * 450;
+      }
+      return;
+    }
+    _rareWait -= dt;
+    if (_rareWait > 0 || wavePart != WavePart.regular) return;
+    _rareAge = 0;
+    _rareKind = _rng.nextDouble() < 0.25 ? 3 : 1;
+    if (_rareKind == 1) {
+      final candidates = targets.where((t) => !t.dead && t.kind == TargetKind.classic);
+      if (candidates.isEmpty) {
+        _rareKind = 0;
+        _rareWait = 10;
+        return;
+      }
+      candidates.first.kill(DeathStyle.fade);
+      data.save.discover('event.ufo');
+      _announce('UNIDENTIFIED FRYING OBJECT', 'One burger has left the premises.');
+    } else {
+      data.save.discover('event.golden_bun');
+    }
+  }
+
+  bool _hitGoldenBun(Offset p) {
+    if (_rareKind != 3 || !_inAction || (p - _rareCenter).distance > 32) return false;
+    _rareKind = 0;
+    _rareWait = 300 + _rng.nextDouble() * 450;
+    data.save.discover('event.golden_bun_caught');
+    _addScore(250, 500, p);
+    _announce('GOLDEN BUN!', '500 base Greasy Gold. Accounting is furious.');
+    haptics.success();
+    return true;
+  }
+
+  void _drawRare(Canvas canvas) {
+    if (_rareKind == 0) return;
+    final c = _rareCenter;
+    final gold = Paint()..color = const Color(0xFFFFCC4D);
+    if (_rareKind == 1) {
+      final beam = Path()..moveTo(c.dx - 10, c.dy)..lineTo(c.dx - 38, c.dy + 85)
+        ..lineTo(c.dx + 38, c.dy + 85)..lineTo(c.dx + 10, c.dy)..close();
+      canvas.drawPath(beam, Paint()..color = const Color(0x554DFFAA));
+      canvas.drawOval(Rect.fromCenter(center: c, width: 78, height: 22),
+        Paint()..color = const Color(0xFF8B9BA8));
+      canvas.drawOval(Rect.fromCenter(center: c.translate(0,-10), width: 36, height: 24),
+        Paint()..color = const Color(0xFF8DE9C1));
+      _drawImage(canvas, art['burger_classic'], Rect.fromCenter(
+        center: c.translate(0, 65 - (_rareAge * 12).clamp(0.0, 55.0).toDouble()), width: 28, height: 28));
+    } else if (_rareKind == 2) {
+      for (final dx in [-38.0, 38.0]) {
+        _drawImage(canvas, art['slider_mini'], Rect.fromCenter(
+          center: c.translate(dx, 13), width: 30, height: 30));
+      }
+      canvas.drawRect(Rect.fromCenter(center: c, width: 85, height: 5),
+        Paint()..color = const Color(0xFF704629));
+      _drawImage(canvas, art['burger_classic'], Rect.fromCenter(
+        center: c.translate(0,-16), width: 40, height: 40));
+    } else {
+      canvas.drawCircle(c, 30, Paint()..color = const Color(0x55FFCC4D));
+      _drawImage(canvas, art['burger_classic'], Rect.fromCenter(center: c,
+        width: 52, height: 52), tint: const Color(0xFFFFD34D));
+      canvas.drawCircle(c.translate(21,-21), 4, gold);
+    }
+  }
+
   // Linda is a harmless, optional background encounter.
   double _lindaWait = 90;
   double _lindaX = -100;
@@ -766,6 +843,9 @@ class YeehawGame extends FlameGame {
   /// Everything a run touches, back to factory settings. Used by RIDE AGAIN,
   /// MENU and CASH OUT so nothing leaks from one run into the next.
   void _resetRunState() {
+    _rareKind = 0;
+    _rareAge = 0;
+    _rareWait = 150 + _rng.nextDouble() * 300;
     _lindaVisible = false;
     _lindaWait = 90 + _rng.nextDouble() * 360;
     targets.clear();
@@ -1344,6 +1424,7 @@ class YeehawGame extends FlameGame {
     dt = dt.clamp(0.0, 1 / 20);
     realTime += dt;
     _updateLinda(dt);
+    _updateRare(dt);
 
     for (final d in dust) {
       d.update(dt, screen);
@@ -2494,7 +2575,9 @@ class YeehawGame extends FlameGame {
     _shakeLight(weapon.shake);
 
     final hit = _targetAt(p);
-    if (hit != null) {
+    if (_hitGoldenBun(p)) {
+      // Bonus target handled without a miss penalty.
+    } else if (hit != null) {
       _hit(hit, p);
     } else {
       _missed(p);
@@ -2639,7 +2722,16 @@ class YeehawGame extends FlameGame {
     final points = reward.$1 * multiplier * pointsMult;
     _addScore(points, reward.$2 + bonusGold, Offset(t.x, t.y));
     _record(t.kind, points);
-    if (t.kind.isBurger) data.bump(Stat.burgersBlasted);
+    if (t.kind.isBurger) {
+      data.bump(Stat.burgersBlasted);
+      if (_inAction && wavePart == WavePart.regular && _rareKind == 0 &&
+          _rareWait < 90 && _rng.nextDouble() < 0.005) {
+        _rareKind = 2;
+        _rareAge = 0;
+        data.save.discover('event.burger_funeral');
+        _announce('BURGER FUNERAL', 'Please respect the family.');
+      }
+    }
     streak += 1;
     if (t.kind == TargetKind.tumbleweed) {
       // Shatters into dozens of tumbling twigs, scattered the way the shot was going.
@@ -4316,6 +4408,7 @@ class YeehawGame extends FlameGame {
     }
     _drawSky(canvas);
     _drawLinda(canvas);
+    _drawRare(canvas);
     for (final st in stains) {
       st.render(canvas);
     }
