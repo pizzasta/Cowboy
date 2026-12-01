@@ -292,6 +292,16 @@ It's off in normal builds.
 - **Settings:** Banjo Intensity, Splat Volume, Phone Jiggle (haptics), No-Shake Mode, **Screen Shake** (0–100%) and **Reduced Flashing**. **Reset All Progress** at the bottom of Settings asks twice and keeps your settings.
 - **Backgrounding:** a call, notification shade or app switch pauses the run, silences the music and stops the accelerometer. Nothing is lost; you come back to the Pause menu.
 
+## Store kit: `store/`
+
+<p align="center"><img src="store/feature_graphic_1024x500.png" width="512" alt="Google Play feature graphic"></p>
+
+- `app_icon_1024.png`: Patty's grin with the Ketchup Cannon and Mustard Repeater crossed over a desert sunset. No transparency. It's already installed in the iOS, Android and web icon sets (and the Swift app).
+- `feature_graphic_1024x500.png`: the Google Play banner.
+- `screenshots/ios/` (1290 × 2796) and `screenshots/android/` (1080 × 1920): five captioned, real in-game screenshots.
+- `listing.md`: app name, subtitle, short and full description, ready to paste.
+- `privacy-policy.html`: "Yeehaw Patty collects zero personal data." Both stores need it at a public URL. GitHub Pages only serves private repos on paid plans, so the easiest free options are dragging the file into Netlify Drop or deploying it to Vercel.
+
 ## App Store / Google Play notes
 
 - **Privacy:** declare **Data Not Collected** (App Store) and **No data collected** (Play Data safety). Everything stays on the device.

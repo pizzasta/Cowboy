@@ -552,6 +552,12 @@ class YeehawGame extends FlameGame {
         lastDeathCause = DeathCause.salad;
         _finishGameOver();
     }
+    if (const {'action', 'clog', 'ranch', 'customer'}.contains(demo)) {
+      // Store screenshots: no intercom or WAVE title over the action.
+      intercom.value = null;
+      _intercomTimer = 0;
+      banners.removeWhere((b) => b.title.startsWith('WAVE'));
+    }
   }
 
   @override
