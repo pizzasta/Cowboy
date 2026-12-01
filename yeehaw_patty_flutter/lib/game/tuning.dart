@@ -1,0 +1,71 @@
+// Every gameplay number in one place, so the game can be re-tuned without
+// hunting through the code.
+
+class Tuning {
+  Tuning._();
+
+  // Run basics
+  static const int startingLives = 3;
+  static const double waveLength =
+      24; // seconds of regular play before each boss wave
+  static const double bossWarning = 2.6;
+  static const int bossHp = 15;
+  static const int maxTargets = 9;
+  static const double touchSlop = 22; // thumb forgiveness, in logical pixels
+
+  // HIGH NOON
+  static const int highNoonStreak = 10;
+  static const double highNoonDuration = 5;
+  static const double highNoonTimeScale = 0.35;
+
+  // Hot Sauce Hallucination (FEVER-DREAM)
+  static const double feverDuration = 7;
+  static const int feverMultiplier = 5;
+  static const double feverSwirl = 46;
+
+  // Background art alignment (fractions of bg_desert_sunset)
+  static const double horizonFromTop = 0.693;
+  static const double roadVanishX = 0.266;
+  static const double placeholderHorizonFromTop = 0.42;
+  static const double placeholderRoadVanishX = 0.5;
+
+  /// Revolver tip inside patty_shoot: x from center (+ = right), y up from her feet (0..1).
+  static const double muzzleX = 0.36;
+  static const double muzzleY = 0.86;
+
+  // Clog heat meter (shake to unclog)
+  static const double heatCoolPerSecond = 0.35;
+  static const double heatCoolDelay = 0.35;
+  static const int shakesToUnclog = 5;
+  static const int tapsToUnclog = 4; // No-Shake Mode
+  static const double shakeThreshold =
+      14; // m/s² of user acceleration: firm, not violent
+  static const double shakeTapValue =
+      0.06; // taps help a tiny bit even in shake mode
+
+  // Ranch on the lens
+  static const double ranchSafeProgress = 0.5;
+  static const double ranchScrubEffort = 2.2;
+
+  // Broken ice cream machine
+  static const double iceCreamChancePerWave = 0.15;
+  static const int iceCreamFromWave = 3;
+  static const int unplugTaps = 5;
+  static const double freezeSeconds = 1.5;
+  static const double machineMaxLife = 15;
+
+  // The Angry Customer
+  static const int customerThrows = 14;
+  static const int complaintsPerHat = 4;
+  static const int customerPenalty = 100;
+  static const int customerBaseGold = 20;
+  static const int customerCalmBonusGold = 30;
+
+  // Drive-thru speaker gamble
+  static const int supersizeGold = 3;
+  static const double supersizePace = 1.35;
+  static const int revengeSalads = 6;
+
+  // Achievements
+  static const int noSaladsBadgeScore = 300;
+}

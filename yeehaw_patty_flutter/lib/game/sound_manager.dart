@@ -1,0 +1,163 @@
+import 'package:audioplayers/audioplayers.dart';
+
+import 'game_data.dart';
+
+/// Every sound the game knows about. Drop a file with this name
+/// (.wav, .mp3, .m4a, .ogg or .aac) into assets/audio/ and it plays.
+/// Missing files are skipped silently.
+enum Sfx {
+  revolver('sfx_revolver'),
+  burgerSplat('sfx_burger_splat'),
+  ketchupClog('sfx_ketchup_clog'),
+  bottleShake('sfx_bottle_shake'),
+  splatReload('sfx_splat_reload'),
+  wiperScrub('sfx_wiper_scrub'),
+  saladFail('sfx_salad_fail'),
+  highNoonWhistle('sfx_high_noon_whistle'),
+  spatulaClang('sfx_spatula_clang'),
+  siren('sfx_siren'),
+  receiptPrint('sfx_receipt_print'),
+  speakerCrackle('sfx_speaker_crackle'),
+  speakerSigh('sfx_speaker_sigh'),
+  freeze('sfx_freeze'),
+  unplug('sfx_unplug'),
+  alvieMeow('sfx_alvie_meow'),
+  westernWhistle('sfx_western_whistle'),
+  recordScratch('sfx_record_scratch'),
+  // Low-budget voice acting
+  pattyYeehaw('vo_patty_yeehaw'),
+  pattyEatMustard('vo_patty_eat_mustard'),
+  karenManager('vo_karen_manager'),
+  karenUnacceptable('vo_karen_unacceptable');
+
+  const Sfx(this.file);
+  final String file;
+}
+
+class SoundManager {
+  SoundManager._();
+  static final SoundManager instance = SoundManager._();
+
+  static const musicFile = 'bgm_western_loop';
+  static const feverMusicFile = 'sfx_banjo_hallucination';
+  static const _extensions = ['wav', 'mp3', 'm4a', 'ogg', 'aac'];
+
+  late GameData _data;
+  final Map<String, String> _paths =
+      {}; // base name -> path relative to assets/
+  final List<AudioPlayer> _voices = [];
+  int _nextVoice = 0;
+  AudioPlayer? _music;
+  AudioPlayer? _fever;
+  bool _musicWanted = false;
+  bool _feverOn = false;
+
+  /// [assetList] is every asset path in the bundle (from the AssetManifest).
+  Future<void> init(GameData data, Iterable<String> assetList) async {
+    _data = data;
+    for (final path in assetList) {
+      if (!path.startsWith('assets/audio/')) continue;
+      final file = path.substring('assets/audio/'.length);
+      final dot = file.lastIndexOf('.');
+      if (dot <= 0) continue;
+      if (!_extensions.contains(file.substring(dot + 1).toLowerCase())) {
+        continue;
+      }
+      _paths[file.substring(0, dot)] = 'audio/$file';
+    }
+    data.addListener(_applyVolumes);
+    if (_paths.isEmpty) return; // no sounds bundled yet: stay completely silent
+    try {
+      for (var i = 0; i < 6; i++) {
+        _voices.add(AudioPlayer()..setReleaseMode(ReleaseMode.stop));
+      }
+    } catch (_) {
+      _voices.clear();
+    }
+  }
+
+  bool has(String file) => _paths.containsKey(file);
+
+  void play(Sfx sfx, {double volume = 1.0, double rate = 1.0}) {
+    final path = _paths[sfx.file];
+    if (path == null || _voices.isEmpty || _data.sfxVolume <= 0) return;
+    final player = _voices[_nextVoice % _voices.length];
+    _nextVoice++;
+    _safely(() async {
+      await player.stop();
+      await player.setPlaybackRate(rate);
+      await player.play(
+        AssetSource(path),
+        volume: (volume * _data.sfxVolume).clamp(0.0, 1.0),
+      );
+    });
+  }
+
+  void startMusic() {
+    _musicWanted = true;
+    final path = _paths[musicFile];
+    if (path == null) return;
+    _safely(() async {
+      _music ??= AudioPlayer()..setReleaseMode(ReleaseMode.loop);
+      await _music!.setVolume(_data.musicVolume * 0.6);
+      if (_music!.state != PlayerState.playing) {
+        await _music!.play(AssetSource(path), volume: _data.musicVolume * 0.6);
+      }
+    });
+  }
+
+  /// FEVER-DREAM: switch to the distorted banjo solo, or speed up the loop if it's missing.
+  void setFever(bool on) {
+    if (on == _feverOn) return;
+    _feverOn = on;
+    if (!_musicWanted) return;
+    final feverPath = _paths[feverMusicFile];
+    _safely(() async {
+      if (on) {
+        if (feverPath != null) {
+          await _music?.pause();
+          _fever ??= AudioPlayer()..setReleaseMode(ReleaseMode.loop);
+          await _fever!.play(
+            AssetSource(feverPath),
+            volume: _data.musicVolume * 0.7,
+          );
+        } else {
+          await _music?.setPlaybackRate(1.45);
+        }
+      } else {
+        await _fever?.stop();
+        await _music?.setPlaybackRate(1.0);
+        if (_music != null &&
+            _music!.state != PlayerState.playing &&
+            _data.musicVolume > 0) {
+          await _music!.resume();
+        }
+      }
+    });
+  }
+
+  /// Dead silence (the victory cutscene).
+  void stopMusic() {
+    _safely(() async {
+      await _fever?.stop();
+      await _music?.pause();
+    });
+  }
+
+  void duckMusic(bool ducked) {
+    _safely(
+      () async => _music?.setVolume(_data.musicVolume * (ducked ? 0.2 : 0.6)),
+    );
+  }
+
+  void _applyVolumes() {
+    _safely(() async {
+      await _music?.setVolume(_data.musicVolume * 0.6);
+      await _fever?.setVolume(_data.musicVolume * 0.7);
+    });
+  }
+
+  void _safely(Future<void> Function() action) {
+    action().catchError((Object _) {});
+  }
+}

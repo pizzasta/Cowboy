@@ -2128,6 +2128,7 @@ final class GameScene: SKScene {
         let flawless = complaintsThisWave == 0
         let gold = Tuning.customerGold + (flawless ? Tuning.customerFlawlessGold : 0)
         addScore(300 * scoreMultiplier, gold: gold, at: CGPoint(x: size.width / 2, y: size.height * 0.5))
+        record(.customer, points: 300 * scoreMultiplier)   // so the receipt adds up
         showBanner(flawless ? "FLAWLESS SERVICE." : "SHE'S GONE.", subtitle: "+\(gold) GREASY GOLD",
                    font: Fonts.deadpan, size: 34, color: ScenePalette.gold, duration: 1.6)
         if flawless {
@@ -2183,6 +2184,7 @@ final class GameScene: SKScene {
     private func damageBoss(_ target: Target, at point: CGPoint) {
         target.hp -= 1
         score += 5 * scoreMultiplier
+        earnedBy[.boss, default: 0] += 5 * scoreMultiplier   // hits count toward the boss line on the receipt
 
         target.removeAction(forKey: "flash")
         target.color = .white
@@ -2533,12 +2535,16 @@ final class GameScene: SKScene {
             (.ghostPepper, "Ghost Peppers"),
             (.debris, "Thrown Items Returned"),
             (.ranch, "Ranch Averted"),
-            (.unplugSwitch, "Ice Cream Machines Unplugged")
+            (.unplugSwitch, "Ice Cream Machines Unplugged"),
+            (.customer, "Angry Customers Survived")
         ]
         var lines: [ReceiptLine] = []
         for (kind, name) in menu {
             guard let count = kills[kind], count > 0 else { continue }
             lines.append(ReceiptLine(quantity: count, item: name, price: "$\(earnedBy[kind] ?? 0)"))
+        }
+        if kills[.boss] == nil, let hits = earnedBy[.boss], hits > 0 {
+            lines.append(ReceiptLine(quantity: 1, item: "Triple-Decker (Escaped)", price: "$\(hits)"))
         }
         if ranchOnLens > 0 {
             lines.append(ReceiptLine(quantity: ranchOnLens, item: "Ranch To The Face", price: "MESSY"))

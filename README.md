@@ -12,6 +12,9 @@ A deadpan, hyper-realistic quick-draw arcade game for iPhone. Think gritty Weste
 
 **The art is already installed.** That covers the Drive-Thru backdrop, Yeehaw Patty, all three burgers, the curly fry, the salad and the splatter effects. It also covers the Set 2 extras: Alvie, the pony, Greasy Gold, the weapon art, the tumbleweed, ranch, the chili, the badges, the signposts and the red hats. Everything is in `YeehawPatty/Assets.xcassets`. To swap any of them, replace the PNG in its image set with one of the same name.
 
+
+> **New: the Flutter + Flame edition** lives in [`yeehaw_patty_flutter/`](yeehaw_patty_flutter/README.md). One codebase ships to both the **App Store and Google Play**. It has the lore intro, the Drive-Thru Menu title screen, the first-run tutorial, the saloon-sign Settings, the Wave 10 "Justice Was Served" ending with Night Shift endless mode, and a shareable Death Receipt. Its README covers running it and exporting the `.ipa` and `.aab`. This folder (`YeehawPatty/`) is the original native Swift/SpriteKit version.
+
 ---
 
 ## Files

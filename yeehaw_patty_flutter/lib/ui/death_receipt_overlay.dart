@@ -1,0 +1,374 @@
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:flutter/rendering.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:share_plus/share_plus.dart';
+
+import '../game/yeehaw_game.dart';
+import 'theme.dart';
+
+/// Game over: a crumpled thermal-paper receipt prints down from the top.
+class DeathReceiptOverlay extends StatefulWidget {
+  const DeathReceiptOverlay({super.key, required this.game});
+  final YeehawGame game;
+
+  @override
+  State<DeathReceiptOverlay> createState() => _DeathReceiptOverlayState();
+}
+
+class _DeathReceiptOverlayState extends State<DeathReceiptOverlay>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _print = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1900),
+  )..forward();
+  final GlobalKey _paperKey = GlobalKey();
+  final GlobalKey _shareKey = GlobalKey();
+  bool _hideButtons = false;
+  bool _sharing = false;
+
+  /// Renders the receipt to a PNG and opens the native share sheet.
+  Future<void> _share() async {
+    if (_sharing) return;
+    _sharing = true;
+    try {
+      final boundary =
+          _paperKey.currentContext?.findRenderObject()
+              as RenderRepaintBoundary?;
+      if (boundary == null) return;
+      final image = await boundary.toImage(pixelRatio: 3);
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      if (bytes == null) return;
+      final box = _shareKey.currentContext?.findRenderObject() as RenderBox?;
+      final origin = box == null
+          ? null
+          : box.localToGlobal(Offset.zero) & box.size; // required on iPad
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [
+            XFile.fromData(
+              bytes.buffer.asUint8List(),
+              mimeType: 'image/png',
+              name: 'yeehaw_patty_receipt.png',
+            ),
+          ],
+          text: 'My Yeehaw Patty death receipt. TOTAL: YOU ARE COOKED.',
+          sharePositionOrigin: origin,
+        ),
+      );
+    } catch (_) {
+      // Sharing is a bonus; never crash the game over it.
+    } finally {
+      _sharing = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _print.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final run = widget.game.lastRun;
+    if (run == null) return const SizedBox.shrink();
+    return Material(
+      color: Colors.black.withValues(alpha: 0.65),
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: _hideButtons ? () => setState(() => _hideButtons = false) : null,
+        child: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 30),
+            child: Column(
+              children: [
+                // Printer slot
+                Container(
+                  width: 330,
+                  height: 20,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFF4D4D4D), Color(0xFF141414)],
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                    ),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Container(width: 300, height: 5, color: Colors.black),
+                ),
+                AnimatedBuilder(
+                  animation: _print,
+                  builder: (context, child) {
+                    // Thermal printers stutter: advance in little jerks.
+                    final raw = Curves.easeOut.transform(_print.value);
+                    final jerky =
+                        (raw * 24).floor() / 24 + (raw * 24 % 1) * 0.25 / 24;
+                    return ClipRect(
+                      child: Align(
+                        alignment: Alignment.bottomCenter,
+                        heightFactor: jerky.clamp(0.0, 1.0),
+                        child: child,
+                      ),
+                    );
+                  },
+                  child: RepaintBoundary(
+                    key: _paperKey,
+                    child: _ReceiptPaper(run: run),
+                  ),
+                ),
+                if (!_hideButtons)
+                  AnimatedBuilder(
+                    animation: _print,
+                    builder: (context, child) => Opacity(
+                      opacity: _print.value > 0.9 ? 1 : 0,
+                      child: child,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 20),
+                      child: Column(
+                        children: [
+                          NeonButton(
+                            'RIDE AGAIN',
+                            onTap: widget.game.startRun,
+                            width: 260,
+                          ),
+                          const SizedBox(height: 12),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              WoodButton(
+                                'SHARE RECEIPT',
+                                key: _shareKey,
+                                width: 165,
+                                fontSize: 14,
+                                icon: Icons.ios_share,
+                                onTap: _share,
+                              ),
+                              const SizedBox(width: 10),
+                              WoodButton(
+                                'WEAPON SHOP',
+                                width: 150,
+                                fontSize: 14,
+                                onTap: () =>
+                                    widget.game.openOverlay(YeehawGame.ovShop),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              WoodButton(
+                                'MENU',
+                                width: 120,
+                                fontSize: 14,
+                                onTap: widget.game.quitToMenu,
+                              ),
+                              const SizedBox(width: 10),
+                              GestureDetector(
+                                onTap: () =>
+                                    setState(() => _hideButtons = true),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(8),
+                                  child: Text(
+                                    'HIDE BUTTONS\nFOR SCREENSHOT',
+                                    textAlign: TextAlign.center,
+                                    style: YP.body(11, color: Colors.white70),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ReceiptPaper extends StatelessWidget {
+  const _ReceiptPaper({required this.run});
+  final RunSummary run;
+
+  static const _ink = Color(0xFF2A2421);
+  static const _fatal = Color(0xFFB80F0A);
+  static const _cols = 32;
+
+  TextStyle _mono(double size, {Color color = _ink}) => TextStyle(
+    fontFamily: YP.receipt,
+    fontWeight: FontWeight.w700,
+    fontSize: size,
+    color: color,
+    height: 1.35,
+  );
+
+  String _row(String left, String right) {
+    final maxLeft = _cols - right.length - 3;
+    final l = left.length > maxLeft
+        ? '${left.substring(0, math.max(1, maxLeft - 1))}…'
+        : left;
+    final dots = math.max(2, _cols - l.length - right.length - 2);
+    return '$l ${'.' * dots} $right';
+  }
+
+  Widget _center(String text, double size, {Color color = _ink}) => SizedBox(
+    width: double.infinity,
+    child: Text(
+      text,
+      textAlign: TextAlign.center,
+      style: _mono(size, color: color),
+    ),
+  );
+
+  Widget get _rule => _center('-' * _cols, 13);
+
+  @override
+  Widget build(BuildContext context) {
+    final t = run.printedAt;
+    final hour = t.hour % 12 == 0 ? 12 : t.hour % 12;
+    final stamp =
+        '${t.month}/${t.day}/${t.year % 100}  $hour:${t.minute.toString().padLeft(2, '0')} ${t.hour < 12 ? 'AM' : 'PM'}';
+    return ClipPath(
+      clipper: _ZigZagBottom(),
+      child: Container(
+        width: 316,
+        padding: const EdgeInsets.fromLTRB(14, 16, 14, 34),
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            colors: [
+              Color(0xFFFCFAF0),
+              Color(0xFFEDE8D9),
+              Color(0xFFF7F4E8),
+              Color(0xFFE6E0CF),
+            ],
+            stops: [0, 0.35, 0.6, 1],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+        ),
+        child: Stack(
+          children: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _center('YEEHAW PATTY DRIVE-THRU', 16),
+                _center('ROUTE 66 & NOWHERE, AZ', 12),
+                _center('ORDER #${run.orderNumber}  $stamp', 11),
+                _center('WAVE ${run.wave}', 11),
+                _rule,
+                for (final line in run.lines)
+                  Text(
+                    _row(line.item, line.price),
+                    style: _mono(13, color: line.fatal ? _fatal : _ink),
+                  ),
+                _rule,
+                Text(_row('SUBTOTAL', '\$${run.score}'), style: _mono(13)),
+                Text(_row('GREASY GOLD', '+${run.gold}'), style: _mono(13)),
+                Text(_row('HIGH SCORE', '${run.highScore}'), style: _mono(13)),
+                _rule,
+                _center('TOTAL: YOU ARE COOKED', 18),
+                _rule,
+                if (run.isNewHighScore)
+                  _center('*** NEW HIGH SCORE ***', 13, color: _fatal),
+                for (final badge in run.newBadges)
+                  _center('BADGE EARNED: ${badge.title.toUpperCase()}', 12),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Text('NOTE: ${run.epitaph}', style: _mono(12)),
+                ),
+                _rule,
+                _center('Served by: Alvie the Cat', 13),
+                _center('Thank you. Come again. Or don\'t.', 11),
+                _rule,
+                // A fake 1-star drive-thru review
+                Text(run.review, style: _mono(12)),
+                Text(
+                  '- ${run.reviewer}',
+                  style: _mono(11, color: _ink.withValues(alpha: 0.75)),
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  height: 40,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (var i = 0; i < 44; i++)
+                        Container(
+                          width: (1 + (i * 7 + run.orderNumber) % 3).toDouble(),
+                          margin: const EdgeInsets.only(right: 2),
+                          color: _ink,
+                        ),
+                    ],
+                  ),
+                ),
+                _center('0451866${run.orderNumber}', 10),
+              ],
+            ),
+            // The red rubber stamp
+            Positioned(
+              right: 0,
+              bottom: 8,
+              child: Transform.rotate(
+                angle: -0.22,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    border: Border.all(
+                      color: _fatal.withValues(alpha: 0.75),
+                      width: 3,
+                    ),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: Text(
+                    'VISIT AGAIN\n(OR DON\'T)',
+                    textAlign: TextAlign.center,
+                    style: YP
+                        .title(15, color: _fatal.withValues(alpha: 0.75))
+                        .copyWith(shadows: []),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Torn zig-zag bottom edge of the receipt.
+class _ZigZagBottom extends CustomClipper<Path> {
+  @override
+  Path getClip(Size size) {
+    const tooth = 9.0;
+    final path = Path()
+      ..moveTo(0, 0)
+      ..lineTo(size.width, 0)
+      ..lineTo(size.width, size.height - tooth);
+    var x = size.width;
+    var down = true;
+    while (x > 0) {
+      x = math.max(0, x - tooth);
+      path.lineTo(x, down ? size.height : size.height - tooth);
+      down = !down;
+    }
+    path.close();
+    return path;
+  }
+
+  @override
+  bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
+}
