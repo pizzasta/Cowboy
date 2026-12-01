@@ -244,8 +244,8 @@ class YeehawGame extends FlameGame {
     _rareKind = 0;
     _rareWait = 300 + _rng.nextDouble() * 450;
     data.save.discover('event.golden_bun_caught');
-    _addScore(250, 500, p);
-    _announce('GOLDEN BUN!', '500 base Greasy Gold. Accounting is furious.');
+    _addScore(250, 100, p);
+    _announce('GOLDEN BUN!', '100 base Greasy Gold. Accounting is furious.');
     haptics.success();
     return true;
   }
@@ -1247,15 +1247,15 @@ class YeehawGame extends FlameGame {
 
   // The 10-wave curve: confidence (1-3), comedy chaos (4-7), sweaty panic (8-10).
   static const _waveIntervals = [
-    1.4,
-    1.25,
-    1.15,
-    1.05,
-    0.95,
-    0.90,
-    0.85,
-    0.78,
-    0.72,
+    1.65,
+    1.48,
+    1.32,
+    1.18,
+    1.06,
+    0.96,
+    0.88,
+    0.80,
+    0.73,
     0.65,
   ];
 
@@ -1271,7 +1271,7 @@ class YeehawGame extends FlameGame {
   /// Target speed: gentle on Wave 1, sweaty by Wave 10, still creeping up in endless.
   double get _speed =>
       (1 + (math.min(wave, finalWave) - 1).clamp(0, 9) * 0.06 +
-      math.max(0, wave - finalWave) * 0.015) * (_activeShift == 4 ? 1.35 : 1);
+      math.min(0.60, math.max(0, wave - finalWave) * 0.015)) * (_activeShift == 4 ? 1.35 : 1);
 
   /// Bosses on Waves 3, 5, 7, 9 and 10; every wave in endless.
   bool get _bossWave =>
@@ -1282,8 +1282,8 @@ class YeehawGame extends FlameGame {
       wave > finalWave ? wave.isEven : (wave == 5 || wave == 9);
 
   int get _bossHp => switch (wave) {
-    3 => 15,
-    7 => 20,
+    3 => 12,
+    7 => 18,
     10 => 25,
     _ => math.min(35, 25 + math.max(0, wave - finalWave - 1)),
   };
@@ -2856,7 +2856,7 @@ class YeehawGame extends FlameGame {
         tint: const Color(0xFFD9B380));
       if (_sceneryHp[i] == 0) {
         data.save.discover('scenery.$i');
-        _addScore(25, 5, p);
+        _addScore(25, 1, p);
         _alvieComment(const [
           'ALVIE: THAT CACTUS HAD A FAMILY.',
           'ALVIE: GREAT. NOW WE ARE LOST.',
@@ -2995,8 +2995,8 @@ class YeehawGame extends FlameGame {
     if (_inAction && streak >= 10 && _lastTipWave != wave && _rng.nextDouble() < 0.15) {
       _lastTipWave = wave;
       data.save.discover('event.alvie_tip');
-      _addScore(0, 40, p);
-      _announce("ALVIE'S TIP JAR", '40 base gold. Do not get used to it.');
+      _addScore(0, 15, p);
+      _announce("ALVIE'S TIP JAR", '15 base gold. Do not get used to it.');
     }
     if (streak == 10 || streak == 20) _alvieComment(streak == 10
       ? 'ALVIE: ACCEPTABLE PERFORMANCE.' : 'ALVIE: STILL NO RAISE.');
@@ -3166,12 +3166,12 @@ class YeehawGame extends FlameGame {
 
   void _addScore(int points, int gold, Offset at) {
     score += points;
-    _goldAccum +=
-        gold *
+    final goldMultiplier = math.min(4.0,
         (supersized ? Tuning.supersizeGold : 1) *
         (nightShift ? 2 : 1) *
         (_activeShift == 6 ? 2 : 1) *
-        (lowBatteryOutlaw ? Tuning.lowBatteryGold : 1);
+        (lowBatteryOutlaw ? Tuning.lowBatteryGold : 1));
+    _goldAccum += gold * goldMultiplier;
     goldEarned = _goldAccum.floor();
     final m = multiplier;
     popups.add(
@@ -3547,7 +3547,7 @@ class YeehawGame extends FlameGame {
     if (_secretBoss == 0 || t == null || t.dead) return;
     _secretAttack -= dt;
     if (_secretAttack > 0) return;
-    _secretAttack = _secretBoss == 2 ? 1.8 : 2.8;
+    _secretAttack = _secretBoss == 1 ? 5.5 : (_secretBoss == 2 ? 2.2 : 3.2);
     if (_secretBoss == 1) {
       _cartelGuards.removeWhere((g) => g.dead || !targets.contains(g));
       if (_cartelGuards.length < 2) {
@@ -3655,7 +3655,7 @@ class YeehawGame extends FlameGame {
     _gust(4); // ...and the wind picks up the wreckage
     final reward = TargetKind.boss.reward;
     final points = reward.$1 * multiplier;
-    final secretBonus = _secretBoss == 0 ? 0 : 100 * _secretBoss;
+    final secretBonus = _secretBoss == 0 ? 0 : 40 + 20 * _secretBoss;
     _addScore(points, reward.$2 + secretBonus, Offset(t.x, t.y));
     if (_secretBoss != 0) {
       data.save.discover('boss.secret.$_secretBoss.defeated');
