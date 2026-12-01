@@ -105,6 +105,15 @@ class Tuning {
   static const double ninetyNineChance = 0.05;
   static const int ninetyNineGold = 4;
 
+  // Alvie
+  static const double alvieLineCooldown = 6; // seconds between his lines
+  static const double alvieLineDuration = 2.6;
+  static const double alvieSpareHatChance = 0.5; // once per run, at 1 hat
+
+  // Interactive props
+  static const double barrelBlastRadius = 0.22; // of screen width
+  static const double oshaBlastScale = 1.4;
+
   // Secret endings
   static const int healthyEndingSalads =
       3; // salads in ONE run -> "Healthy Choices"

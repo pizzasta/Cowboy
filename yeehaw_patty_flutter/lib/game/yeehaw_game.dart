@@ -11,16 +11,22 @@ import 'package:battery_plus/battery_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 
+export 'alvie_dialogue.dart';
 export 'daily_special.dart';
+export 'interactive_props.dart';
+export 'shift_modifiers.dart';
 export 'game_state.dart';
 
 import 'components/effects.dart';
 import 'components/game_text.dart';
 import 'targets.dart';
+import 'alvie_dialogue.dart';
 import 'daily_special.dart';
 import 'game_data.dart';
 import 'game_state.dart';
 import 'haptics.dart';
+import 'interactive_props.dart';
+import 'shift_modifiers.dart';
 import 'sound_manager.dart';
 import 'sprite_loader.dart';
 import 'tuning.dart';
@@ -104,6 +110,7 @@ class YeehawGame extends FlameGame {
   static const ovRate = 'rate';
   static const ovDaily = 'daily';
   static const ovSecret = 'secret';
+  static const ovShiftModifiers = 'shiftModifiers';
 
   // 5-star polish pack
   bool lowBatteryOutlaw = false;
@@ -237,6 +244,24 @@ class YeehawGame extends FlameGame {
   final List<HatFlight> hatFlights = [];
   final List<Offset> _dustQueue = [];
 
+  // Alvie's commentary
+  final AlvieDialogue alvie = AlvieDialogue(cooldown: Tuning.alvieLineCooldown);
+  final ValueNotifier<String?> alvieSays = ValueNotifier<String?>(null);
+  double _alvieLineT = 0;
+  TextPainter? _alvieBubble;
+  bool _spareHatUsed = false;
+  double? _spareHatIn;
+
+  // Shift modifiers (locked in when a run starts)
+  Set<ShiftModifier> runModifiers = {};
+  int maxLives = Tuning.startingLives;
+  bool _mod(ShiftModifier m) => runModifiers.contains(m);
+
+  // Interactive roadside props
+  final PropField propField = PropField();
+  final List<(Prop, double)> _chainQueue = [];
+  int _chain = 0;
+
   // Burger mechanics
   final List<Target> _spawnQueue = []; // targets born mid-update (mini sliders)
   final Set<int> _stampedesThatHit = {};
@@ -312,6 +337,7 @@ class YeehawGame extends FlameGame {
     await sound.init(data, assetList);
     Haptics.instance.data = data;
     _layout();
+    _setLocation(Location.fastFoodRestaurant);
     for (var i = 0; i < 26; i++) {
       dust.add(Dust(screen, near: i < 4));
     }
@@ -334,6 +360,20 @@ class YeehawGame extends FlameGame {
     _enter(GameState.title);
     switch (demo) {
       case 'title':
+        return;
+      case 'modifiers':
+        data.markTutorialComplete();
+        data.toggleModifier(ShiftModifier.blackFriday);
+        data.toggleModifier(ShiftModifier.oshaNightmare);
+        overlays.add(ovShiftModifiers);
+        return;
+      case 'props':
+        // Wave 4 (gas station) with OSHA barrels, Alvie talking.
+        data.toggleModifier(ShiftModifier.oshaNightmare);
+        startRun();
+        _beginWave(4);
+        intercom.value = null;
+        alvieSay(AlvieMoment.rareEnemy, force: true);
         return;
       case 'daily':
         overlays.add(ovDaily);
@@ -612,6 +652,36 @@ class YeehawGame extends FlameGame {
         bw * (custom ? Tuning.roadVanishX : Tuning.placeholderRoadVanishX);
     pattyWidth = math.min(w * 0.46, 240);
     groundY = _pattyFeet - _pattyHeight * 0.5;
+    _layoutProps();
+  }
+
+  void _setLocation(Location l) {
+    propField.setLocation(l, osha: _mod(ShiftModifier.oshaNightmare));
+    _layoutProps();
+  }
+
+  void _layoutProps() {
+    if (!art.isLoaded || size.x < 2) return;
+    propField.layout(
+      screen: Size(size.x, size.y),
+      horizonY: horizonY,
+      groundY: groundY,
+      backdrop: _bgRect,
+      aspect: (a) {
+        if (a == 'hazard_tumbleweed' || art.hasCustom(a)) {
+          final img = art[a];
+          return img.height / img.width;
+        }
+        return const {
+              'prop_barrel': 1.3,
+              'prop_vehicle': 0.55,
+              'prop_sign': 0.95,
+              'prop_booth': 1.15,
+              'prop_cactus': 3.0,
+            }[a] ??
+            1.0;
+      },
+    );
   }
 
   double get _pattyFeet => size.y - safeArea.bottom - 6;
@@ -668,6 +738,7 @@ class YeehawGame extends FlameGame {
     ovStats,
     ovDaily,
     ovSecret,
+    ovShiftModifiers,
   ];
   GameState _resumeTo = GameState.playing;
 
@@ -808,6 +879,16 @@ class YeehawGame extends FlameGame {
     scraps.clear();
     _spawnQueue.clear();
     _stampedesThatHit.clear();
+    alvie.reset();
+    alvieSays.value = null;
+    _alvieLineT = 0;
+    _spareHatUsed = false;
+    _spareHatIn = null;
+    runModifiers = {};
+    maxLives = Tuning.startingLives;
+    _chainQueue.clear();
+    _chain = 0;
+    _setLocation(Location.fastFoodRestaurant);
     ending = Ending.justice;
     alviePetsThisRun = 0;
     lostALife = false;
@@ -841,9 +922,19 @@ class YeehawGame extends FlameGame {
       _enter(GameState.tutorial);
       _startTutorialStep(1);
     } else {
+      _applyModifiers(Set.of(data.activeModifiers));
       _enter(GameState.playing);
       _beginWave(1);
     }
+  }
+
+  /// Locks in the shift modifiers for this run.
+  void _applyModifiers(Set<ShiftModifier> mods) {
+    runModifiers = mods;
+    maxLives = _mod(ShiftModifier.understaffed) ? 1 : Tuning.startingLives;
+    lives = maxLives;
+    if (_mod(ShiftModifier.budgetCuts)) weapon = Weapon.rustySixShooter;
+    _setLocation(Location.fastFoodRestaurant); // OSHA adds barrels
   }
 
   void pause() {
@@ -951,6 +1042,20 @@ class YeehawGame extends FlameGame {
     data.recordWave(n);
     _checkDaily();
     _checkOutfits();
+    final loc = Location.forWave(n);
+    if (loc != propField.location) {
+      _setLocation(loc);
+      banners.add(
+        GameBanner(
+          loc.title,
+          subtitle: 'The standoff moves down the road.',
+          size: 22,
+          color: const Color(0xFFFFCC4D),
+          duration: 2.2,
+          yFraction: 0.3,
+        ),
+      );
+    }
     waveClock = 0;
     wavePart = WavePart.regular;
     spawnTimer = 1.0;
@@ -965,6 +1070,9 @@ class YeehawGame extends FlameGame {
     // Wave 6 is the story's soft-serve breach; after that it's a 15% surprise.
     iceCreamAt =
         (n == Tuning.iceCreamFromWave ||
+            (_mod(ShiftModifier.oshaNightmare) &&
+                n >= 3 &&
+                _rng.nextDouble() < 0.5) ||
             (n > Tuning.iceCreamFromWave &&
                 _rng.nextDouble() < Tuning.iceCreamChancePerWave))
         ? rand(6, 16)
@@ -1002,7 +1110,10 @@ class YeehawGame extends FlameGame {
     0.65,
   ];
 
-  double get _spawnInterval {
+  double get _spawnInterval =>
+      _baseSpawnInterval * (_mod(ShiftModifier.blackFriday) ? 0.5 : 1);
+
+  double get _baseSpawnInterval {
     if (wave <= 0) return _waveIntervals.first;
     if (wave <= finalWave) return _waveIntervals[wave - 1];
     return math.max(
@@ -1013,9 +1124,10 @@ class YeehawGame extends FlameGame {
 
   /// Target speed: gentle on Wave 1, sweaty by Wave 10, still creeping up in endless.
   double get _speed =>
-      1 +
-      (math.min(wave, finalWave) - 1).clamp(0, 9) * 0.06 +
-      math.max(0, wave - finalWave) * 0.015;
+      (1 +
+          (math.min(wave, finalWave) - 1).clamp(0, 9) * 0.06 +
+          math.max(0, wave - finalWave) * 0.015) *
+      (_mod(ShiftModifier.extraGreasy) ? 1.3 : 1);
 
   /// Bosses on Waves 3, 5, 7, 9 and 10; every wave in endless.
   bool get _bossWave =>
@@ -1068,6 +1180,7 @@ class YeehawGame extends FlameGame {
             wavePart = WavePart.managersSpecial;
           }
           _enter(GameState.boss);
+          alvieSay(AlvieMoment.bossFight);
         }
       case WavePart.managersSpecial:
         if (boss == null || boss!.dead) {
@@ -1151,6 +1264,7 @@ class YeehawGame extends FlameGame {
 
   /// CASH OUT: bank the run and ride home to the title screen.
   void cashOut() {
+    data.save.recordModifierScore(ShiftModifier.keyFor(runModifiers), score);
     data.recordRun(score: score, gold: goldEarned, wave: wave);
     data.completeRun();
     quitToMenu();
@@ -1341,6 +1455,19 @@ class YeehawGame extends FlameGame {
       );
     }
     stains.removeWhere((st) => !st.update(dt));
+    propField.update(dt);
+    _updateChain(dt);
+    if (_alvieLineT > 0) {
+      _alvieLineT -= dt;
+      if (_alvieLineT <= 0) alvieSays.value = null;
+    }
+    if (_spareHatIn != null && state != GameState.paused) {
+      _spareHatIn = _spareHatIn! - dt;
+      if (_spareHatIn! <= 0) {
+        _spareHatIn = null;
+        _giveSpareHat();
+      }
+    }
     scraps.removeWhere((sc) => !sc.update(dt, size.x));
     hatFlights.removeWhere((hf) {
       final wasLanded = hf.landed;
@@ -1694,7 +1821,8 @@ class YeehawGame extends FlameGame {
     final saladChance = wave <= 1
         ? (saladsThisWave < 2 ? 0.1 : 0.0) // Wave 1: just 1-2 salads
         : (wave <= 4 ? 0.10 : (wave <= 8 ? 0.12 : 0.16));
-    if (wave >= 4 && pick(wave >= 8 ? 0.09 : 0.06)) {
+    final osha = _mod(ShiftModifier.oshaNightmare) ? 1.8 : 1.0;
+    if (wave >= 4 && pick((wave >= 8 ? 0.09 : 0.06) * osha)) {
       return _spawn(TargetKind.ranch);
     }
     if (wave >= 4 && pick(wave >= 8 ? 0.035 : 0.025)) {
@@ -1737,6 +1865,14 @@ class YeehawGame extends FlameGame {
 
   void _spawn(TargetKind kind) {
     data.save.discover('target.${kind.name}'); // Handbook: first sighting
+    if (_inAction &&
+        const {
+          TargetKind.ghostPepper,
+          TargetKind.ninetyNine,
+          TargetKind.sliderBox,
+        }.contains(kind)) {
+      alvieSay(AlvieMoment.rareEnemy);
+    }
     final w = size.x, h = size.y;
     final fromLeft = _rng.nextBool();
     switch (kind) {
@@ -2132,6 +2268,236 @@ class YeehawGame extends FlameGame {
     unlock(Outfit.goldenHour, data.badges.contains(Badge.perfectOrder));
   }
 
+  // ------------------------------------------------------------------
+  // Interactive props
+  // ------------------------------------------------------------------
+
+  void _hitProp(Prop prop, Offset p, {bool chain = false}) {
+    final hit = propField.hit(prop, p);
+    final c = prop.rect.center;
+    switch (prop.kind) {
+      case PropKind.vehicle:
+        sound.play(Sfx.carHorn, volume: 0.7, rate: rand(0.9, 1.1));
+        _spray(
+          'soft_dot',
+          p,
+          4,
+          size.x * 0.03,
+          80,
+          220,
+          tint: const Color(0xFFB8B8B8),
+        );
+      case PropKind.window:
+        sound.play(Sfx.glassBreak);
+      case PropKind.cactus:
+        _spray(
+          'soft_dot',
+          p,
+          5,
+          size.x * 0.02,
+          120,
+          300,
+          tint: const Color(0xFFDDE8B0),
+        ); // spines
+        sound.play(Sfx.propHit);
+      default:
+        sound.play(Sfx.propHit);
+        _spray(
+          'soft_dot',
+          p,
+          4,
+          size.x * 0.025,
+          60,
+          200,
+          tint: const Color(0xFFBFA27A),
+        );
+    }
+    haptics.tap();
+    if (!hit.broke) {
+      if (prop.kind == PropKind.cactus && !chain) {
+        popups.add(
+          Popup('Ow.', p.dx, p.dy - 20, size: 13, font: GameText.deadpan),
+        );
+      }
+      return;
+    }
+    // Broken: hidden coins, maybe a collectible, maybe a chain reaction.
+    if (!chain) {
+      popups.add(
+        Popup(
+          prop.kind.shout,
+          c.dx,
+          prop.rect.top - 10,
+          color: const Color(0xFFFFCC4D),
+          size: 18,
+        ),
+      );
+    }
+    _addScore(10, prop.kind.coins, Offset(c.dx, prop.rect.top));
+    for (var i = 0; i < prop.kind.coins && debris.length < 200; i++) {
+      debris.add(
+        Debris(
+          art['icon_greasy_gold'],
+          c.dx,
+          c.dy,
+          size.x * 0.05,
+          speedMin: 220,
+          speedMax: 420,
+          angleMin: 0.3 * math.pi,
+          angleMax: 0.7 * math.pi,
+          life: 0.9,
+        ),
+      );
+    }
+    sound.play(Sfx.coin);
+    if (prop.kind == PropKind.window) {
+      _spray(
+        'soft_dot',
+        c,
+        14,
+        size.x * 0.03,
+        150,
+        450,
+        tint: const Color(0xFFCFE8F5),
+      );
+    }
+    final found = propField.rollCollectible(
+      prop,
+      data.save.handbookDiscoveries.toSet(),
+    );
+    if (found != null && data.save.discover(found.saveId)) {
+      sound.play(Sfx.tipJar);
+      haptics.success();
+      _announce('COLLECTIBLE FOUND!', found.title);
+    }
+    if (prop.kind.explodes) _propBlast(prop);
+  }
+
+  /// Barrels and vehicles go up in a condiment fireball: nearby burgers
+  /// are splatted and nearby props get set off a beat later.
+  void _propBlast(Prop prop) {
+    final c = prop.rect.center;
+    final radius =
+        size.x *
+        Tuning.barrelBlastRadius *
+        (prop.kind == PropKind.vehicle ? 1.3 : 1) *
+        (_mod(ShiftModifier.oshaNightmare) ? Tuning.oshaBlastScale : 1);
+    _chain += 1;
+    _splat(_rng.nextBool() ? 'splat_ketchup' : 'splat_mustard', c, 1.3);
+    _spray(
+      'soft_dot',
+      c,
+      18,
+      size.x * 0.05,
+      250,
+      700,
+      tint: const Color(0xFFFF7A1A),
+    );
+    _shakeLight(8);
+    sound.play(Sfx.burgerSplat, rate: 0.7);
+    haptics.bossHit();
+    const blastable = {
+      TargetKind.classic,
+      TargetKind.doubleBacon,
+      TargetKind.curlyFry,
+      TargetKind.tumbleweed,
+      TargetKind.miniSlider,
+      TargetKind.ninetyNine,
+      TargetKind.sliderBox,
+      TargetKind.ranch,
+    };
+    for (final t in targets.toList()) {
+      if (t.dead || !blastable.contains(t.kind)) continue;
+      if ((Offset(t.x, t.y) - c).distance > radius + t.radius) continue;
+      if (t.kind == TargetKind.sliderBox) {
+        _popSliderBox(t, shot: true);
+      } else {
+        _destroy(t, Offset(t.x, t.y), label: 'BLAST!');
+      }
+    }
+    // Only barrels and vehicles keep the chain going; anything else in the
+    // blast just takes a hit.
+    for (final other in propField.near(c, radius)) {
+      if (other == prop) continue;
+      _chainQueue.add((other, other.kind.explodes ? 0.18 : 0.08));
+    }
+    _chainAt = c;
+  }
+
+  Offset _chainAt = Offset.zero;
+
+  void _updateChain(double dt) {
+    if (_chainQueue.isEmpty) {
+      // The dust settles: one shout for the whole chain.
+      if (_chain >= 2) {
+        popups.add(
+          Popup(
+            'CHAIN REACTION x$_chain!',
+            size.x / 2,
+            _chainAt.dy - 70,
+            color: const Color(0xFFFF7A1A),
+            size: 24,
+          ),
+        );
+        alvieSay(AlvieMoment.streak);
+      }
+      _chain = 0;
+      return;
+    }
+    final due = <Prop>[];
+    for (var i = _chainQueue.length - 1; i >= 0; i--) {
+      final (prop, t) = _chainQueue[i];
+      if (t - dt <= 0) {
+        due.add(prop);
+        _chainQueue.removeAt(i);
+      } else {
+        _chainQueue[i] = (prop, t - dt);
+      }
+    }
+    for (final prop in due) {
+      if (prop.broken) continue;
+      if (prop.kind.explodes) prop.hp = 1; // the blast sets it off
+      _hitProp(prop, prop.rect.center, chain: true);
+    }
+  }
+
+  void _drawAlvieBubble(Canvas canvas) {
+    final tp = _alvieBubble;
+    if (tp == null || _alvieLineT <= 0 || alvieSays.value == null) return;
+    final r = _alvieRect;
+    final a = (_alvieLineT / 0.25).clamp(0.0, 1.0);
+    final box = Rect.fromLTWH(
+      math.max(6, r.left + 6),
+      r.top - tp.height - 44,
+      tp.width + 16,
+      tp.height + 12,
+    );
+    final paint = Paint()..color = Color.fromRGBO(250, 240, 215, 0.95 * a);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(box, const Radius.circular(10)),
+      paint,
+    );
+    final tail = Path()
+      ..moveTo(box.left + 20, box.bottom)
+      ..lineTo(box.left + 34, box.bottom)
+      ..lineTo(r.center.dx, r.top + 6)
+      ..close();
+    canvas.drawPath(tail, paint);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(box, const Radius.circular(10)),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5
+        ..color = Color.fromRGBO(60, 36, 16, a),
+    );
+    canvas.saveLayer(
+      box.inflate(2),
+      Paint()..color = Color.fromRGBO(0, 0, 0, a),
+    );
+    tp.paint(canvas, box.topLeft + const Offset(8, 6));
+    canvas.restore();
+  }
+
   /// Throws [t] on a ballistic arc from (x0, y0) that peaks at [apexY] and
   /// lands on the ground at x1 after exactly [flight] seconds.
   void _launchLob(
@@ -2519,7 +2885,13 @@ class YeehawGame extends FlameGame {
     if (hit != null) {
       _hit(hit, p);
     } else {
-      _missed(p);
+      // Props only catch shots that missed every target.
+      final prop = _inAction ? propField.hitTest(p) : null;
+      if (prop != null) {
+        _hitProp(prop, p);
+      } else {
+        _missed(p);
+      }
     }
 
     // Clog heat meter: sustained fire builds pressure
@@ -2611,6 +2983,7 @@ class YeehawGame extends FlameGame {
   }
 
   void _missed(Offset p) {
+    if (_inAction && _rng.nextDouble() < 0.35) alvieSay(AlvieMoment.miss);
     if (streak >= 3) {
       popups.add(
         Popup(
@@ -2664,6 +3037,7 @@ class YeehawGame extends FlameGame {
     if (t.kind.isBurger) data.bump(Stat.burgersBlasted);
     streak += 1;
     bestStreak = math.max(bestStreak, streak);
+    if (const {5, 10, 20, 30}.contains(streak)) alvieSay(AlvieMoment.streak);
     _checkDaily();
     if (t.kind == TargetKind.tumbleweed) {
       // Shatters into dozens of tumbling twigs, scattered the way the shot was going.
@@ -2834,7 +3208,8 @@ class YeehawGame extends FlameGame {
         gold *
         (supersized ? Tuning.supersizeGold : 1) *
         (nightShift ? 2 : 1) *
-        (lowBatteryOutlaw ? Tuning.lowBatteryGold : 1);
+        (lowBatteryOutlaw ? Tuning.lowBatteryGold : 1) *
+        ShiftModifier.goldFor(runModifiers);
     goldEarned = _goldAccum.floor();
     final m = multiplier;
     popups.add(
@@ -2877,7 +3252,67 @@ class YeehawGame extends FlameGame {
       vignette = math.max(vignette, 0.7);
       haptics.warning();
     }
+    if (lives == 1 && maxLives > 1) {
+      alvieSay(AlvieMoment.nearDeath, force: true);
+      // Once a run, maybe, Alvie digs a spare hat out from under the fryer.
+      if (!_spareHatUsed &&
+          !_mod(ShiftModifier.noRefunds) &&
+          state != GameState.tutorial &&
+          _rng.nextDouble() < Tuning.alvieSpareHatChance) {
+        _spareHatUsed = true;
+        _spareHatIn = 3;
+      }
+    }
     if (lives <= 0) _triggerGameOver();
+  }
+
+  /// Alvie's emergency power-up: one hat back (never with No Refunds).
+  void _giveSpareHat() {
+    if (!_inAction || gameOverCountdown != null || lives >= maxLives) return;
+    if (_mod(ShiftModifier.noRefunds)) return;
+    lives += 1;
+    alvieSay(AlvieMoment.emergencyPowerUp, force: true);
+    final r = _alvieRect;
+    popups.add(
+      Popup(
+        '+1 HAT',
+        r.center.dx + 30,
+        r.top - 30,
+        color: const Color(0xFFFFCC4D),
+        size: 22,
+      ),
+    );
+    sound.play(Sfx.tipJar);
+    haptics.success();
+  }
+
+  /// Alvie says something, if he isn't on cooldown and has a fresh line.
+  void alvieSay(AlvieMoment moment, {bool force = false}) {
+    final line = alvie.say(
+      moment,
+      realTime,
+      manager: wave >= 8 && _inRun,
+      force: force,
+    );
+    if (line == null) return;
+    alvieSays.value = line;
+    _alvieLineT = Tuning.alvieLineDuration;
+    _alvieBubble = TextPainter(
+      text: TextSpan(
+        text: line,
+        style: const TextStyle(
+          fontFamily: 'SpecialElite',
+          fontSize: 12,
+          color: Color(0xFF2B1A0E),
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout(maxWidth: 150);
+  }
+
+  /// Called by the shop: Alvie notices big purchases.
+  void onPurchase(Weapon w) {
+    if (w.cost >= 120) alvieSay(AlvieMoment.expensivePurchase, force: true);
   }
 
   Offset _hatSlot(int i) => Offset(20 + i * 36.0 + 15, _hudTop + 76 + 9);
@@ -2899,6 +3334,7 @@ class YeehawGame extends FlameGame {
 
   void _finishGameOver() {
     _checkOutfits();
+    data.save.recordModifierScore(ShiftModifier.keyFor(runModifiers), score);
     gameOverCountdown = null;
     _letterboxWanted = false;
     if (!shotASalad && score >= Tuning.noSaladsBadgeScore) {
@@ -3077,6 +3513,14 @@ class YeehawGame extends FlameGame {
       ReceiptLine('1x Existential Dread', 'REFILL'),
     ];
     lines.add(jokes[_rng.nextInt(jokes.length)]);
+    if (runModifiers.isNotEmpty) {
+      lines.add(
+        ReceiptLine(
+          '${runModifiers.length}x Shift Modifier',
+          'x${ShiftModifier.goldFor(runModifiers).toStringAsFixed(1)} GOLD',
+        ),
+      );
+    }
     if (pettyCrits > 0) {
       lines.add(ReceiptLine('${pettyCrits}x Petty Crit', 'WORTH IT'));
     }
@@ -3722,7 +4166,8 @@ class YeehawGame extends FlameGame {
       clogged ||
       machineActive ||
       ranchGlobs.any((g) => g.opacity > 0.1) ||
-      realTime - _lastHazard < Tuning.hazardCooldown;
+      realTime - _lastHazard <
+          Tuning.hazardCooldown * (_mod(ShiftModifier.oshaNightmare) ? 0.6 : 1);
 
   void _startIceCreamMachine() {
     _lastHazard = realTime;
@@ -4019,6 +4464,7 @@ class YeehawGame extends FlameGame {
     sound.play(Sfx.alvieMeow, rate: rand(0.9, 1.25));
     haptics.tap();
     _alviePets = realTime - _lastAlviePet < 0.7 ? _alviePets + 1 : 1;
+    if (_alviePets == 1) alvieSay(AlvieMoment.petted);
     _lastAlviePet = realTime;
     final r = _alvieRect;
     popups.add(
@@ -4329,7 +4775,12 @@ class YeehawGame extends FlameGame {
     canvas.save();
     canvas.translate(_shakeOffset.dx, _shakeOffset.dy - deathPan);
 
-    _drawImage(canvas, art['bg_desert_sunset'], _bgRect);
+    final locBg = propField.location.backdrop;
+    _drawImage(
+      canvas,
+      art[locBg != null && art.hasCustom(locBg) ? locBg : 'bg_desert_sunset'],
+      _bgRect,
+    );
     if (feverBg > 0.01) {
       _drawImage(canvas, art['bg_fever'], _bgRect, opacity: feverBg);
     }
@@ -4340,6 +4791,12 @@ class YeehawGame extends FlameGame {
     for (final sc in scraps) {
       sc.render(canvas);
     }
+    propField.render(
+      canvas,
+      time: realTime,
+      image: (a) => art.hasCustom(a) ? art[a] : null,
+      tumbleweed: art['hazard_tumbleweed'],
+    );
 
     final dot = art['soft_dot'];
     for (final d in dust.where((d) => !d.near)) {
@@ -4363,6 +4820,7 @@ class YeehawGame extends FlameGame {
 
     _drawSidekicks(canvas);
     _drawPatty(canvas);
+    _drawAlvieBubble(canvas); // on top of Patty
 
     for (final d in dust.where((d) => d.near)) {
       _drawImage(
@@ -4840,7 +5298,7 @@ class YeehawGame extends FlameGame {
       anchor: TextAnchor.topLeft,
     );
     final hat = art['ui_cowboy_hat_life'];
-    for (var i = 0; i < Tuning.startingLives; i++) {
+    for (var i = 0; i < maxLives; i++) {
       final hw = 30.0, hh = hw * hat.height / hat.width;
       _drawImage(
         canvas,

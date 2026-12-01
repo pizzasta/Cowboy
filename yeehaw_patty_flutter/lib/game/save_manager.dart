@@ -58,6 +58,8 @@ class SaveManager {
   static const kShiftScores = 'yp.shiftHighScores';
   static const kShakeScale = 'yp.screenShakeScale';
   static const kReducedFlashing = 'yp.reducedFlashing';
+  static const kModifierScores = 'yp.modifierHighScores';
+  static const kActiveModifiers = 'yp.activeModifiers';
 
   /// Settings survive a progress reset.
   static const settingsKeys = {
@@ -214,6 +216,22 @@ class SaveManager {
     shiftHighScores = all;
     return true;
   }
+
+  /// Best score per shift-modifier combination (see ShiftModifier.keyFor).
+  Map<String, int> get modifierHighScores => getIntMap(kModifierScores);
+
+  /// Saves [score] for a modifier combination [key]. True on a new best.
+  bool recordModifierScore(String key, int score) {
+    final all = modifierHighScores;
+    if (score <= (all[key] ?? 0)) return false;
+    all[key] = score;
+    setIntMap(kModifierScores, all);
+    return true;
+  }
+
+  /// The modifiers picked on the title screen (remembered between launches).
+  List<String> get activeModifiers => getStringList(kActiveModifiers);
+  set activeModifiers(List<String> v) => setStringList(kActiveModifiers, v);
 
   // ---- Settings ----
   double get banjoVolume => getDouble(kMusic, fallback: 0.6).clamp(0.0, 1.0);

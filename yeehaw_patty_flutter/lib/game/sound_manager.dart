@@ -31,6 +31,10 @@ enum Sfx {
   pickleTaunt('sfx_pickle_taunt'),
   foilRip('sfx_foil_rip'),
   boxPop('sfx_box_pop'),
+  propHit('sfx_prop_hit'),
+  glassBreak('sfx_glass_break'),
+  carHorn('sfx_car_horn'),
+  coin('sfx_coin'),
   // Low-budget voice acting
   pattyYeehaw('vo_patty_yeehaw'),
   pattyEatMustard('vo_patty_eat_mustard'),

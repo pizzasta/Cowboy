@@ -44,6 +44,11 @@ class SecretMenuOverlay extends StatelessWidget {
                 'Perfect Order Badge',
                 data.badges.contains(Badge.perfectOrder) ? 'EARNED' : '???',
               ),
+              _line(
+                'Roadside Collectibles',
+                '${Collectible.values.where((c) => data.save.handbookDiscoveries.contains(c.saveId)).length}'
+                    ' / ${Collectible.values.length}',
+              ),
               _line('Extra Pickles', 'SOLD OUT FOREVER'),
               const SizedBox(height: 14),
               WoodButton(

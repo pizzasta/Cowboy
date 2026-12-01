@@ -80,6 +80,14 @@ class GameArt {
     'slider_box',
     'slider_mini',
     'fx_foil',
+    // Optional prop / location art (painted stand-ins otherwise)
+    'prop_cactus',
+    'prop_barrel',
+    'prop_vehicle',
+    'prop_sign',
+    'prop_booth',
+    'bg_gas_station',
+    'bg_county_fair',
     // Optional outfit art (falls back to a color treatment)
     'patty_idle_sepiaSheriff',
     'patty_shoot_sepiaSheriff',
@@ -128,7 +136,11 @@ class GameArt {
           // fall through to the placeholder
         }
       }
-      if (name.startsWith('patty_idle_') || name.startsWith('patty_shoot_')) {
+      if (name.startsWith('patty_idle_') ||
+          name.startsWith('patty_shoot_') ||
+          name.startsWith('prop_') ||
+          name == 'bg_gas_station' ||
+          name == 'bg_county_fair') {
         continue; // optional outfit art: no placeholder, Patty is tinted instead
       }
       _images[name] = await Placeholders.draw(name);

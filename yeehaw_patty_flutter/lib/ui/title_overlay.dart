@@ -179,6 +179,8 @@ class _TitleOverlayState extends State<TitleOverlay> {
                         'PULL UP TO\nTHE WINDOW',
                         onTap: game.startRun,
                       ),
+                      const SizedBox(height: 8),
+                      _modifierChip(game),
                       const SizedBox(height: 14),
                       WoodButton(
                         'WEAPON SHOP',
@@ -286,6 +288,29 @@ class _TitleOverlayState extends State<TitleOverlay> {
           ),
         ),
       ],
+    );
+  }
+
+  /// Shows the active shift modifiers; tap to change them.
+  Widget _modifierChip(YeehawGame game) {
+    final mods = game.data.activeModifiers;
+    final label = mods.isEmpty
+        ? 'SHIFT MODIFIERS: NONE'
+        : 'SHIFT MODIFIERS: ${mods.length} ON · x${ShiftModifier.goldFor(mods).toStringAsFixed(1)} GOLD';
+    return GestureDetector(
+      onTap: () => game.openOverlay(YeehawGame.ovShiftModifiers),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+        decoration: BoxDecoration(
+          color: mods.isEmpty ? Colors.black45 : const Color(0xCC6A0E0A),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: mods.isEmpty ? YP.woodLight : YP.gold,
+            width: 1.5,
+          ),
+        ),
+        child: Text(label, style: YP.title(12, color: YP.parchment)),
+      ),
     );
   }
 

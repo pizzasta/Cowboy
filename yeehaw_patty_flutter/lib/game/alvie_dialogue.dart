@@ -1,0 +1,136 @@
+import 'dart:math' as math;
+
+/// When Alvie has something to say.
+enum AlvieMoment {
+  miss,
+  streak,
+  rareEnemy,
+  expensivePurchase,
+  nearDeath,
+  emergencyPowerUp,
+  petted,
+  bossFight,
+}
+
+/// Alvie the Cat's deadpan running commentary.
+///
+/// - **Rate-limited:** at most one line every [cooldown] seconds, so he never
+///   talks over the action.
+/// - **No repeats:** he won't reuse any of his last [memory] lines.
+/// - **Promotion-aware:** from Wave 8 he wears the MANAGER badge and talks like it.
+class AlvieDialogue {
+  AlvieDialogue({this.cooldown = 6, this.memory = 4, math.Random? rng})
+    : _rng = rng ?? math.Random();
+
+  /// Minimum seconds between lines.
+  final double cooldown;
+
+  /// How many recent lines are never repeated.
+  final int memory;
+  final math.Random _rng;
+  final List<String> _recent = [];
+  double _lastSpoke = -1e9;
+
+  static const Map<AlvieMoment, List<String>> lines = {
+    AlvieMoment.miss: [
+      'That was the sky.',
+      'Bold choice. Wrong, but bold.',
+      'The burger is over there.',
+      '*slow blink*',
+      'I could have hit that. I have no thumbs.',
+    ],
+    AlvieMoment.streak: [
+      'Okay. Okay, cowgirl.',
+      'Somebody call the health inspector.',
+      'I am, briefly, impressed.',
+      'Keep going. I have a bet on you.',
+    ],
+    AlvieMoment.rareEnemy: [
+      'Ooh. Limited time offer.',
+      "Don't let that one get away.",
+      "That's off the secret menu.",
+      'Rare item. Shoot it respectfully.',
+    ],
+    AlvieMoment.expensivePurchase: [
+      'Big spender. Tip the cat.',
+      'That was a lot of grease.',
+      "I've seen you buy worse.",
+      'No refunds. I checked.',
+    ],
+    AlvieMoment.nearDeath: [
+      'One hat left. No pressure.',
+      'This is fine. Mostly.',
+      "I'm not saying I'd miss you.",
+      'Maybe aim at the burgers this time.',
+    ],
+    AlvieMoment.emergencyPowerUp: [
+      "Here. Don't tell Corporate.",
+      'Found this under the fryer.',
+      'Spare hat. You owe me a tuna.',
+    ],
+    AlvieMoment.petted: [
+      '*purrs in Western*',
+      'Ears only. We discussed this.',
+      'Acceptable.',
+      'Mrrrow. Yeehaw.',
+    ],
+    AlvieMoment.bossFight: [
+      "I'll be under the porch.",
+      'That one has a manager.',
+      'Big order incoming.',
+    ],
+  };
+
+  /// What he says instead once he's been promoted (Wave 8+).
+  static const Map<AlvieMoment, List<String>> managerLines = {
+    AlvieMoment.miss: [
+      "As your manager, I'm writing that up.",
+      'Per policy, that was a miss.',
+      "I'll be noting this in your review.",
+    ],
+    AlvieMoment.streak: [
+      'Employee of the Month. Probably.',
+      'Corporate is watching. Keep it up.',
+      'This is why I promoted myself.',
+    ],
+    AlvieMoment.nearDeath: [
+      'HR will want a word. Survive first.',
+      'I approve one (1) more mistake.',
+    ],
+  };
+
+  /// A line for [moment] at time [now] (seconds), or null if Alvie is on
+  /// cooldown or has nothing fresh to say. [force] skips the cooldown for
+  /// moments that must always be acknowledged (a gift, a pet).
+  String? say(
+    AlvieMoment moment,
+    double now, {
+    bool manager = false,
+    bool force = false,
+  }) {
+    if (!force && now - _lastSpoke < cooldown) return null;
+    final pool = [if (manager) ...?managerLines[moment], ...?lines[moment]];
+    final fresh = pool.where((l) => !_recent.contains(l)).toList();
+    if (fresh.isEmpty) return null;
+    // Managers prefer their own material.
+    final managerFresh = manager
+        ? fresh
+              .where((l) => managerLines[moment]?.contains(l) ?? false)
+              .toList()
+        : const <String>[];
+    final choices = managerFresh.isNotEmpty && _rng.nextDouble() < 0.7
+        ? managerFresh
+        : fresh;
+    final line = choices[_rng.nextInt(choices.length)];
+    _recent.add(line);
+    if (_recent.length > memory) _recent.removeAt(0);
+    _lastSpoke = now;
+    return line;
+  }
+
+  /// Forget the cooldown and recent lines (new run).
+  void reset() {
+    _recent.clear();
+    _lastSpoke = -1e9;
+  }
+}

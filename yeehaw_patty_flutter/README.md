@@ -22,7 +22,7 @@ You need the [Flutter SDK](https://docs.flutter.dev/get-started/install) (3.50 o
 cd yeehaw_patty_flutter
 flutter pub get
 flutter run            # pick an iPhone simulator, Android emulator or a plugged-in phone
-flutter test           # 20 tests: saves + migration, the state machine, endings, burger art hooks, shop, badges, hats and stats
+flutter test           # 35 tests: Alvie's dialogue, shift modifiers, props, daily special, outfits, saves + migration, the state machine, endings, burger art hooks, shop, badges, hats and stats
 ```
 
 **Tip:** shaking only works on a real phone. Simulators, emulators and the web build automatically fall back to "TAP THE GUN 4 TIMES".
@@ -77,6 +77,10 @@ Without `key.properties`, release builds fall back to debug keys so `flutter run
 | `lib/main.dart` | App entry. Portrait lock, Back-button handling, auto-pause when backgrounded, and wiring for every overlay. |
 | `lib/game/game_state.dart` | The one `GameState` enum: `boot`, `intro`, `title`, `tutorial`, `playing`, `paused`, `boss`, `gamble`, `victory`, `gameOver`. |
 | `lib/game/yeehaw_game.dart` | The game: the state machine (`_enter`), waves, bosses, tutorial, HIGH NOON, FEVER-DREAM, clogging, ranch, ice cream machine, gamble, endings, Night Shift and the HUD. |
+| `lib/game/alvie_dialogue.dart` | Alvie's lines: rate-limited (one every 6 s), never repeats his last 4, talks like a manager from Wave 8. |
+| `lib/game/shift_modifiers.dart` | The 7 optional house rules, their gold bonuses, and the per-combination high-score key. |
+| `lib/game/interactive_props.dart` | Locations (Drive-Thru, Gas Station, County Fair), their breakable props, chain reactions and hidden collectibles. |
+| `lib/game/daily_special.dart` | Today's Special: one challenge per calendar day. |
 | `lib/game/targets.dart` | Burger art hooks: each target's `normal` / `damaged` / `defeated` sprite, with graceful fallbacks. |
 | `lib/game/components/` | Targets (motion, taunts, toothpick flags, box opening), particles, stains, splats, banners, ranch globs, dust and the text renderer. |
 | `lib/game/tuning.dart` | **Every gameplay number in one place.** Tweak difficulty here. |
@@ -151,6 +155,41 @@ Without `key.properties`, release builds fall back to debug keys so `flutter run
 - **The intercom:** at the start of every wave a crackling speaker banner slides in for 2.5 s (it never blocks taps): *"Ma'am, you're holding up the line."* … *"Alvie has betrayed us."* … *"Empty the freezer. Give her everything."*
 - **The sun sets as you fight:** bright High Noon (Waves 1–3), warm Golden Hour (4–6), blood-orange Sunset (7–9), then Night Shift with a glowing neon DRIVE-THRU sign (10+).
 - **Alvie defects:** a glinting gold MANAGER badge from Wave 8. He trembles during bosses, hops and tips his hat in FEVER-DREAM, and dozes off (Zzz) if you stop shooting.
+
+**Title screen extras**
+- **DAILY SPECIAL:** one small challenge per day (e.g. *Side of Sliders: splat 6 mini sliders in one run*), +25 Greasy Gold once, paid the moment you do it.
+- **Secret Menu:** tap the logo 5 times. Found endings (with replay), cryptic hints for the rest, Alvie's crown, the Perfect Order badge and your roadside collectibles.
+- **Time of day:** 10 PM–4 AM the menu gets a Night Shift wash and line; 5–10 AM it reminds you breakfast ends at 10:30. Tips rotate every few seconds.
+- **Outfits** (shop tab, free): Sepia Sheriff (Wave 5), Night Shift Hi-Vis (beat Wave 10), Ketchup-Stained Apron (500 burgers), Golden Hour Duster (Perfect Order). Without outfit art they're a color treatment on Patty; drop in `patty_idle_<outfit>.png` and `patty_shoot_<outfit>.png` for real clothes.
+
+**Alvie talks**
+- A speech bubble over his rocking chair for misses, 5/10/20/30 streaks, rare enemies (Ghost Pepper, 99¢ Special, Slider box), boss waves, chain reactions, being petted, and big shop purchases (120+ Gold).
+- At one hat left he says something supportive-ish, and once a run (50%) digs a **spare hat** out from under the fryer. That's the only healing in the game, and No Refunds turns it off.
+- From Wave 8 he wears the MANAGER badge and "writes you up" instead.
+
+**Shift modifiers** (title screen, after the tutorial). Mix and match; every combination keeps its own high score.
+
+| Modifier | Effect | Gold |
+|---|---|---|
+| Black Friday | Spawns twice as often | ×1.5 |
+| Understaffed | One hat | ×2.0 |
+| Budget Cuts | Rusty Six-Shooter only (your purchases are kept) | ×1.4 |
+| Extra Greasy | Everything 30% faster | ×1.4 |
+| No Refunds | No spare hat from Alvie | ×1.2 |
+| Employee Appreciation Day | Just 2× gold | ×2.0 |
+| OSHA Nightmare | More ranch, more ice cream meltdowns, extra barrels with bigger blasts, shorter hazard breaks | ×1.5 |
+
+Bonuses multiply, capped at ×5.
+
+**The roadside**
+- The standoff moves down the road: Drive-Thru (Waves 1–3 and 10), **Gas Station** (4–6), **County Fair** (7–9); Night Shift cycles them.
+- Shots that miss every target hit the scenery instead (props never steal a real hit):
+  - cacti (3 hits, "Ow.") and signs (4 hits, they swing, then topple);
+  - windows and ticket booths (shatter), plus the Drive-Thru's own painted window and sign, which crack and take bullet holes;
+  - resting tumbleweeds (roll away), condiment barrels and an abandoned pickup (5 honks).
+- Everything hides a little Greasy Gold. Barrels and the pickup explode in a condiment fireball that splats nearby burgers and sets off other barrels: **CHAIN REACTION!**
+- Six hidden **collectibles** (two per location, e.g. the 1987 Gas Coupon and the Blue Ribbon for pickles) turn up in broken props. They're tracked on the Secret Menu.
+- Gas Station and County Fair reuse the desert backdrop with their own props. Drop in `bg_gas_station.jpg` / `bg_county_fair.jpg` to give them their own backdrops, and `prop_vehicle`, `prop_sign`, `prop_booth`, `prop_barrel` PNGs to replace the painted stand-ins.
 
 **Juice:** hit-stop and white hit-flashes, topping bursts, decaying screen shake, Patty's recoil and aim tilt, brass shell casings that *tink* off the dirt, ketchup splats that grow with trigger pressure, drooping mustard arcs, the spatula's CLANG, condiment stains that slide down the scenery for 10 s, tumbleweeds that shatter into twigs, wind-blown litter, a wanted-board scoreboard that rattles dust when you're hit, and lost hats that fly to the HUD, get bitten and crumble.
 
@@ -269,6 +308,7 @@ Use `.wav`, `.mp3`, `.m4a`, `.ogg` or `.aac`. Missing files are silently skipped
 | `sfx_pickle_taunt` | A classic burger's *NYEH!* |
 | `sfx_foil_rip` | Double Bacon foil ripping |
 | `sfx_box_pop` | A Slider Stampede box popping open |
+| `sfx_prop_hit`, `sfx_glass_break`, `sfx_car_horn`, `sfx_coin` | Shooting the scenery |
 | `vo_patty_yeehaw`, `vo_patty_eat_mustard` | Patty entering FEVER-DREAM ("YEE-HAW!", "EAT MUSTARD, YOU PATTY!") |
 | `vo_karen_manager`, `vo_karen_unacceptable` | The Angry Customer ("I WANT TO SPEAK TO THE FRONTIER MANAGER!", "THIS IS UNACCEPTABLE!") |
 
@@ -280,7 +320,8 @@ This jumps straight to any scene:
 flutter run --dart-define=YP_DEMO=victory
 # also: night, gamble, customer, machine, fever, receipt, stats, alvie, shop_hats, hats, battery, rate,
 #       action, clog, ranch, wave1..wave10, burgers, burger_showcase,
-#       ending_healthy, ending_alvie, ending_flawless
+#       ending_healthy, ending_alvie, ending_flawless, title, daily, secret,
+#       shop_outfits, modifiers, props   (YP_HOUR=23 previews the night menu)
 ```
 
 It's off in normal builds.

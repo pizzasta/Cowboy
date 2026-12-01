@@ -27,6 +27,7 @@ class _WeaponShopOverlayState extends State<WeaponShopOverlay> {
       widget.game.haptics.success();
       if (wasLocked) {
         widget.game.sound.play(Sfx.alvieMeow); // Alvie approves of the purchase
+        widget.game.onPurchase(weapon);
       }
       widget.game.sound.play(
         weapon == Weapon.goldenSpatula ? Sfx.spatulaClang : Sfx.revolver,
@@ -64,6 +65,19 @@ class _WeaponShopOverlayState extends State<WeaponShopOverlay> {
                     style: YP.title(18, color: YP.gold),
                   ),
                 ],
+              ),
+              ValueListenableBuilder<String?>(
+                valueListenable: widget.game.alvieSays,
+                builder: (context, line, _) => line == null
+                    ? const SizedBox.shrink()
+                    : Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text(
+                          '"$line" — Alvie',
+                          textAlign: TextAlign.center,
+                          style: YP.body(13, color: YP.parchment),
+                        ),
+                      ),
               ),
               const SizedBox(height: 12),
               if (_hatsTab) ...[

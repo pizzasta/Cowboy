@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'save_manager.dart';
+import 'shift_modifiers.dart';
 
 /// What kind of condiment decal a weapon leaves on a hit.
 enum SplatStyle { ketchup, mustard, none }
@@ -272,6 +273,7 @@ class GameData extends ChangeNotifier {
     catPetRewarded = save.getBool(_kCatPet);
     alvieCrowned = save.getBool(_kAlvieCrown);
     endingsSeen = save.unlockedEndings.toSet();
+    activeModifiers = ShiftModifier.parse(save.activeModifiers);
     final outfitNames = save.unlockedOutfits;
     unlockedOutfits = {
       Outfit.classic,
@@ -414,6 +416,25 @@ class GameData extends ChangeNotifier {
 
   /// Which endings have been watched (by name), for REPLAY in Settings.
   late Set<String> endingsSeen;
+
+  /// Shift modifiers picked on the title screen for the next run.
+  late Set<ShiftModifier> activeModifiers;
+
+  void toggleModifier(ShiftModifier m) {
+    if (!activeModifiers.remove(m)) activeModifiers.add(m);
+    save.activeModifiers = activeModifiers.map((e) => e.name).toList();
+    notifyListeners();
+  }
+
+  void clearModifiers() {
+    activeModifiers.clear();
+    save.activeModifiers = const [];
+    notifyListeners();
+  }
+
+  /// Best score for a modifier combination (0 if never played).
+  int bestFor(Set<ShiftModifier> mods) =>
+      save.modifierHighScores[ShiftModifier.keyFor(mods)] ?? 0;
 
   late Set<Outfit> unlockedOutfits;
   late Outfit equippedOutfit;
