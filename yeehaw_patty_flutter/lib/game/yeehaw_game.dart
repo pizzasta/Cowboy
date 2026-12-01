@@ -937,6 +937,8 @@ class YeehawGame extends FlameGame {
   /// Everything a run touches, back to factory settings. Used by RIDE AGAIN,
   /// MENU and CASH OUT so nothing leaks from one run into the next.
   void _resetRunState() {
+    _resetScenery();
+    _lastAlvieComment = -100;
     _vendingTokens = 0;
     _vendingKills = 0;
     _vendingWave = -1;
@@ -1160,6 +1162,7 @@ class YeehawGame extends FlameGame {
 
   void _beginWave(int n, {String? subtitle}) {
     wave = n;
+    _resetScenery();
     data.recordWave(n);
     waveClock = 0;
     wavePart = WavePart.regular;
@@ -1528,6 +1531,9 @@ class YeehawGame extends FlameGame {
     dt = dt.clamp(0.0, 1 / 20);
     realTime += dt;
     _updateLinda(dt);
+    for (var i = 0; i < _sceneryFlash.length; i++) {
+      _sceneryFlash[i] = math.max(0.0, _sceneryFlash[i] - dt);
+    }
     _updateRare(dt);
     _updateVending(dt);
 
@@ -2684,7 +2690,7 @@ class YeehawGame extends FlameGame {
       // Bonus target handled without a miss penalty.
     } else if (hit != null) {
       _hit(hit, p);
-    } else {
+    } else if (!_hitScenery(p)) {
       _missed(p);
     }
 
@@ -2776,6 +2782,91 @@ class YeehawGame extends FlameGame {
     }
   }
 
+  // Optional scenery, rebuilt each wave. Enemy hits always take priority.
+  final List<int> _sceneryHp = [2, 1, 2, 2, 3];
+  final List<double> _sceneryFlash = List.filled(5, 0);
+  Rect _sceneryRect(int i) {
+    final x = size.x * const [0.08, 0.25, 0.50, 0.72, 0.91][i];
+    return Rect.fromCenter(center: Offset(x, horizonY + (i.isEven ? 50 : 82)),
+      width: i == 4 ? 54 : 34, height: i == 0 ? 64 : 42);
+  }
+
+  void _resetScenery() {
+    _sceneryHp.setAll(0, [2, 1, 2, 2, 3]);
+    _sceneryFlash.fillRange(0, 5, 0);
+  }
+
+  bool _hitScenery(Offset p) {
+    if (!_inAction || wavePart != WavePart.regular || wave < 2) return false;
+    for (var i = 0; i < _sceneryHp.length; i++) {
+      if (_sceneryHp[i] <= 0 || !_sceneryRect(i).contains(p)) continue;
+      _sceneryHp[i]--;
+      _sceneryFlash[i] = 0.15;
+      haptics.tap();
+      _spray('soft_dot', p, 8, 8, 50, 140,
+        tint: const Color(0xFFD9B380));
+      if (_sceneryHp[i] == 0) {
+        data.save.discover('scenery.$i');
+        _addScore(25, 5, p);
+        _alvieComment(const [
+          'ALVIE: THAT CACTUS HAD A FAMILY.',
+          'ALVIE: GREAT. NOW WE ARE LOST.',
+          'ALVIE: THAT WAS COMPANY PROPERTY.',
+          'ALVIE: WHO IS CLEANING THAT?',
+          'ALVIE: DELIVERY CANCELED.',
+        ][i]);
+        if (i == 3) {
+          _spray('soft_dot', p, 24, 12, 100, 240,
+            tint: const Color(0xFFB93823));
+          final victims = targets.where((t) => !t.dead &&
+            t.kind == TargetKind.classic &&
+            (Offset(t.x, t.y) - p).distance < 75).take(3).toList();
+          for (final t in victims) {
+            _destroy(t, Offset(t.x, t.y), label: 'SAUCE SPLASH!');
+          }
+        }
+      }
+      return true;
+    }
+    return false;
+  }
+
+  void _drawScenery(Canvas canvas) {
+    if (!_inAction || wave < 2) return;
+    for (var i = 0; i < _sceneryHp.length; i++) {
+      final r = _sceneryRect(i);
+      final c = r.center;
+      final ink = Paint()..color = const Color(0xFF493328);
+      final paint = Paint()..color = _sceneryFlash[i] > 0
+        ? const Color(0xFFFFE6B0) : const [
+          Color(0xFF567C43), Color(0xFFAC783D), Color(0xFF91BCC5),
+          Color(0xFFB93823), Color(0xFFB69B74)][i];
+      if (_sceneryHp[i] == 0) {
+        canvas.drawOval(Rect.fromCenter(center: Offset(c.dx, r.bottom - 3),
+          width: r.width, height: 8), ink);
+        continue;
+      }
+      if (i == 0) {
+        canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: c,
+          width: 12, height: r.height), const Radius.circular(5)), paint);
+        canvas.drawRect(Rect.fromCenter(center: c.translate(-9, 0),
+          width: 22, height: 8), paint);
+        canvas.drawRect(Rect.fromCenter(center: c.translate(-16, -8),
+          width: 8, height: 20), paint);
+      } else {
+        canvas.drawRRect(RRect.fromRectAndRadius(r, const Radius.circular(3)), ink);
+        canvas.drawRect(r.deflate(3), paint);
+        if (i == 2) {
+          canvas.drawLine(r.topLeft, r.bottomRight, ink..strokeWidth = 2);
+          canvas.drawLine(r.topRight, r.bottomLeft, ink);
+        } else if (i == 4) {
+          canvas.drawCircle(Offset(r.left + 10, r.bottom), 6, ink);
+          canvas.drawCircle(Offset(r.right - 10, r.bottom), 6, ink);
+        }
+      }
+    }
+  }
+
   double _lastAlvieComment = -100;
   void _alvieComment(String line) {
     if (!_inAction || realTime - _lastAlvieComment < 8) return;
@@ -2851,6 +2942,8 @@ class YeehawGame extends FlameGame {
       }
     }
     streak += 1;
+    if (streak == 10 || streak == 20) _alvieComment(streak == 10
+      ? 'ALVIE: ACCEPTABLE PERFORMANCE.' : 'ALVIE: STILL NO RAISE.');
     if (t.kind == TargetKind.tumbleweed) {
       // Shatters into dozens of tumbling twigs, scattered the way the shot was going.
       final dir = Offset(t.x, t.y) - muzzle;
@@ -2910,6 +3003,7 @@ class YeehawGame extends FlameGame {
   }
 
   void _shotSalad(Target t) {
+    _alvieComment('ALVIE: THAT WAS THE HEALTHY OPTION.');
     if (state == GameState.tutorial) {
       t.kill(DeathStyle.wilt);
       banners.add(
@@ -3339,6 +3433,7 @@ class YeehawGame extends FlameGame {
     highNoonRemaining = 0;
     streak = 0;
     if (!wasFever) {
+      _alvieComment('ALVIE: I AM NOT SIGNING THE INCIDENT REPORT.');
       _livesAtFeverStart = lives;
       for (final t in targets) {
         _applyLook(t);
@@ -3938,6 +4033,7 @@ class YeehawGame extends FlameGame {
   }
 
   void _unclog() {
+    _alvieComment('ALVIE: FINALLY. BACK TO WORK.');
     clogged = false;
     _lastHazard = realTime;
     heat = 0;
@@ -4597,6 +4693,7 @@ class YeehawGame extends FlameGame {
       _drawImage(canvas, art['bg_fever'], _bgRect, opacity: feverBg);
     }
     _drawSky(canvas);
+    _drawScenery(canvas);
     _drawLinda(canvas);
     _drawRare(canvas);
     _drawVending(canvas);
