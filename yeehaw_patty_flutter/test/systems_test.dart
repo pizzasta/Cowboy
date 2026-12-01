@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yeehaw_patty/game/game_data.dart';
 import 'package:yeehaw_patty/game/save_manager.dart';
+import 'package:yeehaw_patty/game/sound_manager.dart';
 import 'package:yeehaw_patty/game/sprite_loader.dart';
 import 'package:yeehaw_patty/game/yeehaw_game.dart';
 
@@ -219,5 +220,23 @@ void main() {
       );
     }
     expect(used.difference(names), isEmpty);
+  });
+
+  test('every sound and music track has a real audio file', () {
+    final files = Directory('assets/audio')
+        .listSync()
+        .whereType<File>()
+        .map((f) => f.uri.pathSegments.last.split('.').first)
+        .toSet();
+    final needed = {
+      for (final s in Sfx.values)
+        if (!s.file.startsWith('vo_')) s.file, // voice lines are recorded later
+      SoundManager.musicFile,
+      SoundManager.feverMusicFile,
+      SoundManager.titleMusic,
+      SoundManager.bossMusic,
+      SoundManager.nightMusic,
+    };
+    expect(needed.difference(files), isEmpty);
   });
 }

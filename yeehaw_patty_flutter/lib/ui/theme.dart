@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../game/sound_manager.dart';
 import '../game/sprite_loader.dart';
 
 class YP {
@@ -87,7 +88,10 @@ class WoodButton extends StatelessWidget {
       button: true,
       label: label,
       child: GestureDetector(
-        onTap: onTap,
+        onTap: () {
+          SoundManager.instance.play(Sfx.uiTap);
+          onTap();
+        },
         child: Container(
           width: width,
           padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 14),
@@ -162,7 +166,10 @@ class _NeonButtonState extends State<NeonButton>
       button: true,
       label: widget.label,
       child: GestureDetector(
-        onTap: widget.onTap,
+        onTap: () {
+          SoundManager.instance.play(Sfx.revolver, volume: 0.5);
+          widget.onTap();
+        },
         child: AnimatedBuilder(
           animation: _flicker,
           builder: (context, child) {

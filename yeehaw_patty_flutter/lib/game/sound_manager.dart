@@ -44,6 +44,26 @@ enum Sfx {
   hoofstep('sfx_hoofstep'),
   documentFound('sfx_document'),
   achievement('sfx_achievement'),
+  // Moments that used to be silent
+  miss('sfx_miss'),
+  hatLost('sfx_hat_lost'),
+  chomp('sfx_chomp'),
+  gameOver('sfx_game_over'),
+  waveClear('sfx_wave_clear'),
+  bossDown('sfx_boss_down'),
+  orderBell('sfx_order_bell'),
+  whoosh('sfx_whoosh'),
+  thud('sfx_thud'),
+  crunch('sfx_crunch'),
+  twigSnap('sfx_twig_snap'),
+  sizzle('sfx_sizzle'),
+  feverEnd('sfx_fever_end'),
+  ranchSplat('sfx_ranch_splat'),
+  kaChing('sfx_ka_ching'),
+  wind('sfx_wind'),
+  uiTap('sfx_ui_tap'),
+  vending('sfx_vending'),
+  ufo('sfx_ufo'),
   // Low-budget voice acting
   pattyYeehaw('vo_patty_yeehaw'),
   pattyEatMustard('vo_patty_eat_mustard'),
@@ -59,6 +79,13 @@ class SoundManager {
   static final SoundManager instance = SoundManager._();
 
   static const musicFile = 'bgm_western_loop';
+
+  /// Music for each part of the game (see YeehawGame._enter).
+  static const titleMusic = 'bgm_title';
+  static const bossMusic = 'bgm_boss';
+  static const nightMusic = 'bgm_night';
+  String _track = titleMusic;
+  String? _loadedTrack;
   static const feverMusicFile = 'sfx_banjo_hallucination';
   static const _extensions = ['wav', 'mp3', 'm4a', 'ogg', 'aac'];
 
@@ -91,10 +118,11 @@ class SoundManager {
     }
     data.addListener(_applyVolumes);
     // Original synthesized fallback audio; recorded assets override it.
+    // (Voice lines are never faked with beeps: no file, no voice.)
     for (final name in [
       musicFile,
       feverMusicFile,
-      ...Sfx.values.map((e) => e.file),
+      ...Sfx.values.map((e) => e.file).where((f) => !f.startsWith('vo_')),
     ]) {
       if (!_paths.containsKey(name)) _generated[name] = _synthesize(name);
     }
@@ -103,7 +131,7 @@ class SoundManager {
       await AudioCache.instance.loadAll(_paths.values.toList());
     } catch (_) {}
     try {
-      for (var i = 0; i < 6; i++) {
+      for (var i = 0; i < 8; i++) {
         _voices.add(AudioPlayer()..setReleaseMode(ReleaseMode.stop));
       }
     } catch (_) {
@@ -270,15 +298,26 @@ class SoundManager {
     _musicWanted = true;
     _musicHeld = false;
     if (_suspended) return;
-    final path = _source(musicFile);
+    final file = _paths.containsKey(_track) ? _track : musicFile;
+    final path = _source(file);
     if (path == null) return;
     _safely(() async {
       _music ??= AudioPlayer()..setReleaseMode(ReleaseMode.loop);
       await _music!.setVolume(_data.musicVolume * 0.6);
-      if (_music!.state != PlayerState.playing) {
+      if (_loadedTrack != file || _music!.state != PlayerState.playing) {
+        _loadedTrack = file;
         await _music!.play(path, volume: _data.musicVolume * 0.6);
       }
     });
+  }
+
+  /// Switches the background loop (title / main / boss / night). Fever and
+  /// cutscenes take priority; the new track starts when they end.
+  void setTrack(String file) {
+    if (_track == file) return;
+    _track = file;
+    if (!_musicWanted || _musicHeld || _suspended || _feverOn) return;
+    startMusic();
   }
 
   /// FEVER-DREAM: switch to the distorted banjo solo, or speed up the loop if it's missing.
@@ -299,7 +338,10 @@ class SoundManager {
       } else {
         await _fever?.stop();
         await _music?.setPlaybackRate(1.0);
-        if (_music != null &&
+        final wanted = _paths.containsKey(_track) ? _track : musicFile;
+        if (_loadedTrack != wanted) {
+          startMusic(); // the track changed during the fever (e.g. a boss)
+        } else if (_music != null &&
             _music!.state != PlayerState.playing &&
             _data.musicVolume > 0) {
           await _music!.resume();

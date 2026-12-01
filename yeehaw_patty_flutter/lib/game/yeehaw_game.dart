@@ -146,6 +146,7 @@ class YeehawGame extends FlameGame {
       return true;
     }
     _vendingTokens--;
+    sound.play(Sfx.vending);
     _vendingTime = 0;
     final prize = _rng.nextInt(5);
     if (prize == 0 && !_mod(ShiftModifier.noRefunds) && lives < maxLives) {
@@ -266,6 +267,7 @@ class YeehawGame extends FlameGame {
       }
       candidates.first.kill(DeathStyle.fade);
       data.save.discover('event.ufo');
+      sound.play(Sfx.ufo, volume: 0.8);
       _announce(
         'UNIDENTIFIED FRYING OBJECT',
         'One burger has left the premises.',
@@ -298,6 +300,7 @@ class YeehawGame extends FlameGame {
       return false;
     }
     final snitch = _rareKind == 5;
+    sound.play(Sfx.documentFound);
     data.save.discover(snitch ? 'document.snitch' : 'event.witness_found');
     _addScore(50, 25, p);
     _announce(
@@ -319,6 +322,7 @@ class YeehawGame extends FlameGame {
     _rareKind = 0;
     _rareWait = 300 + _rng.nextDouble() * 450;
     data.save.discover('event.golden_bun_caught');
+    sound.play(Sfx.kaChing);
     _addScore(250, 100, p);
     _announce('GOLDEN BUN!', '100 base Greasy Gold. Accounting is furious.');
     haptics.success();
@@ -1443,22 +1447,52 @@ class YeehawGame extends FlameGame {
       _intercomTimer = 0;
     }
 
+    _syncMusic(next);
     switch (next) {
       case GameState.paused:
+      case GameState.gameOver:
         sound.duckMusic(true);
       case GameState.victory:
         sound.stopMusic(); // the chaos cuts to dead silence
       case GameState.title:
         _checkOutfits();
         if (prev == GameState.victory) sound.startMusic();
-        if (prev == GameState.paused || prev == GameState.victory) {
+        if (prev == GameState.paused ||
+            prev == GameState.victory ||
+            prev == GameState.gameOver) {
           sound.duckMusic(false);
         }
       default:
         if (prev == GameState.victory) sound.startMusic();
-        if (prev == GameState.paused || prev == GameState.victory) {
+        if (prev == GameState.paused ||
+            prev == GameState.victory ||
+            prev == GameState.gameOver) {
           sound.duckMusic(false);
         }
+    }
+  }
+
+  /// Picks the loop for where the game is: a lazy title tune, the main
+  /// theme, a driving boss track, and a lonely one for the Night Shift.
+  void _syncMusic([GameState? s]) {
+    final st = s ?? state;
+    switch (st) {
+      case GameState.boot:
+      case GameState.intro:
+      case GameState.title:
+        sound.setTrack(SoundManager.titleMusic);
+      case GameState.boss:
+        sound.setTrack(SoundManager.bossMusic);
+      case GameState.playing:
+      case GameState.tutorial:
+        sound.setTrack(
+          nightShift ? SoundManager.nightMusic : SoundManager.musicFile,
+        );
+      case GameState.paused:
+      case GameState.gamble:
+      case GameState.victory:
+      case GameState.gameOver:
+        break; // keep whatever was playing
     }
   }
 
@@ -1717,6 +1751,7 @@ class YeehawGame extends FlameGame {
 
   void _beginWave(int n, {String? subtitle}) {
     wave = n;
+    _syncMusic(); // Night Shift has its own tune
     data.recordWave(n);
     _checkDaily();
     _checkOutfits();
@@ -1975,6 +2010,7 @@ class YeehawGame extends FlameGame {
   }
 
   void _waveCleared() {
+    if (wave != finalWave) sound.play(Sfx.waveClear, volume: 0.8);
     if (state == GameState.boss) _enter(GameState.playing);
     if (!shotASalad && wave >= Tuning.paperCrownWaves) {
       _unlockHat(Hat.paperCrown);
@@ -2166,6 +2202,7 @@ class YeehawGame extends FlameGame {
       final wasLanded = hf.landed;
       final alive = hf.update(dt);
       if (!wasLanded && hf.landed) {
+        sound.play(Sfx.chomp, volume: 0.8);
         popups.add(
           Popup(
             '*CHOMP*',
@@ -2354,6 +2391,7 @@ class YeehawGame extends FlameGame {
   }
 
   void _gust(int count) {
+    if (_inAction) sound.play(Sfx.wind, volume: 0.4, rate: rand(0.85, 1.15));
     const litter = ['thrown_receipt', 'thrown_fries', 'thrown_bag'];
     for (var i = 0; i < count; i++) {
       final sz = size.x * rand(0.08, 0.13);
@@ -3239,6 +3277,7 @@ class YeehawGame extends FlameGame {
   void _pettyCrit(Target t, Offset p) {
     t.taunting = false;
     pettyCrits += 1;
+    sound.play(Sfx.kaChing, volume: 0.8);
     popups.add(
       Popup(
         'PETTY CRIT!',
@@ -3685,6 +3724,7 @@ class YeehawGame extends FlameGame {
   int _lastTipWave = -1;
 
   void _missed(Offset p) {
+    if (_inAction) sound.play(Sfx.miss, volume: 0.55, rate: rand(0.9, 1.15));
     if (_inAction && (streak >= 5 || _rng.nextDouble() < 0.35)) {
       alvieSay(AlvieMoment.miss);
     }
@@ -3791,7 +3831,17 @@ class YeehawGame extends FlameGame {
     }
     _explode(t.kind, Offset(t.x, t.y));
     _weaponSplat(p, 1);
-    sound.play(Sfx.burgerSplat, volume: 0.9, rate: rand(0.92, 1.08));
+    // Each target breaks in its own way.
+    switch (t.kind) {
+      case TargetKind.curlyFry:
+        sound.play(Sfx.crunch, rate: rand(0.9, 1.1));
+      case TargetKind.tumbleweed:
+        sound.play(Sfx.twigSnap, rate: rand(0.9, 1.1));
+      case TargetKind.ghostPepper:
+        sound.play(Sfx.sizzle);
+      default:
+        sound.play(Sfx.burgerSplat, volume: 0.9, rate: rand(0.92, 1.08));
+    }
     haptics.splat();
     if (label != null) {
       popups.add(
@@ -3971,6 +4021,7 @@ class YeehawGame extends FlameGame {
   void _loseLife(DeathCause cause, {bool quiet = false}) {
     if (lives <= 0 || gameOverCountdown != null) return;
     lives -= 1;
+    if (!quiet) sound.play(Sfx.hatLost);
     alvieSay(AlvieMoment.hatLost);
     lostALife = true;
     lastDeathCause = cause;
@@ -4053,6 +4104,7 @@ class YeehawGame extends FlameGame {
   Offset _hatSlot(int i) => Offset(20 + i * 36.0 + 15, _hudTop + 76 + 9);
 
   void _triggerGameOver() {
+    sound.play(Sfx.gameOver);
     gameOverCountdown = 1.8;
     highNoonRemaining = 0;
     if (isFever) _endFever();
@@ -4362,6 +4414,7 @@ class YeehawGame extends FlameGame {
   }
 
   void _endFever() {
+    sound.play(Sfx.feverEnd, volume: 0.7);
     feverRemaining = 0;
     sound.setFever(false);
     for (final t in targets) {
@@ -4413,6 +4466,7 @@ class YeehawGame extends FlameGame {
   }
 
   void _announceBoss() {
+    sound.play(Sfx.orderBell); // order up
     _secretBoss = wave > finalWave && _rng.nextDouble() < 0.25
         ? 1 + _rng.nextInt(3)
         : 0;
@@ -4502,6 +4556,7 @@ class YeehawGame extends FlameGame {
     if (t.hp > 0) return;
 
     _boardRattle = 1; // the wanted board rattles when a boss goes down
+    sound.play(Sfx.bossDown);
     _gust(4); // ...and the wind picks up the wreckage
     final reward = TargetKind.boss.reward;
     final points = reward.$1 * multiplier;
@@ -4548,6 +4603,7 @@ class YeehawGame extends FlameGame {
   // ------------------------------------------------------------------
 
   void _announceCustomer() {
+    sound.play(Sfx.orderBell);
     banners.add(
       GameBanner(
         'SHE WANTS TO SPEAK\nTO THE MANAGER.',
@@ -4667,6 +4723,7 @@ class YeehawGame extends FlameGame {
   }
 
   void _lobDebris(String asset, double width, Offset from, {double slow = 1}) {
+    sound.play(Sfx.whoosh, volume: 0.5, rate: rand(0.85, 1.2));
     const gravity = 520.0;
     final t = _makeTarget(TargetKind.debris, asset, width, motion: Motion.lob)
       ..gravity = gravity
@@ -4708,6 +4765,7 @@ class YeehawGame extends FlameGame {
   }
 
   void _debrisHitPatty(Target t) {
+    sound.play(Sfx.thud);
     t.kill(DeathStyle.fade);
     _explode(TargetKind.debris, Offset(t.x, t.y), intensity: 0.6);
     if (t.lookAsset == 'thrown_ice_cream') {
@@ -4812,7 +4870,7 @@ class YeehawGame extends FlameGame {
     streak = 0;
     ranchOnLens += 1;
     highNoonRemaining = 0;
-    sound.play(Sfx.burgerSplat, rate: 0.55);
+    sound.play(Sfx.ranchSplat, rate: 0.55);
     haptics.bossHit();
     banners.add(
       GameBanner(
@@ -5239,6 +5297,7 @@ class YeehawGame extends FlameGame {
               level <= Tuning.lowBatteryPercent &&
               (_inAction || state == GameState.tutorial)) {
             lowBatteryOutlaw = true;
+            sound.play(Sfx.achievement);
             banners.add(
               GameBanner(
                 '⚡ LOW BATTERY OUTLAW! ⚡',

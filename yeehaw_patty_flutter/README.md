@@ -22,7 +22,7 @@ You need the [Flutter SDK](https://docs.flutter.dev/get-started/install) (3.50 o
 cd yeehaw_patty_flutter
 flutter pub get
 flutter run            # pick an iPhone simulator, Android emulator or a plugged-in phone
-flutter test           # 48 tests: Linda's timing, taps and saves, every image the code uses is registered, Alvie's dialogue, shift modifiers, props, daily special, outfits, saves + migration, the state machine, endings, burger art hooks, shop, badges, hats and stats
+flutter test           # 49 tests: every sound has a real file, Linda's timing, taps and saves, every image the code uses is registered, Alvie's dialogue, shift modifiers, props, daily special, outfits, saves + migration, the state machine, endings, burger art hooks, shop, badges, hats and stats
 ```
 
 **Tip:** shaking only works on a real phone. Simulators, emulators and the web build automatically fall back to "TAP THE GUN 4 TIMES".
@@ -296,37 +296,39 @@ Polish-pack art: `hat_paper_crown`, `hat_tin_foil`, `hat_lettuce_wig` (drawn on 
 
 ## Sound and voice: `assets/audio/`
 
-Use `.wav`, `.mp3`, `.m4a`, `.ogg` or `.aac`. Missing files are silently skipped.
+**The whole soundtrack is original and already installed:** 54 sound effects and 5 music loops, synthesized from scratch by `tool/audio/generate_audio.py`. No samples or third-party audio are used, so there's nothing to license. To tweak a sound, edit its function and re-run:
 
-| File | When |
+```bash
+python3 tool/audio/generate_audio.py                 # everything
+python3 tool/audio/generate_audio.py --only sfx_moo  # just one
+```
+
+Any file you drop in with the same name replaces the generated one (`.wav`, `.mp3`, `.m4a`, `.ogg` or `.aac`).
+
+**Music** changes with the game: `bgm_title` (lazy guitar and whistle on the menu), `bgm_western_loop` (main theme: galloping guitar, clip-clop and a whistled melody), `bgm_boss` (driving riff, toms, anvil), `bgm_night` (Night Shift: lonely twang, harmonica and crickets) and `sfx_banjo_hallucination` (FEVER-DREAM banjo breakdown). The loops are `.wav`, so they repeat with no gap; the music ducks under the pause menu and the receipt.
+
+**Sound effects** (`.mp3`):
+
+| Moment | Sounds |
 |---|---|
-| `bgm_western_loop` | Background music |
-| `sfx_banjo_hallucination` | FEVER-DREAM banjo solo (without it, the main loop plays sped up) |
-| `sfx_revolver`, `sfx_spatula_clang` | Shots |
-| `sfx_burger_splat` | Hits |
-| `sfx_ketchup_clog`, `sfx_bottle_shake`, `sfx_splat_reload` | Clog, wet shake, unclog |
-| `sfx_wiper_scrub` | Windshield-wiper ranch scrubbing |
-| `sfx_salad_fail` | You shot the salad |
-| `sfx_high_noon_whistle` | HIGH NOON |
-| `sfx_siren` | Boss waves and the ice cream machine |
-| `sfx_freeze`, `sfx_unplug` | Weapon frozen; machine unplugged |
-| `sfx_speaker_crackle`, `sfx_speaker_sigh` | The drive-thru speaker |
-| `sfx_receipt_print` | The death receipt |
-| `sfx_western_whistle`, `sfx_record_scratch` | The Wave 10 ending |
-| `sfx_alvie_meow` | Tiny garbled cowboy meow when you pet Alvie, unlock a weapon or hat, or earn a badge |
-| `sfx_tip_jar` | Alvie becomes Employee of the Month |
-| `sfx_radio_click` | The intercom keys up at the start of each wave |
-| `sfx_casing_tink` | Brass shell casings bouncing off the dirt (six-shooter) |
-| `sfx_spa_flutes` | The Healthy Choices ending |
-| `sfx_pickle_taunt` | A classic burger's *NYEH!* |
-| `sfx_foil_rip` | Double Bacon foil ripping |
-| `sfx_box_pop` | A Slider Stampede box popping open |
-| `sfx_prop_hit`, `sfx_glass_break`, `sfx_car_horn`, `sfx_coin` | Shooting the scenery |
-| `sfx_moo`, `sfx_moo_annoyed` | Tapping Linda (annoyed from the 4th tap) |
-| `sfx_chew`, `sfx_hoofstep` | Linda chewing and walking (only played if you add real recordings) |
-| `sfx_document`, `sfx_achievement` | A classified document; an achievement unlocked |
-| `vo_patty_yeehaw`, `vo_patty_eat_mustard` | Patty entering FEVER-DREAM ("YEE-HAW!", "EAT MUSTARD, YOU PATTY!") |
-| `vo_karen_manager`, `vo_karen_unacceptable` | The Angry Customer ("I WANT TO SPEAK TO THE FRONTIER MANAGER!", "THIS IS UNACCEPTABLE!") |
+| Shooting | `sfx_revolver`, `sfx_spatula_clang`, `sfx_casing_tink`, `sfx_miss` (ricochet) |
+| Hits | `sfx_burger_splat`, `sfx_crunch` (fries), `sfx_twig_snap` (tumbleweeds), `sfx_sizzle` (ghost pepper), `sfx_foil_rip`, `sfx_box_pop`, `sfx_pickle_taunt`, `sfx_ka_ching` (PETTY CRIT) |
+| Hazards | `sfx_ketchup_clog`, `sfx_bottle_shake`, `sfx_splat_reload`, `sfx_ranch_splat`, `sfx_wiper_scrub`, `sfx_siren`, `sfx_freeze`, `sfx_unplug`, `sfx_whoosh` (thrown items), `sfx_thud` |
+| Getting hurt | `sfx_hat_lost`, `sfx_chomp`, `sfx_salad_fail`, `sfx_game_over`, `sfx_receipt_print` |
+| Waves and bosses | `sfx_radio_click`, `sfx_speaker_crackle`, `sfx_speaker_sigh`, `sfx_order_bell` (boss incoming), `sfx_boss_down`, `sfx_wave_clear`, `sfx_high_noon_whistle`, `sfx_fever_end` |
+| Endings | `sfx_western_whistle`, `sfx_record_scratch`, `sfx_spa_flutes` |
+| Scenery and secrets | `sfx_prop_hit`, `sfx_glass_break`, `sfx_car_horn`, `sfx_coin`, `sfx_wind`, `sfx_vending`, `sfx_ufo`, `sfx_document`, `sfx_achievement` |
+| Characters | `sfx_alvie_meow`, `sfx_tip_jar`, `sfx_moo`, `sfx_moo_annoyed`, `sfx_chew`, `sfx_hoofstep` |
+| Menus | `sfx_ui_tap` (wooden buttons), the revolver (red neon buttons) |
+
+**Still needed: voice lines.** These four can't be faked convincingly, so they stay silent (no beeps) until real recordings are added:
+
+| File | Line |
+|---|---|
+| `vo_patty_yeehaw` | "YEE-HAW!" (entering FEVER-DREAM) |
+| `vo_patty_eat_mustard` | "EAT MUSTARD, YOU PATTY!" (entering FEVER-DREAM) |
+| `vo_karen_manager` | "I WANT TO SPEAK TO THE FRONTIER MANAGER!" (Angry Customer arrives) |
+| `vo_karen_unacceptable` | "THIS IS UNACCEPTABLE!" (you shot the customer) |
 
 ## Demo mode, for screenshots and trailers
 
