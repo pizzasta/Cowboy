@@ -294,7 +294,12 @@ class YeehawGame extends FlameGame {
     data.save.discover('event.linda');
     if (_lindaCool) data.save.discover('event.linda.sunglasses');
     if (feverRemaining > 0) data.save.discover('event.linda.fever');
-    if (_lindaTaps >= 10) data.save.discover('event.linda.ten_taps');
+    if (_lindaTaps >= 10) {
+      data.save.discover('event.linda.ten_taps');
+      if (data.save.discover('document.supplier_memo')) {
+        _announce('CLASSIFIED MEMO FOUND', 'Linda denies everything.');
+      }
+    }
     haptics.tap();
     final lines = ['MOO.', 'THAT IS CLASSIFIED.', 'ASK ACCOUNTING.',
       'MA\'AM, THAT\'S THE SUPPLIER.'];
@@ -2771,7 +2776,16 @@ class YeehawGame extends FlameGame {
     }
   }
 
+  double _lastAlvieComment = -100;
+  void _alvieComment(String line) {
+    if (!_inAction || realTime - _lastAlvieComment < 8) return;
+    _lastAlvieComment = realTime;
+    popups.add(Popup(line, size.x / 2, _pattyFeet - 100,
+      size: 14, font: GameText.deadpan));
+  }
+
   void _missed(Offset p) {
+    if (streak >= 5) _alvieComment('ALVIE: I SAW THAT.');
     if (streak >= 3) {
       popups.add(
         Popup(
@@ -3035,6 +3049,7 @@ class YeehawGame extends FlameGame {
   void _loseLife(DeathCause cause, {bool quiet = false}) {
     if (lives <= 0 || gameOverCountdown != null) return;
     lives -= 1;
+    _alvieComment('ALVIE: THAT COMES OUT OF YOUR PAY.');
     lostALife = true;
     lastDeathCause = cause;
     streak = 0;
@@ -3493,6 +3508,7 @@ class YeehawGame extends FlameGame {
     _addScore(points, reward.$2 + secretBonus, Offset(t.x, t.y));
     if (_secretBoss != 0) {
       data.save.discover('boss.secret.$_secretBoss.defeated');
+      data.save.discover('document.boss_$_secretBoss');
       _announce('$_secretBossName DEFEATED', '+$secretBonus bonus base gold');
       for (final guard in _cartelGuards) {
         if (!guard.dead) guard.kill(DeathStyle.fade);
