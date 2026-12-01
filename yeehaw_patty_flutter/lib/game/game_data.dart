@@ -51,7 +51,7 @@ enum Weapon {
     title: 'Mustard Repeater',
     tagline: 'Bright yellow. Fires fast. Pairs with nothing. Clogs eventually.',
     emoji: '🌭',
-    cost: 120,
+    cost: 180,
     cooldown: 0.05,
     flashColor: Color(0xFFFFE01A),
     splat: SplatStyle.mustard,
@@ -69,7 +69,7 @@ enum Weapon {
     title: 'The Golden Spatula',
     tagline: 'Not technically a firearm. Burgers leave the county. CLANG. Never clogs.',
     emoji: '🍳',
-    cost: 250,
+    cost: 400,
     cooldown: 0.11,
     flashColor: Color(0xFFE6EBFF),
     splat: SplatStyle.none,
@@ -282,7 +282,7 @@ class GameData extends ChangeNotifier {
     };
     save.setInt(_dailyKind, kind);
     save.setInt(_dailyGoal, goal);
-    save.setInt(_dailyReward, 75 + 25 * rng.nextInt(7));
+    save.setInt(_dailyReward, (goal * const [2, 20, 45, 20, 0][kind] + (kind == 4 ? goal ~/ 10 : 0)).clamp(50, 200).toInt());
     save.setInt(_dailyProgress, 0);
     save.setString(_dailySpec, save.dailyChallengeDate);
   }
