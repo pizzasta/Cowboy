@@ -185,6 +185,7 @@ final class Target: SKSpriteNode {
     var isCracked = false
     var leaving = false
     var dropHeight: CGFloat = 0
+    var revisionVariant: Int = 0
     /// The asset this target normally wears (fever mode swaps it temporarily).
     var lookAsset: GameAsset = .burgerClassic
     /// Fever-mode swirl currently added on top of the normal motion.
@@ -935,6 +936,7 @@ final class GameScene: SKScene {
         if elapsed > 20, extraRoll >= 0.165, extraRoll < 0.19 { spawn(.ghostPepper); return }
 
         let roll = CGFloat.random(in: 0..<1)
+        if elapsed > 18, extraRoll > 0.85 { spawnRevisionBurger(); return }
 
         if roll < saladChance {
             spawn(.salad)
@@ -1430,7 +1432,43 @@ final class GameScene: SKScene {
         return best
     }
 
+    private func spawnRevisionBurger() {
+        let w = size.width
+        let variant = Int.random(in: 1...3)
+        let y = size.height * CGFloat.random(in: 0.48...0.75)
+        let t = makeTarget(.classic, asset: .burgerClassic, width: w * 0.25, hp: 1, motion: .zip(speed: -w / 3, baseY: y, amplitude: 18, frequency: 5))
+        t.revisionVariant = variant
+        t.position = CGPoint(x: w + t.baseSize.width, y: y)
+        let label = SKLabelNode(fontNamed: Fonts.deadpan)
+        label.text = ["", "EXTRA PICKLE", "SLIDER BOX", "99¢ SPECIAL"][variant]
+        label.fontSize = 13
+        label.fontColor = .yellow
+        label.position.y = t.baseSize.height * 0.55
+        label.zPosition = 2
+        t.addChild(label)
+        add(t)
+    }
+
     private func hit(_ target: Target, at point: CGPoint) {
+        if target.revisionVariant == 1, Int(target.age * 2) % 2 == 0 {
+            addScore(20, gold: 2, at: target.position)
+            popup("PETTY CRIT!", at: point, color: .yellow, size: 24)
+        } else if target.revisionVariant == 2 {
+            target.isDead = true
+            target.removeFromParent()
+            popup("SLIDER STAMPEDE!", at: point, color: .yellow, size: 20)
+            for i in 0..<3 {
+                let y = target.position.y + CGFloat(i - 1) * 38
+                let mini = makeTarget(.classic, asset: .burgerClassic, width: size.width * 0.14, hp: 1, motion: .zip(speed: (i == 0 ? -1 : 1) * size.width * 0.65, baseY: y, amplitude: 12, frequency: 8))
+                mini.position = CGPoint(x: target.position.x, y: y)
+                add(mini)
+            }
+            Haptics.shared.splat()
+            return
+        } else if target.revisionVariant == 3 {
+            addScore(50, gold: 25, at: point)
+            popup("JACKPOT!", at: point, color: .yellow, size: 24)
+        }
         switch target.kind {
         case .salad:
             shotTheSalad(target)
@@ -1492,7 +1530,7 @@ final class GameScene: SKScene {
                     width: size.width * 0.06, speed: 220...520)
         weaponSplat(at: point, scale: 0.6)
 
-        popup("CRACKED", at: CGPoint(x: target.position.x, y: target.position.y + 30), color: ScenePalette.gold, size: 18)
+        popup("FOIL RIPPED!", at: CGPoint(x: target.position.x, y: target.position.y + 30), color: ScenePalette.gold, size: 18)
         SoundManager.shared.play(.burgerSplat, volume: 0.6, rate: 1.2)
         Haptics.shared.splat()
     }
