@@ -124,7 +124,7 @@ class YeehawGame extends FlameGame {
     _vendingTokens--;
     _vendingTime = 0;
     final prize = _rng.nextInt(5);
-    if (prize == 0 && lives < Tuning.startingLives) {
+    if (prize == 0 && _activeShift != 5 && lives < Tuning.startingLives) {
       lives++;
       _announce('FREE HAT!', 'Apparently it sells hats now.');
     } else if (prize == 1) {
@@ -165,6 +165,16 @@ class YeehawGame extends FlameGame {
         color: Color(0xFFFFE6B0), fontSize: 11, fontWeight: FontWeight.bold)),
       textDirection: TextDirection.ltr)..layout();
     label.paint(canvas, Offset(r.right - label.width, r.top - 16));
+  }
+
+  static const shiftNames = ['Normal Shift', 'Black Friday', 'Understaffed',
+    'Budget Cuts', 'Extra Greasy', 'No Refunds', 'Employee Appreciation Day',
+    'OSHA Nightmare'];
+  int selectedShift = 0;
+  int _activeShift = 0;
+  void cycleShift() {
+    if (!data.hasUnlockedNightShift || state != GameState.title) return;
+    selectedShift = (selectedShift + 1) % shiftNames.length;
   }
 
   double _rareWait = 150;
@@ -944,11 +954,11 @@ class YeehawGame extends FlameGame {
     ranchGlobs.clear();
     smudges.clear();
     _stopShakeSensor();
-    weapon = data.equipped;
+    weapon = _activeShift == 3 ? Weapon.rustySixShooter : data.equipped;
     score = 0;
     goldEarned = 0;
     _goldAccum = 0;
-    lives = Tuning.startingLives;
+    lives = _activeShift == 2 ? 1 : Tuning.startingLives;
     streak = 0;
     wave = 0;
     waveClock = 0;
@@ -1037,7 +1047,9 @@ class YeehawGame extends FlameGame {
 
   void startRun() {
     haptics.tap();
+    _activeShift = data.hasUnlockedNightShift ? selectedShift : 0;
     _resetRunState();
+    if (_activeShift != 0) data.save.discover('shift.$_activeShift');
     _checkBattery();
     if (!data.hasCompletedTutorial) {
       _enter(GameState.tutorial);
@@ -1162,6 +1174,7 @@ class YeehawGame extends FlameGame {
                 _rng.nextDouble() < Tuning.iceCreamChancePerWave))
         ? rand(6, 16)
         : null;
+    if (_activeShift == 7 && n >= 2) iceCreamAt = rand(5, 12);
     final line = storyLines[n];
     if (line != null) {
       intercom.value = line;
@@ -1206,9 +1219,8 @@ class YeehawGame extends FlameGame {
 
   /// Target speed: gentle on Wave 1, sweaty by Wave 10, still creeping up in endless.
   double get _speed =>
-      1 +
-      (math.min(wave, finalWave) - 1).clamp(0, 9) * 0.06 +
-      math.max(0, wave - finalWave) * 0.015;
+      (1 + (math.min(wave, finalWave) - 1).clamp(0, 9) * 0.06 +
+      math.max(0, wave - finalWave) * 0.015) * (_activeShift == 4 ? 1.35 : 1);
 
   /// Bosses on Waves 3, 5, 7, 9 and 10; every wave in endless.
   bool get _bossWave =>
@@ -1855,7 +1867,7 @@ class YeehawGame extends FlameGame {
     if (spawnTimer > 0) return;
 
     final base = _spawnInterval * (isFever ? 0.6 : 1) * (supersized ? 0.5 : 1);
-    spawnTimer = _isBossOnScreen ? base * 2.4 : base * rand(0.8, 1.2);
+    spawnTimer = (_isBossOnScreen ? base * 2.4 : base * rand(0.8, 1.2)) * (_activeShift == 1 ? 0.5 : 1);
     if (targets.where((t) => !t.dead).length >= Tuning.maxTargets) return;
 
     if (wavePart == WavePart.angryCustomer) {
@@ -2994,6 +3006,7 @@ class YeehawGame extends FlameGame {
         gold *
         (supersized ? Tuning.supersizeGold : 1) *
         (nightShift ? 2 : 1) *
+        (_activeShift == 6 ? 2 : 1) *
         (lowBatteryOutlaw ? Tuning.lowBatteryGold : 1);
     goldEarned = _goldAccum.floor();
     final m = multiplier;
