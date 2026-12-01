@@ -314,6 +314,48 @@ class GameData extends ChangeNotifier {
     return true;
   }
 
+  // Cosmetic outfits are earned from existing persistent milestones.
+  static const outfits = <(String, String, String, Color)>[
+    ('classic', 'Classic Cowgirl', 'Always available', Color(0xFFFFFFFF)),
+    ('ranch', 'Ranch Hand', 'Blast 100 burgers', Color(0xFF8FCB91)),
+    ('outlaw', 'Wanted Outlaw', 'Reach Wave 7', Color(0xFFB0A4CF)),
+    ('night', 'Night Shift Deputy', 'Unlock Night Shift', Color(0xFF7898D1)),
+    ('manager', 'Corporate Cowgirl', 'Earn Employee of the Month', Color(0xFFFFD17A)),
+    ('salad', 'Lettuce Traitor', 'Discover Healthy Choices', Color(0xFFB6E66B)),
+    ('accounting', 'Accounting Accomplice', 'Discover Linda’s supplier memo', Color(0xFFD7A6C6)),
+  ];
+
+  bool outfitUnlocked(String id) {
+    final earned = switch (id) {
+      'classic' => true,
+      'ranch' => stat(Stat.burgersBlasted) >= 100,
+      'outlaw' => highestWave >= 7,
+      'night' => hasUnlockedNightShift,
+      'manager' => save.handbookDiscoveries.contains('award.employee_month'),
+      'salad' => save.unlockedEndings.contains('healthy'),
+      'accounting' => save.handbookDiscoveries.contains('document.supplier_memo'),
+      _ => false,
+    };
+    if (earned && !save.unlockedOutfits.contains(id)) {
+      save.unlockedOutfits = [...save.unlockedOutfits, id];
+    }
+    return earned || (outfits.any((o) => o.$1 == id) && save.unlockedOutfits.contains(id));
+  }
+
+  String get outfitId {
+    final id = save.equippedOutfit ?? 'classic';
+    return outfitUnlocked(id) ? id : 'classic';
+  }
+
+  Color? get outfitTint => outfitId == 'classic' ? null :
+      outfits.firstWhere((o) => o.$1 == outfitId).$4;
+
+  void equipOutfit(String id) {
+    if (!outfitUnlocked(id)) return;
+    save.equippedOutfit = id;
+    notifyListeners();
+  }
+
   // MARK: Lifetime stats
 
   int stat(Stat s) => _stats[s] ?? 0;
