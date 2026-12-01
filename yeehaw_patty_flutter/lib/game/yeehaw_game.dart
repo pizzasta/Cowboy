@@ -250,7 +250,9 @@ class YeehawGame extends FlameGame {
     _rareWait -= dt;
     if (_rareWait > 0 || wavePart != WavePart.regular) return;
     _rareAge = 0;
-    _rareKind = const [1, 3, 4, 5, 6][_rng.nextInt(5)];
+    // The UFO only shows up once its art exists.
+    final kinds = [if (art.hasCustom('encounter_ufo')) 1, 3, 4, 5, 6];
+    _rareKind = kinds[_rng.nextInt(kinds.length)];
     if (_rareKind == 1) {
       final candidates = targets.where(
         (t) => !t.dead && t.kind == TargetKind.classic,
@@ -441,6 +443,10 @@ class YeehawGame extends FlameGame {
     if (!_lindaVisible) {
       _lindaWait -= dt;
       if (_lindaWait > 0) return;
+      if (!art.hasCustom('encounter_linda')) {
+        _lindaWait = 60; // no cow art yet: Linda stays off screen
+        return;
+      }
       _lindaVisible = true;
       _lindaX = -45;
       _lindaCool = _rng.nextDouble() < 0.12;
@@ -1104,7 +1110,11 @@ class YeehawGame extends FlameGame {
   }
 
   void _setLocation(Location l) {
-    propField.setLocation(l, osha: _mod(ShiftModifier.oshaNightmare));
+    propField.setLocation(
+      l,
+      osha: _mod(ShiftModifier.oshaNightmare),
+      hasArt: (a) => art.isLoaded && art.hasCustom(a),
+    );
     _layoutProps();
   }
 
@@ -1509,16 +1519,20 @@ class YeehawGame extends FlameGame {
     final loc = Location.forWave(n);
     if (loc != propField.location) {
       _setLocation(loc);
-      banners.add(
-        GameBanner(
-          loc.title,
-          subtitle: 'The standoff moves down the road.',
-          size: 22,
-          color: const Color(0xFFFFCC4D),
-          duration: 2.2,
-          yFraction: 0.3,
-        ),
-      );
+      // Only announce a move once the location actually looks different.
+      final backdrop = loc.backdrop;
+      if (backdrop != null && art.hasCustom(backdrop)) {
+        banners.add(
+          GameBanner(
+            loc.title,
+            subtitle: 'The standoff moves down the road.',
+            size: 22,
+            color: const Color(0xFFFFCC4D),
+            duration: 2.2,
+            yFraction: 0.3,
+          ),
+        );
+      }
     }
     waveClock = 0;
     wavePart = WavePart.regular;
@@ -3521,7 +3535,9 @@ class YeehawGame extends FlameGame {
     _record(t.kind, points);
     if (t.kind.isBurger) {
       data.bump(Stat.burgersBlasted);
-      if (_inAction && ++_vendingKills % 20 == 0) {
+      if (_inAction &&
+          art.hasCustom('encounter_vending') &&
+          ++_vendingKills % 20 == 0) {
         _vendingTokens++;
         popups.add(Popup('+1 VENDING TOKEN', t.x, t.y - 50, size: 14));
       }

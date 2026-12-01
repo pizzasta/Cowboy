@@ -169,12 +169,20 @@ class PropField {
     PropSpec(PropKind.barrel, 0.7, 0.36, 0.1),
   ];
 
-  void setLocation(Location l, {bool osha = false}) {
+  /// [hasArt] says whether a prop's image exists. Props without art are
+  /// left out entirely (no code-drawn stand-ins) until their PNG is added.
+  void setLocation(
+    Location l, {
+    bool osha = false,
+    bool Function(String asset)? hasArt,
+  }) {
     location = l;
+    bool keep(PropSpec s) =>
+        hasArt == null || s.backdropRect != null || hasArt(assetFor(s.kind));
     props
       ..clear()
-      ..addAll(layouts[l]!.map(Prop.new))
-      ..addAll(osha ? oshaExtras.map(Prop.new) : const <Prop>[]);
+      ..addAll(layouts[l]!.where(keep).map(Prop.new))
+      ..addAll(osha ? oshaExtras.where(keep).map(Prop.new) : const <Prop>[]);
   }
 
   /// Positions every prop for the current screen.
@@ -199,13 +207,13 @@ class PropField {
       }
       final scale = 0.8 + 0.6 * s.depth; // nearer props are bigger
       final w = screen.width * s.width * scale;
-      final h = w * aspect(_asset(s.kind));
+      final h = w * aspect(assetFor(s.kind));
       final baseY = horizonY + (groundY - horizonY) * s.depth;
       p.rect = Rect.fromLTWH(screen.width * s.fx - w / 2, baseY - h, w, h);
     }
   }
 
-  static String _asset(PropKind k) => switch (k) {
+  static String assetFor(PropKind k) => switch (k) {
     PropKind.cactus => 'prop_cactus',
     PropKind.barrel => 'prop_barrel',
     PropKind.tumbleweed => 'hazard_tumbleweed',
@@ -315,7 +323,7 @@ class PropField {
       final paint = Paint()
         ..filterQuality = FilterQuality.medium
         ..color = Color.fromRGBO(255, 255, 255, alpha);
-      final custom = image(_asset(p.kind));
+      final custom = image(assetFor(p.kind));
       if (p.kind == PropKind.tumbleweed) {
         _image(canvas, tumbleweed, dst, paint);
       } else if (custom != null) {

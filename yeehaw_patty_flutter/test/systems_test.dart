@@ -128,6 +128,21 @@ void main() {
       return f;
     }
 
+    test('props with no art yet stay hidden (no code-drawn stand-ins)', () {
+      final f = PropField()
+        ..setLocation(
+          Location.fastFoodRestaurant,
+          hasArt: (a) => a == 'prop_cactus' || a == 'hazard_tumbleweed',
+        );
+      final kinds = f.props.map((p) => p.kind).toSet();
+      expect(kinds, containsAll([PropKind.cactus, PropKind.tumbleweed]));
+      expect(kinds, isNot(contains(PropKind.barrel)));
+      // The Drive-Thru's painted window and sign are part of the backdrop art.
+      expect(kinds, containsAll([PropKind.window, PropKind.sign]));
+      f.setLocation(Location.gasStation, hasArt: (a) => a == 'prop_cactus');
+      expect(f.props.map((p) => p.kind), [PropKind.cactus]);
+    });
+
     test('locations follow the story', () {
       expect(Location.forWave(1), Location.fastFoodRestaurant);
       expect(Location.forWave(5), Location.gasStation);

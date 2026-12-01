@@ -30,7 +30,15 @@ Small effects (the code-drawn versions are fine; art is a bonus):
 | `fx_twig.png` | A single tumbleweed twig (tumbleweeds shatter into these) | 64 × 64 |
 | `fx_casing.png` | A brass revolver shell casing | 48 × 48 |
 
-## 2. Recommended: scenery and encounters (hooks ready)
+## 2. Hidden until you add them: scenery and encounters
+
+These used to be drawn in code. Now they **don't appear at all** until their image is in `assets/images/`; each one switches on by itself when you add the file.
+- **Linda the cow:** needs `encounter_linda.png`.
+- **UFO event:** needs `encounter_ufo.png`.
+- **Vending machine:** needs `encounter_vending.png`. Tokens only drop once the machine exists.
+- **Roadside props:** the pickup, signs, booth and barrels each need their own file.
+- **Location banner:** "THE GAS STATION" / "THE COUNTY FAIR" only shows once that location has its backdrop.
+
 
 | File | What it is | Suggested size |
 |---|---|---|
