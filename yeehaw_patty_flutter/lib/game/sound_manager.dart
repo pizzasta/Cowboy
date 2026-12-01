@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+import 'dart:typed_data';
+
 import 'package:audioplayers/audioplayers.dart';
 
 import 'game_data.dart';
@@ -49,6 +52,7 @@ class SoundManager {
   static const feverMusicFile = 'sfx_banjo_hallucination';
   static const _extensions = ['wav', 'mp3', 'm4a', 'ogg', 'aac'];
 
+  final Map<String, Uint8List> _generated = {};
   late GameData _data;
   final Map<String, String> _paths =
       {}; // base name -> path relative to assets/
@@ -76,7 +80,10 @@ class SoundManager {
       _paths[file.substring(0, dot)] = 'audio/$file';
     }
     data.addListener(_applyVolumes);
-    if (_paths.isEmpty) return; // no sounds bundled yet: stay completely silent
+    // Original synthesized fallback audio; recorded assets override it.
+    for (final name in [musicFile, feverMusicFile, ...Sfx.values.map((e) => e.file)]) {
+      if (!_paths.containsKey(name)) _generated[name] = _synthesize(name);
+    }
     // Preload every sound at boot so the first splat never stutters.
     try {
       await AudioCache.instance.loadAll(_paths.values.toList());
@@ -90,7 +97,73 @@ class SoundManager {
     }
   }
 
-  bool has(String file) => _paths.containsKey(file);
+  bool has(String file) => _paths.containsKey(file) || _generated.containsKey(file);
+  Source? _source(String name) {
+    final path = _paths[name];
+    if (path != null) return AssetSource(path);
+    final bytes = _generated[name];
+    return bytes == null ? null : BytesSource(bytes, mimeType: 'audio/wav');
+  }
+
+  Uint8List _synthesize(String name) {
+    const sr = 22050;
+    final music = name == musicFile || name == feverMusicFile;
+    final fever = name == feverMusicFile;
+    final beat = fever ? 0.18 : 0.30;
+    final duration = music ? beat * 32 : (name.contains('siren') ? 1.1 : 0.38);
+    final count = (sr * duration).round();
+    final bytes = ByteData(44 + count * 2);
+    void tag(int offset, String value) {
+      for (var i = 0; i < value.length; i++) {
+        bytes.setUint8(offset + i, value.codeUnitAt(i));
+      }
+    }
+    tag(0, 'RIFF'); bytes.setUint32(4, 36 + count * 2, Endian.little);
+    tag(8, 'WAVE'); tag(12, 'fmt ');
+    bytes.setUint32(16, 16, Endian.little);
+    bytes.setUint16(20, 1, Endian.little);
+    bytes.setUint16(22, 1, Endian.little);
+    bytes.setUint32(24, sr, Endian.little);
+    bytes.setUint32(28, sr * 2, Endian.little);
+    bytes.setUint16(32, 2, Endian.little);
+    bytes.setUint16(34, 16, Endian.little);
+    tag(36, 'data'); bytes.setUint32(40, count * 2, Endian.little);
+    final rng = math.Random(name.codeUnits.fold<int>(0, (a,b) => a * 31 + b));
+    const notes = [55,62,67,71,69,67,62,59, 60,64,67,72,71,67,64,60,
+      55,59,62,67,69,71,67,62, 57,62,66,69,67,62,59,55];
+    double hz(int n) => 440 * math.pow(2, (n - 69) / 12).toDouble();
+    for (var i = 0; i < count; i++) {
+      final t = i / sr;
+      final noise = rng.nextDouble() * 2 - 1;
+      double v;
+      if (music) {
+        final step = (t / beat).floor() % 32;
+        final u = t % beat;
+        final f = hz(notes[step] + (fever ? 12 : 0));
+        final env = math.min(1.0, u * 300) * math.exp(-u * 12);
+        final p = 2 * math.pi * f * u;
+        final bass = hz(notes[(step ~/ 8) * 8] - 12);
+        v = env * (0.36 * math.sin(p) + 0.16 * math.sin(2*p) +
+          0.08 * math.sin(3*p) + 0.12 * math.sin(2*math.pi*bass*u));
+        if (fever) v = math.sin(v * 2.5) * 0.65;
+      } else {
+        final env = math.min(1.0, t * 500) * math.exp(-t * 9);
+        final f = name.contains('meow') ? 650 - 900*t :
+          name.contains('siren') ? 700 + 250*math.sin(t*18) :
+          name.contains('whistle') ? 1300 - 700*t :
+          name.contains('tink') || name.contains('clang') || name.contains('tip') ? 1250 :
+          name.contains('freeze') ? 1600 - 1800*t : 180 - 220*t;
+        final noisy = name.contains('revolver') || name.contains('splat') ||
+          name.contains('rip') || name.contains('scrub') || name.contains('crackle') ||
+          name.contains('shake') || name.contains('print') || name.contains('pop');
+        v = env * (noisy ? 0.55*noise + 0.25*math.sin(2*math.pi*f*t) :
+          0.45*math.sin(2*math.pi*f*t) + 0.12*math.sin(4*math.pi*f*t));
+      }
+      final fade = math.min(1.0, (count-i)/100);
+      bytes.setInt16(44+i*2, (v*fade*28000).round().clamp(-32768,32767).toInt(), Endian.little);
+    }
+    return bytes.buffer.asUint8List();
+  }
 
   void play(Sfx sfx, {double volume = 1.0, double rate = 1.0}) {
     if (_suspended) return;
@@ -99,7 +172,7 @@ class SoundManager {
     final now = DateTime.now().millisecondsSinceEpoch;
     if (now - (_lastPlayed[sfx] ?? 0) < 60) return;
     _lastPlayed[sfx] = now;
-    final path = _paths[sfx.file];
+    final path = _source(sfx.file);
     if (path == null || _voices.isEmpty || _data.sfxVolume <= 0) return;
     final player = _voices[_nextVoice % _voices.length];
     _nextVoice++;
@@ -107,7 +180,7 @@ class SoundManager {
       await player.stop();
       await player.setPlaybackRate(rate);
       await player.play(
-        AssetSource(path),
+        path,
         volume: (volume * _data.sfxVolume).clamp(0.0, 1.0),
       );
     });
@@ -117,13 +190,13 @@ class SoundManager {
     _musicWanted = true;
     _musicHeld = false;
     if (_suspended) return;
-    final path = _paths[musicFile];
+    final path = _source(musicFile);
     if (path == null) return;
     _safely(() async {
       _music ??= AudioPlayer()..setReleaseMode(ReleaseMode.loop);
       await _music!.setVolume(_data.musicVolume * 0.6);
       if (_music!.state != PlayerState.playing) {
-        await _music!.play(AssetSource(path), volume: _data.musicVolume * 0.6);
+        await _music!.play(path, volume: _data.musicVolume * 0.6);
       }
     });
   }
@@ -133,14 +206,14 @@ class SoundManager {
     if (on == _feverOn) return;
     _feverOn = on;
     if (!_musicWanted) return;
-    final feverPath = _paths[feverMusicFile];
+    final feverPath = _source(feverMusicFile);
     _safely(() async {
       if (on) {
         if (feverPath != null) {
           await _music?.pause();
           _fever ??= AudioPlayer()..setReleaseMode(ReleaseMode.loop);
           await _fever!.play(
-            AssetSource(feverPath),
+            feverPath,
             volume: _data.musicVolume * 0.7,
           );
         } else {
