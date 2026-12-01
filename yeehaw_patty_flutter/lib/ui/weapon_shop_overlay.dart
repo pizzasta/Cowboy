@@ -73,6 +73,41 @@ class _WeaponShopOverlayState extends State<WeaponShopOverlay> {
                 const SizedBox(height: 10),
                 _hatRow(data, null),
                 for (final hat in Hat.values) _hatRow(data, hat),
+                WoodButton('OUTFIT LOCKER', onTap: () => showDialog<void>(
+                  context: context,
+                  builder: (dialogContext) => ListenableBuilder(
+                    listenable: data,
+                    builder: (context, _) => AlertDialog(
+                      title: const Text('PATTY’S OUTFIT LOCKER'),
+                      content: SizedBox(
+                        width: 320,
+                        child: SingleChildScrollView(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              for (final outfit in GameData.outfits)
+                                ListTile(
+                                  leading: Container(width: 28, height: 28,
+                                    decoration: BoxDecoration(color: outfit.$4,
+                                      border: Border.all(color: YP.woodDark))),
+                                  title: Text(outfit.$2),
+                                  subtitle: Text(outfit.$3),
+                                  trailing: data.outfitId == outfit.$1
+                                    ? const Text('EQUIPPED')
+                                    : TextButton(
+                                        onPressed: data.outfitUnlocked(outfit.$1)
+                                          ? () => data.equipOutfit(outfit.$1) : null,
+                                        child: Text(data.outfitUnlocked(outfit.$1) ? 'EQUIP' : 'LOCKED')),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      actions: [TextButton(onPressed: () => Navigator.of(dialogContext).pop(),
+                        child: const Text('CLOSE'))],
+                    ),
+                  ),
+                )),
               ] else
                 for (final weapon in Weapon.values) _row(data, weapon),
               Text(
