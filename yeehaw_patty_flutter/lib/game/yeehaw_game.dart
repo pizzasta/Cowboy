@@ -5163,7 +5163,7 @@ class YeehawGame extends FlameGame {
       canvas,
       img,
       Rect.fromLTWH(-pw / 2, -ph, pw, ph),
-      tint: frozen > 0 ? const Color(0xFFA6D9FF) : null,
+      tint: frozen > 0 ? const Color(0xFFA6D9FF) : data.outfitTint,
     );
     final hat = data.equippedHat;
     if (hat != null) {
