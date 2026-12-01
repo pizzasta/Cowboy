@@ -88,6 +88,85 @@ class YeehawGame extends FlameGame {
   final Haptics haptics = Haptics.instance;
   final math.Random _rng = math.Random();
 
+  // Earn-only vending tokens: no purchases, no paid random rewards.
+  int _vendingTokens = 0;
+  int _vendingKills = 0;
+  int _vendingWave = -1;
+  double _vendingTime = 0;
+  double _vendingJiggle = 0;
+  int _vendingTaps = 0;
+  Rect get _vendingRect => Rect.fromLTWH(size.x - 74, horizonY + 40, 60, 92);
+
+  void _updateVending(double dt) {
+    if (!_inAction || gameOverCountdown != null) return;
+    _vendingJiggle = math.max(0.0, _vendingJiggle - dt);
+    _vendingTime = math.max(0.0, _vendingTime - dt);
+    if (wavePart == WavePart.regular && wave >= 2 && wave != _vendingWave &&
+        _vendingTokens > 0 && waveClock >= 8) {
+      _vendingWave = wave;
+      _vendingTime = 12;
+      _vendingTaps = 0;
+      data.save.discover('event.vending');
+      _announce('BROKEN VENDING MACHINE', '1 earned token. Tap three times.');
+    }
+  }
+
+  bool _tapVending(Offset p) {
+    if (!_inAction || wavePart != WavePart.regular || _vendingTime <= 0 ||
+        _vendingTokens <= 0 || !_vendingRect.contains(p)) return false;
+    _vendingJiggle = 0.25;
+    haptics.tap();
+    if (++_vendingTaps < 3) {
+      popups.add(Popup(_vendingTaps == 1 ? 'OUT OF ORDER.' : 'TRY AGAIN.',
+        p.dx - 35, p.dy - 20, size: 14));
+      return true;
+    }
+    _vendingTokens--;
+    _vendingTime = 0;
+    final prize = _rng.nextInt(5);
+    if (prize == 0 && lives < Tuning.startingLives) {
+      lives++;
+      _announce('FREE HAT!', 'Apparently it sells hats now.');
+    } else if (prize == 1) {
+      _addScore(100, 150, p);
+      _announce('JACKPOT!', '150 base gold. Do not tell Linda.');
+    } else if (prize == 2 || prize == 3) {
+      final collectible = prize == 2 ? 'expired_coupon' : 'mystery_receipt';
+      data.save.discover('vending.$collectible');
+      _addScore(50, 25, p);
+      _announce(prize == 2 ? 'EXPIRED COUPON' : 'MYSTERY RECEIPT',
+        'Collectible discovered. Plus 25 base gold.');
+    } else {
+      _addScore(50, 50, p);
+      _announce('EXACT CHANGE ONLY', 'It gave you 50 base gold anyway.');
+    }
+    haptics.success();
+    return true;
+  }
+
+  void _drawVending(Canvas canvas) {
+    if (_vendingTime <= 0 || !_inAction || wavePart != WavePart.regular) return;
+    final r = _vendingRect.shift(Offset(math.sin(realTime * 80) * _vendingJiggle * 12, 0));
+    final ink = Paint()..color = const Color(0xFF30241E);
+    canvas.drawRRect(RRect.fromRectAndRadius(r, const Radius.circular(5)), ink);
+    canvas.drawRRect(RRect.fromRectAndRadius(r.deflate(3), const Radius.circular(4)),
+      Paint()..color = const Color(0xFF9C4031));
+    canvas.drawRect(Rect.fromLTWH(r.left + 8, r.top + 12, 36, 43),
+      Paint()..color = const Color(0xFFB5D5CF));
+    for (var i = 0; i < 3; i++) {
+      canvas.drawRect(Rect.fromLTWH(r.left + 12 + i * 10, r.top + 20, 7, 24),
+        Paint()..color = const Color(0xFFD8A54C));
+    }
+    canvas.drawRect(Rect.fromLTWH(r.left + 10, r.bottom - 20, 40, 12), ink);
+    canvas.drawCircle(Offset(r.right - 8, r.top + 33), 3,
+      Paint()..color = const Color(0xFFFFCC4D));
+    final label = TextPainter(
+      text: TextSpan(text: 'TAP 3x • $_vendingTokens', style: const TextStyle(
+        color: Color(0xFFFFE6B0), fontSize: 11, fontWeight: FontWeight.bold)),
+      textDirection: TextDirection.ltr)..layout();
+    label.paint(canvas, Offset(r.right - label.width, r.top - 16));
+  }
+
   double _rareWait = 150;
   double _rareAge = 0;
   int _rareKind = 0; // 1 UFO, 2 funeral, 3 golden bun
@@ -843,6 +922,11 @@ class YeehawGame extends FlameGame {
   /// Everything a run touches, back to factory settings. Used by RIDE AGAIN,
   /// MENU and CASH OUT so nothing leaks from one run into the next.
   void _resetRunState() {
+    _vendingTokens = 0;
+    _vendingKills = 0;
+    _vendingWave = -1;
+    _vendingTime = 0;
+    _vendingJiggle = 0;
     _secretBoss = 0;
     _cartelGuards.clear();
     _rareKind = 0;
@@ -1428,6 +1512,7 @@ class YeehawGame extends FlameGame {
     realTime += dt;
     _updateLinda(dt);
     _updateRare(dt);
+    _updateVending(dt);
 
     for (final d in dust) {
       d.update(dt, screen);
@@ -2423,7 +2508,7 @@ class YeehawGame extends FlameGame {
       _pendingTapTravel = 0;
       return;
     }
-    if (!_tapLinda(p)) _fire(p);
+    if (!_tapVending(p) && !_tapLinda(p)) _fire(p);
   }
 
   void pointerUp(Offset p) {
@@ -2432,7 +2517,7 @@ class YeehawGame extends FlameGame {
     if (tap == null || !_inRun || gameOverCountdown != null) return;
     final quick = _pendingTapTravel < 12 && realTime - _pendingTapTime < 0.3;
     final onRanch = ranchGlobs.any((g) => g.opacity > 0.1 && g.contains(tap));
-    if (quick && !onRanch && !_tapLinda(tap)) _fire(tap);
+    if (quick && !onRanch && !_tapVending(tap) && !_tapLinda(tap)) _fire(tap);
   }
 
   /// Windshield-wiper your thumb across the ranch to clear it.
@@ -2727,6 +2812,10 @@ class YeehawGame extends FlameGame {
     _record(t.kind, points);
     if (t.kind.isBurger) {
       data.bump(Stat.burgersBlasted);
+      if (_inAction && ++_vendingKills % 20 == 0) {
+        _vendingTokens++;
+        popups.add(Popup('+1 VENDING TOKEN', t.x, t.y - 50, size: 14));
+      }
       if (_inAction && wavePart == WavePart.regular && _rareKind == 0 &&
           _rareWait < 90 && _rng.nextDouble() < 0.005) {
         _rareKind = 2;
@@ -4481,6 +4570,7 @@ class YeehawGame extends FlameGame {
     _drawSky(canvas);
     _drawLinda(canvas);
     _drawRare(canvas);
+    _drawVending(canvas);
     for (final st in stains) {
       st.render(canvas);
     }
