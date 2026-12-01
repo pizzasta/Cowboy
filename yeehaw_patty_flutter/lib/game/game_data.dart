@@ -1,6 +1,9 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'daily_special.dart';
 import 'save_manager.dart';
 import 'shift_modifiers.dart';
 
@@ -50,7 +53,7 @@ enum Weapon {
     title: 'Mustard Repeater',
     tagline: 'Bright yellow. Fires fast. Pairs with nothing. Clogs eventually.',
     emoji: '🌭',
-    cost: 120,
+    cost: 180,
     cooldown: 0.05,
     flashColor: Color(0xFFFFE01A),
     splat: SplatStyle.mustard,
@@ -68,7 +71,7 @@ enum Weapon {
     title: 'The Golden Spatula',
     tagline: 'Not technically a firearm. Burgers leave the county. CLANG. Never clogs.',
     emoji: '🍳',
-    cost: 250,
+    cost: 400,
     cooldown: 0.11,
     flashColor: Color(0xFFE6EBFF),
     splat: SplatStyle.none,
@@ -191,29 +194,61 @@ enum Hat {
   final String icon; // shop portrait
 }
 
-/// Free outfits for Patty. Without outfit art they're a color treatment on
-/// her sprite; drop in `patty_idle_<name>.png` / `patty_shoot_<name>.png` to
-/// give one real clothes.
+/// Free outfits for Patty, earned by playing (never bought).
+///
+/// Without outfit art an outfit is a color treatment on her sprite; drop in
+/// `patty_idle_<id>.png` and `patty_shoot_<id>.png` to give one real clothes.
 enum Outfit {
-  classic('Classic Duster', 'The original. Fringe included.', null),
-  sepiaSheriff('Sepia Sheriff', 'Reach Wave 5.', Color(0xFFE8C79A)),
-  nightShiftHiVis(
-    'Night Shift Hi-Vis',
+  classic('classic', 'Classic Duster', 'The original. Fringe included.', null),
+  ranchHand('ranch', 'Ranch Hand', 'Blast 100 burgers.', Color(0xFF8FCB91)),
+  sepiaSheriff(
+    'sepiaSheriff',
+    'Sepia Sheriff',
+    'Reach Wave 5.',
+    Color(0xFFE8C79A),
+  ),
+  wantedOutlaw('outlaw', 'Wanted Outlaw', 'Reach Wave 7.', Color(0xFFB0A4CF)),
+  nightShiftDeputy(
+    'night',
+    'Night Shift Deputy',
     'Unlock the Night Shift.',
-    Color(0xFFD8FF8A),
+    Color(0xFF7898D1),
   ),
   ketchupApron(
+    'ketchupApron',
     'Ketchup-Stained Apron',
-    'Blast 500 burgers (lifetime).',
+    'Blast 500 burgers.',
     Color(0xFFFFB0A0),
   ),
+  corporateCowgirl(
+    'manager',
+    'Corporate Cowgirl',
+    'Earn Employee of the Month.',
+    Color(0xFFFFD17A),
+  ),
+  lettuceTraitor(
+    'salad',
+    'Lettuce Traitor',
+    'Find the Healthy Choices ending.',
+    Color(0xFFB6E66B),
+  ),
+  accountingAccomplice(
+    'accounting',
+    'Accounting Accomplice',
+    "Find Linda's supplier memo.",
+    Color(0xFFD7A6C6),
+  ),
   goldenHour(
+    'goldenHour',
     'Golden Hour Duster',
-    'Earn the Perfect Order badge.',
+    'Catch the Golden Bun.',
     Color(0xFFFFE08A),
   );
 
-  const Outfit(this.title, this.requirement, this.tint);
+  const Outfit(this.id, this.title, this.requirement, this.tint);
+
+  /// Saved id (also the art suffix). Never rename.
+  final String id;
   final String title;
   final String requirement;
 
@@ -277,10 +312,10 @@ class GameData extends ChangeNotifier {
     final outfitNames = save.unlockedOutfits;
     unlockedOutfits = {
       Outfit.classic,
-      ...Outfit.values.where((o) => outfitNames.contains(o.name)),
+      ...Outfit.values.where((o) => outfitNames.contains(o.id)),
     };
     equippedOutfit = Outfit.values.firstWhere(
-      (o) => o.name == save.equippedOutfit && unlockedOutfits.contains(o),
+      (o) => o.id == save.equippedOutfit && unlockedOutfits.contains(o),
       orElse: () => Outfit.classic,
     );
     _shakeScale = save.screenShakeScale;
@@ -291,16 +326,133 @@ class GameData extends ChangeNotifier {
     }
   }
 
+  // Daily challenge: stable per installation and local calendar date.
+  static const _dailySeed = 'yp.dailyInstallSeed';
+  static const _dailySpec = 'yp.dailySpecDate';
+  static const _dailyProgress = 'yp.dailyProgress';
+  static const _dailyKind = 'yp.dailyKind';
+  static const _dailyGoal = 'yp.dailyGoal';
+  static const _dailyReward = 'yp.dailyReward';
+
+  void ensureDailyChallenge() {
+    save.refreshDailyChallenge(DateTime.now());
+    if (save.getString(_dailySpec) == save.dailyChallengeDate) return;
+    var seed = save.getInt(_dailySeed);
+    if (seed == 0) {
+      seed = 1 + math.Random.secure().nextInt(0x3fffffff);
+      save.setInt(_dailySeed, seed);
+    }
+    final day = int.parse(save.dailyChallengeDate.replaceAll('-', ''));
+    final rng = math.Random(seed ^ day);
+    final previous = save.getInt(_dailyKind, fallback: -1);
+    // Kinds 0-4 build up over the day; 5+ are single-run Daily Specials.
+    final kinds = _cumulativeDailyKinds + DailySpecial.values.length;
+    var kind = rng.nextInt(kinds);
+    if (kind == previous) kind = (kind + 1 + rng.nextInt(kinds - 1)) % kinds;
+    final goal = switch (kind) {
+      0 => 20 + rng.nextInt(61),
+      1 => 2 + rng.nextInt(4),
+      2 => 1 + rng.nextInt(4),
+      3 => 3 + rng.nextInt(4),
+      4 => 500 + 100 * rng.nextInt(16),
+      _ => 1,
+    };
+    save.setInt(_dailyKind, kind);
+    save.setInt(_dailyGoal, goal);
+    save.setInt(
+      _dailyReward,
+      kind >= _cumulativeDailyKinds
+          ? DailySpecial.reward
+          : (goal * const [2, 20, 45, 20, 0][kind] +
+                    (kind == 4 ? goal ~/ 10 : 0))
+                .clamp(50, 200)
+                .toInt(),
+    );
+    save.setInt(_dailyProgress, 0);
+    save.setString(_dailySpec, save.dailyChallengeDate);
+  }
+
+  int get dailyGoal => save.getInt(_dailyGoal);
+  int get dailyProgress => save.getInt(_dailyProgress);
+  int get dailyReward => save.getInt(_dailyReward);
+  static const _cumulativeDailyKinds = 5;
+
+  bool get dailyClaimed {
+    ensureDailyChallenge();
+    return save.dailyChallengeClaimed;
+  }
+
+  bool get dailyComplete => dailyGoal > 0 && dailyProgress >= dailyGoal;
+
+  /// Today's single-run special, or null for a build-up-over-the-day goal.
+  DailySpecial? get dailySpecial {
+    ensureDailyChallenge();
+    final k = save.getInt(_dailyKind) - _cumulativeDailyKinds;
+    return k >= 0 && k < DailySpecial.values.length
+        ? DailySpecial.values[k]
+        : null;
+  }
+
+  String get dailyTitle =>
+      dailySpecial?.title ??
+      switch (save.getInt(_dailyKind)) {
+        0 => 'THE BURGER RUSH',
+        1 => 'RANCH PATROL',
+        2 => 'DOUBLE SHIFT',
+        3 => 'THE LONG HAUL',
+        _ => 'HIGH ROLLER',
+      };
+
+  String get dailyDescription =>
+      dailySpecial?.description ??
+      switch (save.getInt(_dailyKind)) {
+        0 => 'Blast $dailyGoal burgers today.',
+        1 => 'Wipe $dailyGoal ranch globs today.',
+        2 => 'Complete $dailyGoal runs today.',
+        3 => 'Reach Wave $dailyGoal.',
+        _ => 'Score $dailyGoal points in one run.',
+      };
+
+  /// A single-run special was met during a run: ready to claim.
+  void completeDailySpecial() {
+    if (dailySpecial == null || dailyClaimed) return;
+    save.setInt(_dailyProgress, dailyGoal);
+    notifyListeners();
+  }
+
+  void _advanceDaily(int kind, int amount, {bool best = false}) {
+    ensureDailyChallenge();
+    if (dailyClaimed || save.getInt(_dailyKind) != kind) return;
+    final next = best
+        ? math.max(dailyProgress, amount)
+        : dailyProgress + amount;
+    save.setInt(_dailyProgress, math.min(dailyGoal, next));
+  }
+
+  bool claimDailyReward() {
+    ensureDailyChallenge();
+    if (dailyClaimed || dailyGoal <= 0 || dailyProgress < dailyGoal) {
+      return false;
+    }
+    save.dailyChallengeClaimed = true;
+    addGold(dailyReward);
+    notifyListeners();
+    return true;
+  }
+
   // MARK: Lifetime stats
 
   int stat(Stat s) => _stats[s] ?? 0;
 
   void bump(Stat s, [int by = 1]) {
+    if (s == Stat.burgersBlasted) _advanceDaily(0, by);
+    if (s == Stat.ranchWiped) _advanceDaily(1, by);
     _stats[s] = stat(s) + by;
     _prefs.setInt(_statKey(s), _stats[s]!);
   }
 
   void recordWave(int wave) {
+    _advanceDaily(3, wave, best: true);
     if (wave <= highestWave) return;
     highestWave = wave;
     _prefs.setInt(_kHighestWave, wave);
@@ -308,6 +460,7 @@ class GameData extends ChangeNotifier {
 
   /// Counts a completed run; returns the new total.
   int completeRun() {
+    _advanceDaily(2, 1);
     runsCompleted += 1;
     _prefs.setInt(_kRuns, runsCompleted);
     return runsCompleted;
@@ -444,7 +597,7 @@ class GameData extends ChangeNotifier {
     if (!unlockedOutfits.add(outfit)) return false;
     save.unlockedOutfits = unlockedOutfits
         .where((o) => o != Outfit.classic)
-        .map((o) => o.name)
+        .map((o) => o.id)
         .toList();
     notifyListeners();
     return true;
@@ -453,24 +606,32 @@ class GameData extends ChangeNotifier {
   void equipOutfit(Outfit outfit) {
     if (!unlockedOutfits.contains(outfit)) return;
     equippedOutfit = outfit;
-    save.equippedOutfit = outfit == Outfit.classic ? null : outfit.name;
+    save.equippedOutfit = outfit == Outfit.classic ? null : outfit.id;
     notifyListeners();
   }
 
-  // MARK: Daily Special
-
-  bool get dailyClaimed {
-    save.refreshDailyChallenge(DateTime.now());
-    return save.dailyChallengeClaimed;
+  /// Whether the milestone for [o] has been reached.
+  bool outfitEarned(Outfit o) {
+    final found = save.handbookDiscoveries;
+    return switch (o) {
+      Outfit.classic => true,
+      Outfit.ranchHand => stat(Stat.burgersBlasted) >= 100,
+      Outfit.sepiaSheriff => highestWave >= 5,
+      Outfit.wantedOutlaw => highestWave >= 7,
+      Outfit.nightShiftDeputy => hasUnlockedNightShift,
+      Outfit.ketchupApron => stat(Stat.burgersBlasted) >= 500,
+      Outfit.corporateCowgirl => found.contains('award.employee_month'),
+      Outfit.lettuceTraitor => endingsSeen.contains('healthy'),
+      Outfit.accountingAccomplice => found.contains('document.supplier_memo'),
+      Outfit.goldenHour => found.contains('event.golden_bun_caught'),
+    };
   }
 
-  /// Serves today's special once: pays out and marks it claimed.
-  bool claimDaily(int reward) {
-    if (dailyClaimed) return false;
-    save.dailyChallengeClaimed = true;
-    addGold(reward);
-    return true;
-  }
+  /// Unlocks every outfit whose milestone is met; returns the new ones.
+  List<Outfit> checkOutfits() => [
+    for (final o in Outfit.values)
+      if (outfitEarned(o) && unlockOutfit(o)) o,
+  ];
 
   final Map<Stat, int> _stats = {};
 
@@ -552,6 +713,7 @@ class GameData extends ChangeNotifier {
 
   /// Banks a finished run. Returns true on a new high score.
   bool recordRun({required int score, required int gold, int wave = 0}) {
+    _advanceDaily(4, score, best: true);
     save.recordShiftScore(wave > 10 ? 'night' : 'day', score);
     greasyGold += gold < 0 ? 0 : gold;
     _prefs.setInt(_kGold, greasyGold);

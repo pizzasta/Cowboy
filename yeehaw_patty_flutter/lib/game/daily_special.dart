@@ -1,5 +1,5 @@
-/// Today's Special: one small challenge per calendar day, picked from the
-/// date (so it's the same all day, fully offline) and claimable once.
+/// Single-run Daily Specials. GameData picks today's challenge (per player,
+/// per date, fully offline) from these plus the build-up-over-the-day goals.
 library;
 
 /// What a run has done so far, for checking the Daily Special.
@@ -41,18 +41,8 @@ enum DailySpecial {
   final String title;
   final String description;
 
-  /// Greasy Gold for serving today's special.
-  static const reward = 25;
-
-  /// The special for [day] (local calendar date).
-  static DailySpecial forDay(DateTime day) {
-    final days = DateTime.utc(
-      day.year,
-      day.month,
-      day.day,
-    ).difference(DateTime.utc(2026)).inDays;
-    return values[days % values.length];
-  }
+  /// Greasy Gold for serving a single-run special.
+  static const reward = 60;
 
   bool isMet(RunTally t) => switch (this) {
     comboMeal => t.bestStreak >= 10,

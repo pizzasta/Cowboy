@@ -218,6 +218,14 @@ class StatsOverlay extends StatelessWidget {
               ),
             ),
           ),
+          const SizedBox(height: 16),
+          WoodButton(
+            'EMPLOYEE HANDBOOK',
+            onTap: () => showDialog<void>(
+              context: context,
+              builder: (_) => _EmployeeHandbook(game: game),
+            ),
+          ),
           const SizedBox(height: 22),
           WoodButton(
             'CLOSE',
@@ -278,4 +286,372 @@ class _CorkPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+/// Read-only collection book backed by the existing offline save.
+class _EmployeeHandbook extends StatelessWidget {
+  const _EmployeeHandbook({required this.game});
+  final YeehawGame game;
+
+  static const entries = <(String, String, String, String)>[
+    ('Enemies', 'target.classic', 'Classic Burger', 'The usual suspect.'),
+    (
+      'Enemies',
+      'target.doubleBacon',
+      'Double Bacon',
+      'Foil is not a defense strategy.',
+    ),
+    ('Enemies', 'target.sliderBox', 'Slider Box', 'Three problems in one box.'),
+    ('Enemies', 'target.miniSlider', 'Mini Slider', 'Small but irritating.'),
+    (
+      'Enemies',
+      'target.ninetyNine',
+      '99¢ Special',
+      'You get what you pay for.',
+    ),
+    (
+      'Enemies',
+      'target.curlyFry',
+      'Golden Curly Fry',
+      'Fast, crispy, worth it.',
+    ),
+    ('Enemies', 'target.salad', 'Salad', 'Not the enemy. Allegedly.'),
+    (
+      'Enemies',
+      'target.ghostPepper',
+      'Ghost Pepper',
+      'Questionable workplace stimulant.',
+    ),
+    (
+      'Rare encounters',
+      'event.linda',
+      'Linda from Accounting',
+      'Do not ask about the supplier.',
+    ),
+    (
+      'Rare encounters',
+      'event.linda.sunglasses',
+      'Witness Protection',
+      'No comment.',
+    ),
+    (
+      'Rare encounters',
+      'event.linda.fever',
+      'Udderly Suspicious',
+      'Gravity is optional.',
+    ),
+    (
+      'Rare encounters',
+      'event.linda.ten_taps',
+      'Beef With the Supplier',
+      'Ten taps. Still no answers.',
+    ),
+    (
+      'Rare encounters',
+      'event.ufo',
+      'Unidentified Frying Object',
+      'One burger reported missing.',
+    ),
+    (
+      'Rare encounters',
+      'event.burger_funeral',
+      'Burger Funeral',
+      'Please respect the family.',
+    ),
+    (
+      'Rare encounters',
+      'event.golden_bun',
+      'Golden Bun',
+      'Accounting is concerned.',
+    ),
+    (
+      'Rare encounters',
+      'event.golden_bun_caught',
+      'Golden Bun Captured',
+      'Bonus successfully collected.',
+    ),
+    (
+      'Rare encounters',
+      'event.vending',
+      'Broken Vending Machine',
+      'Earn tokens. Tap three times.',
+    ),
+    ('Secret bosses', 'boss.secret.1', 'Burger Cartel', 'Bodyguards first.'),
+    (
+      'Secret bosses',
+      'boss.secret.1.defeated',
+      'Cartel Defeated',
+      'Protection racket closed.',
+    ),
+    (
+      'Secret bosses',
+      'boss.secret.2',
+      'Drive-Thru Demon',
+      'Keep your receipt.',
+    ),
+    (
+      'Secret bosses',
+      'boss.secret.2.defeated',
+      'Demon Defeated',
+      'Order canceled.',
+    ),
+    (
+      'Secret bosses',
+      'boss.secret.3',
+      'FDA Violation',
+      'Failed every inspection.',
+    ),
+    (
+      'Secret bosses',
+      'boss.secret.3.defeated',
+      'Violation Defeated',
+      'Case closed.',
+    ),
+    (
+      'Rare encounters',
+      'event.walkout',
+      'Employee Walkout',
+      'Mandatory burger break.',
+    ),
+    (
+      'Rare encounters',
+      'event.snitch',
+      'Burger Snitch',
+      'Management has secrets.',
+    ),
+    (
+      'Rare encounters',
+      'event.witness',
+      'Witness Protection Burger',
+      'Definitely not a burger.',
+    ),
+    (
+      'Rare encounters',
+      'event.witness_found',
+      'Cover Blown',
+      'The mustache fooled nobody.',
+    ),
+    (
+      'Rare encounters',
+      'event.alvie_tip',
+      'Alvie’s Tip Jar',
+      'Do not get used to it.',
+    ),
+    (
+      'Classified documents',
+      'document.snitch',
+      'Classified Testimony',
+      'Management ordered the extra pickles.',
+    ),
+    (
+      'Awards',
+      'award.employee_month',
+      'Employee of the Month',
+      'Perfect order. No complaints.',
+    ),
+    ('Property damage', 'scenery.cactus', 'Cactus', 'It had a family.'),
+    (
+      'Property damage',
+      'scenery.sign',
+      'Road Sign',
+      'Directions no longer available.',
+    ),
+    (
+      'Property damage',
+      'scenery.window',
+      'Window',
+      'Maintenance has been notified.',
+    ),
+    (
+      'Property damage',
+      'scenery.tumbleweed',
+      'Resting Tumbleweed',
+      'It was napping.',
+    ),
+    (
+      'Property damage',
+      'scenery.barrel',
+      'Sauce Barrel',
+      'Cleanup on every aisle.',
+    ),
+    (
+      'Property damage',
+      'scenery.vehicle',
+      'Abandoned Pickup',
+      'Delivery canceled.',
+    ),
+    (
+      'Roadside collectibles',
+      'collectible.luckySpur',
+      'Lucky Spur',
+      'Found at the Drive-Thru.',
+    ),
+    (
+      'Roadside collectibles',
+      'collectible.goldenSpork',
+      'Golden Spork',
+      'Found at the Drive-Thru.',
+    ),
+    (
+      'Roadside collectibles',
+      'collectible.gasCoupon',
+      '1987 Gas Coupon',
+      'Found at the Gas Station.',
+    ),
+    (
+      'Roadside collectibles',
+      'collectible.fuzzyDice',
+      'Fuzzy Dice',
+      'Found at the Gas Station.',
+    ),
+    (
+      'Roadside collectibles',
+      'collectible.blueRibbon',
+      'Blue Ribbon (Pickle Category)',
+      'Found at the County Fair.',
+    ),
+    (
+      'Roadside collectibles',
+      'collectible.cornDogStick',
+      'Commemorative Corn Dog Stick',
+      'Found at the County Fair.',
+    ),
+    (
+      'Classified documents',
+      'document.supplier_memo',
+      'Supplier Memo',
+      'Linda: Stop putting extra pickles on Order 001.',
+    ),
+    (
+      'Classified documents',
+      'document.boss_1',
+      'Protection Invoice',
+      'Cartel paid in expired coupons.',
+    ),
+    (
+      'Classified documents',
+      'document.boss_2',
+      'Drive-Thru Incident Report',
+      'The intercom answered itself.',
+    ),
+    (
+      'Classified documents',
+      'document.boss_3',
+      'Inspection Report',
+      'Experimental patties were never approved.',
+    ),
+    (
+      'Classified documents',
+      'vending.expired_coupon',
+      'Expired Coupon',
+      'Evidence of suspicious accounting.',
+    ),
+    (
+      'Classified documents',
+      'vending.mystery_receipt',
+      'Mystery Receipt',
+      'Supplier name redacted.',
+    ),
+    ('Endings', 'ending.justice', 'Justice Was Served', 'The original order.'),
+    (
+      'Endings',
+      'ending.healthy',
+      'Healthy Choices',
+      'A controversial career change.',
+    ),
+    ('Endings', 'ending.alvie', 'Alvie Takes Over', 'New management.'),
+    ('Endings', 'ending.flawless', 'Flawless Order', 'Not a single complaint.'),
+    (
+      'Shift records',
+      'shift.blackFriday',
+      'Black Friday',
+      'Double spawn rate.',
+    ),
+    (
+      'Shift records',
+      'shift.understaffed',
+      'Understaffed',
+      'One hat. Good luck.',
+    ),
+    (
+      'Shift records',
+      'shift.budgetCuts',
+      'Budget Cuts',
+      'Starter weapon only.',
+    ),
+    ('Shift records', 'shift.extraGreasy', 'Extra Greasy', 'Faster enemies.'),
+    (
+      'Shift records',
+      'shift.noRefunds',
+      'No Refunds',
+      'No healing of any kind.',
+    ),
+    (
+      'Shift records',
+      'shift.employeeAppreciation',
+      'Employee Appreciation Day',
+      'Double gold.',
+    ),
+    (
+      'Shift records',
+      'shift.oshaNightmare',
+      'OSHA Nightmare',
+      'Safety briefing canceled.',
+    ),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final found = game.data.save.handbookDiscoveries.toSet()
+      ..addAll(game.data.save.unlockedEndings.map((e) => 'ending.$e'));
+    final count = entries.where((e) => found.contains(e.$2)).length;
+    final groups = entries.map((e) => e.$1).toSet();
+    return Dialog(
+      backgroundColor: YP.parchment,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('EMPLOYEE HANDBOOK', style: YP.title(23, color: YP.ink)),
+            Text(
+              '$count / ${entries.length} discovered • ${(count * 100 / entries.length).round()}%',
+              style: YP.body(14, color: YP.ink),
+            ),
+            const SizedBox(height: 8),
+            LinearProgressIndicator(value: count / entries.length),
+            const SizedBox(height: 8),
+            Flexible(
+              child: ListView(
+                shrinkWrap: true,
+                children: [
+                  for (final group in groups) ...[
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12, bottom: 6),
+                      child: Text(
+                        group.toUpperCase(),
+                        style: YP.title(16, color: YP.ink),
+                      ),
+                    ),
+                    for (final e in entries.where((e) => e.$1 == group))
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Text(
+                          found.contains(e.$2)
+                              ? '✓ ${e.$3}\n    ${e.$4}'
+                              : '▧ CLASSIFIED — undiscovered',
+                          style: YP.body(13, color: YP.ink),
+                        ),
+                      ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            WoodButton('CLOSE', onTap: () => Navigator.of(context).pop()),
+          ],
+        ),
+      ),
+    );
+  }
 }

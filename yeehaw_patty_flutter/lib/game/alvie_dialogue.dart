@@ -10,6 +10,11 @@ enum AlvieMoment {
   emergencyPowerUp,
   petted,
   bossFight,
+  saladShot,
+  hatLost,
+  fever,
+  unclog,
+  propBroken,
 }
 
 /// Alvie the Cat's deadpan running commentary.
@@ -38,12 +43,15 @@ class AlvieDialogue {
       'The burger is over there.',
       '*slow blink*',
       'I could have hit that. I have no thumbs.',
+      'I saw that.',
     ],
     AlvieMoment.streak: [
       'Okay. Okay, cowgirl.',
       'Somebody call the health inspector.',
       'I am, briefly, impressed.',
       'Keep going. I have a bet on you.',
+      'Acceptable performance.',
+      'Still no raise.',
     ],
     AlvieMoment.rareEnemy: [
       'Ooh. Limited time offer.',
@@ -73,6 +81,31 @@ class AlvieDialogue {
       'Ears only. We discussed this.',
       'Acceptable.',
       'Mrrrow. Yeehaw.',
+    ],
+    AlvieMoment.saladShot: [
+      'That was the healthy option.',
+      'Corporate will hear about this.',
+      'You shot a vegetable. On purpose?',
+    ],
+    AlvieMoment.hatLost: [
+      'That comes out of your pay.',
+      'Hats are free. Dignity is not.',
+      'I felt that one.',
+    ],
+    AlvieMoment.fever: [
+      'I am not signing the incident report.',
+      'Whatever this is, I want none of it.',
+    ],
+    AlvieMoment.unclog: [
+      'Finally. Back to work.',
+      'Shake it like you mean it.',
+    ],
+    AlvieMoment.propBroken: [
+      'That cactus had a family.',
+      'Great. Now we are lost.',
+      'That was company property.',
+      'Who is cleaning that?',
+      'Delivery canceled.',
     ],
     AlvieMoment.bossFight: [
       "I'll be under the porch.",

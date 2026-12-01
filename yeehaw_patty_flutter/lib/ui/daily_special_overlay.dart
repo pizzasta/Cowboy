@@ -1,9 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../game/sound_manager.dart';
 import '../game/yeehaw_game.dart';
 import 'theme.dart';
 
-/// Today's Special: a chalkboard card with one small challenge per day.
+/// Today's Special: a chalkboard card with one challenge per day (picked per
+/// player and date, fully offline). Some build up over the day, some must
+/// be done in a single run. Claim the gold here once it's done.
 class DailySpecialOverlay extends StatelessWidget {
   const DailySpecialOverlay({super.key, required this.game});
   final YeehawGame game;
@@ -17,14 +20,20 @@ class DailySpecialOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final special = DailySpecial.forDay(DateTime.now());
+    final data = game.data;
+    data.ensureDailyChallenge();
     return OverlayScaffold(
       child: WoodPanel(
         title: "TODAY'S SPECIAL",
         child: ListenableBuilder(
-          listenable: game.data,
+          listenable: data,
           builder: (context, _) {
-            final served = game.data.dailyClaimed;
+            final claimed = data.dailyClaimed;
+            final done = data.dailyComplete;
+            final singleRun = data.dailySpecial != null;
+            final progress = data.dailyGoal > 0
+                ? (data.dailyProgress / data.dailyGoal).clamp(0.0, 1.0)
+                : 0.0;
             return Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -40,17 +49,34 @@ class DailySpecialOverlay extends StatelessWidget {
                   child: Column(
                     children: [
                       Text(
-                        special.title,
+                        data.dailyTitle,
                         textAlign: TextAlign.center,
                         style: YP.title(26, color: const Color(0xFFF4F1E6)),
                       ),
                       const SizedBox(height: 10),
                       Text(
-                        special.description,
+                        data.dailyDescription,
                         textAlign: TextAlign.center,
                         style: YP.body(16, color: const Color(0xFFDDE6DA)),
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 12),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(6),
+                        child: LinearProgressIndicator(
+                          value: progress,
+                          minHeight: 10,
+                          backgroundColor: const Color(0xFF39463C),
+                          color: YP.gold,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        singleRun
+                            ? (done ? 'DONE' : 'In one run')
+                            : '${data.dailyProgress} / ${data.dailyGoal}',
+                        style: YP.body(13, color: const Color(0xFFDDE6DA)),
+                      ),
+                      const SizedBox(height: 12),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
@@ -61,7 +87,7 @@ class DailySpecialOverlay extends StatelessWidget {
                           ),
                           const SizedBox(width: 6),
                           Text(
-                            '+${DailySpecial.reward} GREASY GOLD',
+                            '+${data.dailyReward} GREASY GOLD',
                             style: YP.title(16, color: YP.gold),
                           ),
                         ],
@@ -70,7 +96,7 @@ class DailySpecialOverlay extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 12),
-                if (served)
+                if (claimed)
                   Transform.rotate(
                     angle: -0.08,
                     child: Container(
@@ -87,12 +113,6 @@ class DailySpecialOverlay extends StatelessWidget {
                         style: YP.title(15, color: YP.gold),
                       ),
                     ),
-                  )
-                else
-                  Text(
-                    'Complete it during any run. Pays out on the spot.',
-                    textAlign: TextAlign.center,
-                    style: YP.body(13),
                   ),
                 const SizedBox(height: 6),
                 Text(
@@ -103,7 +123,18 @@ class DailySpecialOverlay extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 14),
-                if (!served) ...[
+                if (!claimed && done) ...[
+                  NeonButton(
+                    'CLAIM',
+                    onTap: () {
+                      if (data.claimDailyReward()) {
+                        game.haptics.success();
+                        game.sound.play(Sfx.tipJar);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                ] else if (!claimed) ...[
                   NeonButton(
                     'ORDER UP',
                     onTap: () {

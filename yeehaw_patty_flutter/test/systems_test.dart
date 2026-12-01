@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui';
 
@@ -6,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yeehaw_patty/game/game_data.dart';
 import 'package:yeehaw_patty/game/save_manager.dart';
+import 'package:yeehaw_patty/game/sprite_loader.dart';
 import 'package:yeehaw_patty/game/yeehaw_game.dart';
 
 void main() {
@@ -184,5 +186,23 @@ void main() {
       }
       expect(found.length, 2);
     });
+  });
+
+  test('every image the code asks for is registered (no runtime crash)', () {
+    final names = GameArt.names.toSet();
+    final used = <String>{};
+    for (final f in Directory('lib').listSync(recursive: true)) {
+      if (f is! File || !f.path.endsWith('.dart')) continue;
+      final src = f.readAsStringSync();
+      used.addAll(
+        RegExp(r"art\['([a-zA-Z0-9_]+)'\]").allMatches(src).map((m) => m[1]!),
+      );
+      used.addAll(
+        RegExp(r"ArtImage\(\s*'([a-zA-Z0-9_]+)'")
+            .allMatches(src)
+            .map((m) => m[1]!),
+      );
+    }
+    expect(used.difference(names), isEmpty);
   });
 }

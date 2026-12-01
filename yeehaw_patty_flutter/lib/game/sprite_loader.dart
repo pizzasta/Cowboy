@@ -80,6 +80,8 @@ class GameArt {
     'slider_box',
     'slider_mini',
     'fx_foil',
+    'fx_twig',
+    'fx_casing',
     // Optional prop / location art (painted stand-ins otherwise)
     'prop_cactus',
     'prop_barrel',
@@ -89,16 +91,24 @@ class GameArt {
     'bg_gas_station',
     'bg_county_fair',
     // Optional outfit art (falls back to a color treatment)
+    'patty_idle_ranch',
+    'patty_shoot_ranch',
     'patty_idle_sepiaSheriff',
     'patty_shoot_sepiaSheriff',
-    'patty_idle_nightShiftHiVis',
-    'patty_shoot_nightShiftHiVis',
+    'patty_idle_outlaw',
+    'patty_shoot_outlaw',
+    'patty_idle_night',
+    'patty_shoot_night',
     'patty_idle_ketchupApron',
     'patty_shoot_ketchupApron',
+    'patty_idle_manager',
+    'patty_shoot_manager',
+    'patty_idle_salad',
+    'patty_shoot_salad',
+    'patty_idle_accounting',
+    'patty_shoot_accounting',
     'patty_idle_goldenHour',
     'patty_shoot_goldenHour',
-    'fx_twig',
-    'fx_casing',
   ];
 
   final Map<String, ui.Image> _images = {};

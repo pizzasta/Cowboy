@@ -96,6 +96,406 @@ class YeehawGame extends FlameGame {
   final Haptics haptics = Haptics.instance;
   final math.Random _rng = math.Random();
 
+  // Earn-only vending tokens: no purchases, no paid random rewards.
+  int _vendingTokens = 0;
+  int _vendingKills = 0;
+  int _vendingWave = -1;
+  double _vendingTime = 0;
+  double _vendingJiggle = 0;
+  int _vendingTaps = 0;
+  Rect get _vendingRect => Rect.fromLTWH(size.x - 74, horizonY + 40, 60, 92);
+
+  void _updateVending(double dt) {
+    if (!_inAction || gameOverCountdown != null) return;
+    _vendingJiggle = math.max(0.0, _vendingJiggle - dt);
+    _vendingTime = math.max(0.0, _vendingTime - dt);
+    if (wavePart == WavePart.regular &&
+        wave >= 2 &&
+        wave != _vendingWave &&
+        _vendingTokens > 0 &&
+        waveClock >= 8) {
+      _vendingWave = wave;
+      _vendingTime = 12;
+      _vendingTaps = 0;
+      data.save.discover('event.vending');
+      _announce('BROKEN VENDING MACHINE', '1 earned token. Tap three times.');
+    }
+  }
+
+  bool _tapVending(Offset p) {
+    if (!_inAction ||
+        wavePart != WavePart.regular ||
+        _vendingTime <= 0 ||
+        _vendingTokens <= 0 ||
+        !_vendingRect.contains(p)) {
+      return false;
+    }
+    _vendingJiggle = 0.25;
+    haptics.tap();
+    if (++_vendingTaps < 3) {
+      popups.add(
+        Popup(
+          _vendingTaps == 1 ? 'OUT OF ORDER.' : 'TRY AGAIN.',
+          p.dx - 35,
+          p.dy - 20,
+          size: 14,
+        ),
+      );
+      return true;
+    }
+    _vendingTokens--;
+    _vendingTime = 0;
+    final prize = _rng.nextInt(5);
+    if (prize == 0 && !_mod(ShiftModifier.noRefunds) && lives < maxLives) {
+      lives++;
+      _announce('FREE HAT!', 'Apparently it sells hats now.');
+    } else if (prize == 1) {
+      _addScore(100, 150, p);
+      _announce('JACKPOT!', '150 base gold. Do not tell Linda.');
+    } else if (prize == 2 || prize == 3) {
+      final collectible = prize == 2 ? 'expired_coupon' : 'mystery_receipt';
+      data.save.discover('vending.$collectible');
+      _addScore(50, 25, p);
+      _announce(
+        prize == 2 ? 'EXPIRED COUPON' : 'MYSTERY RECEIPT',
+        'Collectible discovered. Plus 25 base gold.',
+      );
+    } else {
+      _addScore(50, 50, p);
+      _announce('EXACT CHANGE ONLY', 'It gave you 50 base gold anyway.');
+    }
+    haptics.success();
+    return true;
+  }
+
+  void _drawVending(Canvas canvas) {
+    if (_vendingTime <= 0 || !_inAction || wavePart != WavePart.regular) return;
+    final r = _vendingRect.shift(
+      Offset(math.sin(realTime * 80) * _vendingJiggle * 12, 0),
+    );
+    final ink = Paint()..color = const Color(0xFF30241E);
+    canvas.drawRRect(RRect.fromRectAndRadius(r, const Radius.circular(5)), ink);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(r.deflate(3), const Radius.circular(4)),
+      Paint()..color = const Color(0xFF9C4031),
+    );
+    canvas.drawRect(
+      Rect.fromLTWH(r.left + 8, r.top + 12, 36, 43),
+      Paint()..color = const Color(0xFFB5D5CF),
+    );
+    for (var i = 0; i < 3; i++) {
+      canvas.drawRect(
+        Rect.fromLTWH(r.left + 12 + i * 10, r.top + 20, 7, 24),
+        Paint()..color = const Color(0xFFD8A54C),
+      );
+    }
+    canvas.drawRect(Rect.fromLTWH(r.left + 10, r.bottom - 20, 40, 12), ink);
+    canvas.drawCircle(
+      Offset(r.right - 8, r.top + 33),
+      3,
+      Paint()..color = const Color(0xFFFFCC4D),
+    );
+    final label = TextPainter(
+      text: TextSpan(
+        text: 'TAP 3x • $_vendingTokens',
+        style: const TextStyle(
+          color: Color(0xFFFFE6B0),
+          fontSize: 11,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    label.paint(canvas, Offset(r.right - label.width, r.top - 16));
+  }
+
+  double _rareWait = 150;
+  double _rareAge = 0;
+  int _rareKind = 0; // 1 UFO, 2 funeral, 3 golden bun
+  Offset get _rareCenter => Offset(
+    size.x * (-0.15 + _rareAge / 8 * 1.3),
+    size.y *
+        (_rareKind == 1
+            ? 0.29
+            : _rareKind == 2
+            ? 0.68
+            : 0.43),
+  );
+  void _updateRare(double dt) {
+    if (!_inAction || gameOverCountdown != null) return;
+    if (_rareKind != 0) {
+      _rareAge += dt;
+      if (_rareAge >= 8) {
+        _rareKind = 0;
+        _rareWait = 150 + _rng.nextDouble() * 450;
+      }
+      return;
+    }
+    _rareWait -= dt;
+    if (_rareWait > 0 || wavePart != WavePart.regular) return;
+    _rareAge = 0;
+    _rareKind = const [1, 3, 4, 5, 6][_rng.nextInt(5)];
+    if (_rareKind == 1) {
+      final candidates = targets.where(
+        (t) => !t.dead && t.kind == TargetKind.classic,
+      );
+      if (candidates.isEmpty) {
+        _rareKind = 0;
+        _rareWait = 10;
+        return;
+      }
+      candidates.first.kill(DeathStyle.fade);
+      data.save.discover('event.ufo');
+      _announce(
+        'UNIDENTIFIED FRYING OBJECT',
+        'One burger has left the premises.',
+      );
+    } else if (_rareKind == 3) {
+      data.save.discover('event.golden_bun');
+    } else if (_rareKind == 4) {
+      final quitting = targets
+          .where((t) => !t.dead && t.kind == TargetKind.classic)
+          .take(3)
+          .toList();
+      for (final t in quitting) {
+        t.kill(DeathStyle.fade);
+      }
+      data.save.discover('event.walkout');
+      _announce('EMPLOYEE WALKOUT', 'The burgers are taking their breaks.');
+    } else if (_rareKind == 5) {
+      data.save.discover('event.snitch');
+      _announce('BURGER SNITCH', 'Tap to hear what management is hiding.');
+    } else {
+      data.save.discover('event.witness');
+      _announce('WITNESS PROTECTION', 'Definitely not a cheeseburger.');
+    }
+  }
+
+  bool _tapRareWitness(Offset p) {
+    if (!_inAction ||
+        (_rareKind != 5 && _rareKind != 6) ||
+        (p - _rareCenter).distance > 32) {
+      return false;
+    }
+    final snitch = _rareKind == 5;
+    data.save.discover(snitch ? 'document.snitch' : 'event.witness_found');
+    _addScore(50, 25, p);
+    _announce(
+      snitch ? 'CLASSIFIED TESTIMONY' : 'COVER BLOWN',
+      snitch
+          ? 'Management ordered the extra pickles.'
+          : 'The mustache fooled nobody.',
+    );
+    _rareKind = 0;
+    _rareWait = 150 + _rng.nextDouble() * 450;
+    haptics.success();
+    return true;
+  }
+
+  bool _hitGoldenBun(Offset p) {
+    if (_rareKind != 3 || !_inAction || (p - _rareCenter).distance > 32) {
+      return false;
+    }
+    _rareKind = 0;
+    _rareWait = 300 + _rng.nextDouble() * 450;
+    data.save.discover('event.golden_bun_caught');
+    _addScore(250, 100, p);
+    _announce('GOLDEN BUN!', '100 base Greasy Gold. Accounting is furious.');
+    haptics.success();
+    return true;
+  }
+
+  void _drawRare(Canvas canvas) {
+    if (_rareKind == 0) return;
+    final c = _rareCenter;
+    final gold = Paint()..color = const Color(0xFFFFCC4D);
+    if (_rareKind == 1) {
+      final beam = Path()
+        ..moveTo(c.dx - 10, c.dy)
+        ..lineTo(c.dx - 38, c.dy + 85)
+        ..lineTo(c.dx + 38, c.dy + 85)
+        ..lineTo(c.dx + 10, c.dy)
+        ..close();
+      canvas.drawPath(beam, Paint()..color = const Color(0x554DFFAA));
+      canvas.drawOval(
+        Rect.fromCenter(center: c, width: 78, height: 22),
+        Paint()..color = const Color(0xFF8B9BA8),
+      );
+      canvas.drawOval(
+        Rect.fromCenter(center: c.translate(0, -10), width: 36, height: 24),
+        Paint()..color = const Color(0xFF8DE9C1),
+      );
+      _drawImage(
+        canvas,
+        art['burger_classic'],
+        Rect.fromCenter(
+          center: c.translate(
+            0,
+            65 - (_rareAge * 12).clamp(0.0, 55.0).toDouble(),
+          ),
+          width: 28,
+          height: 28,
+        ),
+      );
+    } else if (_rareKind == 2) {
+      for (final dx in [-38.0, 38.0]) {
+        _drawImage(
+          canvas,
+          art['slider_mini'],
+          Rect.fromCenter(center: c.translate(dx, 13), width: 30, height: 30),
+        );
+      }
+      canvas.drawRect(
+        Rect.fromCenter(center: c, width: 85, height: 5),
+        Paint()..color = const Color(0xFF704629),
+      );
+      _drawImage(
+        canvas,
+        art['burger_classic'],
+        Rect.fromCenter(center: c.translate(0, -16), width: 40, height: 40),
+      );
+    } else if (_rareKind == 3) {
+      canvas.drawCircle(c, 30, Paint()..color = const Color(0x55FFCC4D));
+      _drawImage(
+        canvas,
+        art['burger_classic'],
+        Rect.fromCenter(center: c, width: 52, height: 52),
+        tint: const Color(0xFFFFD34D),
+      );
+      canvas.drawCircle(c.translate(21, -21), 4, gold);
+    } else {
+      final count = _rareKind == 4 ? 3 : 1;
+      for (var i = 0; i < count; i++) {
+        final pos = c.translate((i - (count - 1) / 2) * 34, 0);
+        _drawImage(
+          canvas,
+          art[TargetSprites.of(TargetKind.classic).normal],
+          Rect.fromCenter(center: pos, width: 42, height: 42),
+        );
+        if (_rareKind == 6) {
+          final ink = Paint()..color = const Color(0xFF30241E);
+          canvas.drawOval(
+            Rect.fromCenter(center: pos.translate(-5, 5), width: 13, height: 6),
+            ink,
+          );
+          canvas.drawOval(
+            Rect.fromCenter(center: pos.translate(5, 5), width: 13, height: 6),
+            ink,
+          );
+        } else {
+          canvas.drawRect(
+            Rect.fromCenter(
+              center: pos.translate(0, -25),
+              width: 25,
+              height: 14,
+            ),
+            Paint()..color = const Color(0xFFFFE6B0),
+          );
+        }
+      }
+    }
+  }
+
+  // Linda is a harmless, optional background encounter.
+  double _lindaWait = 90;
+  double _lindaX = -100;
+  double _lindaPause = 0;
+  bool _lindaVisible = false;
+  bool _lindaCool = false;
+  int _lindaTaps = 0;
+  Rect get _lindaRect => Rect.fromCenter(
+    center: Offset(_lindaX, horizonY + 24),
+    width: 76,
+    height: 54,
+  );
+
+  void _updateLinda(double dt) {
+    if (!_inAction || gameOverCountdown != null) return;
+    if (!_lindaVisible) {
+      _lindaWait -= dt;
+      if (_lindaWait > 0) return;
+      _lindaVisible = true;
+      _lindaX = -45;
+      _lindaCool = _rng.nextDouble() < 0.12;
+      _lindaTaps = 0;
+      _lindaPause = 0;
+      return;
+    }
+    if (_lindaPause > 0) {
+      _lindaPause -= dt;
+    } else {
+      _lindaX += dt * 34;
+    }
+    if (_lindaX > size.x + 45) {
+      _lindaVisible = false;
+      _lindaWait = 180 + _rng.nextDouble() * 420;
+    }
+  }
+
+  bool _tapLinda(Offset p) {
+    if (!_inAction || !_lindaVisible || !_lindaRect.contains(p)) return false;
+    _lindaPause = 1.2;
+    _lindaTaps++;
+    data.save.discover('event.linda');
+    if (_lindaCool) data.save.discover('event.linda.sunglasses');
+    if (feverRemaining > 0) data.save.discover('event.linda.fever');
+    if (_lindaTaps >= 10) {
+      data.save.discover('event.linda.ten_taps');
+      if (data.save.discover('document.supplier_memo')) {
+        _announce('CLASSIFIED MEMO FOUND', 'Linda denies everything.');
+      }
+    }
+    haptics.tap();
+    final lines = [
+      'MOO.',
+      'THAT IS CLASSIFIED.',
+      'ASK ACCOUNTING.',
+      'MA\'AM, THAT\'S THE SUPPLIER.',
+    ];
+    popups.add(
+      Popup(
+        lines[(_lindaTaps - 1) % lines.length],
+        _lindaX,
+        horizonY - 12,
+        size: 14,
+      ),
+    );
+    return true;
+  }
+
+  // Procedural placeholder, intentionally replaceable with finished sprite art.
+  void _drawLinda(Canvas canvas) {
+    if (!_lindaVisible) return;
+    canvas.save();
+    canvas.translate(_lindaX, horizonY + 24);
+    if (feverRemaining > 0) canvas.rotate(math.pi);
+    final ink = Paint()..color = const Color(0xFF33251E);
+    final white = Paint()..color = const Color(0xFFFFEBD2);
+    final pink = Paint()..color = const Color(0xFFE99C91);
+    final hat = Paint()..color = const Color(0xFF9A582A);
+    for (final x in [-20.0, -9.0, 9.0, 20.0]) {
+      canvas.drawRect(Rect.fromLTWH(x, 5, 5, 18), ink);
+    }
+    canvas.drawOval(const Rect.fromLTWH(-32, -17, 55, 32), ink);
+    canvas.drawOval(const Rect.fromLTWH(-30, -15, 51, 28), white);
+    canvas.drawOval(const Rect.fromLTWH(-23, -13, 18, 19), ink);
+    canvas.drawOval(const Rect.fromLTWH(5, -4, 12, 15), ink);
+    canvas.drawOval(const Rect.fromLTWH(12, -22, 26, 27), white);
+    canvas.drawOval(const Rect.fromLTWH(20, -7, 22, 13), pink);
+    canvas.drawCircle(const Offset(24, -13), 3, ink);
+    canvas.drawCircle(const Offset(33, -13), 3, ink);
+    if (_lindaCool) canvas.drawRect(const Rect.fromLTWH(19, -17, 19, 8), ink);
+    canvas.drawOval(const Rect.fromLTWH(10, -26, 32, 7), hat);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(18, -34, 16, 12),
+        const Radius.circular(3),
+      ),
+      hat,
+    );
+    canvas.restore();
+  }
+
   // Overlay names (wired up in main.dart)
   static const ovIntro = 'intro';
   static const ovTitle = 'title';
@@ -361,6 +761,16 @@ class YeehawGame extends FlameGame {
     switch (demo) {
       case 'title':
         return;
+      case 'encounters':
+        // ChatGPT's encounters, forced on: Linda, a rare event, the vending machine.
+        startRun();
+        _beginWave(3);
+        intercom.value = null;
+        _lindaWait = 0;
+        _rareWait = 1.5;
+        _vendingTokens = 1;
+        waveClock = 8;
+        return;
       case 'modifiers':
         data.markTutorialComplete();
         data.toggleModifier(ShiftModifier.blackFriday);
@@ -386,7 +796,7 @@ class YeehawGame extends FlameGame {
         for (final o in Outfit.values) {
           data.unlockOutfit(o);
         }
-        data.equipOutfit(Outfit.sepiaSheriff);
+        data.equipOutfit(Outfit.wantedOutlaw);
         overlays.add(ovShop);
         return;
       case 'stats':
@@ -802,6 +1212,19 @@ class YeehawGame extends FlameGame {
   /// Everything a run touches, back to factory settings. Used by RIDE AGAIN,
   /// MENU and CASH OUT so nothing leaks from one run into the next.
   void _resetRunState() {
+    _lastTipWave = -1;
+    _vendingTokens = 0;
+    _vendingKills = 0;
+    _vendingWave = -1;
+    _vendingTime = 0;
+    _vendingJiggle = 0;
+    _secretBoss = 0;
+    _cartelGuards.clear();
+    _rareKind = 0;
+    _rareAge = 0;
+    _rareWait = 150 + _rng.nextDouble() * 300;
+    _lindaVisible = false;
+    _lindaWait = 90 + _rng.nextDouble() * 360;
     targets.clear();
     debris.clear();
     splats.clear();
@@ -934,6 +1357,9 @@ class YeehawGame extends FlameGame {
     maxLives = _mod(ShiftModifier.understaffed) ? 1 : Tuning.startingLives;
     lives = maxLives;
     if (_mod(ShiftModifier.budgetCuts)) weapon = Weapon.rustySixShooter;
+    for (final m in mods) {
+      data.save.discover('shift.${m.name}'); // Handbook: shift records
+    }
     _setLocation(Location.fastFoodRestaurant); // OSHA adds barrels
   }
 
@@ -1098,15 +1524,15 @@ class YeehawGame extends FlameGame {
 
   // The 10-wave curve: confidence (1-3), comedy chaos (4-7), sweaty panic (8-10).
   static const _waveIntervals = [
-    1.4,
-    1.25,
-    1.15,
-    1.05,
-    0.95,
-    0.90,
-    0.85,
-    0.78,
-    0.72,
+    1.65,
+    1.48,
+    1.32,
+    1.18,
+    1.06,
+    0.96,
+    0.88,
+    0.80,
+    0.73,
     0.65,
   ];
 
@@ -1126,7 +1552,7 @@ class YeehawGame extends FlameGame {
   double get _speed =>
       (1 +
           (math.min(wave, finalWave) - 1).clamp(0, 9) * 0.06 +
-          math.max(0, wave - finalWave) * 0.015) *
+          math.min(0.60, math.max(0, wave - finalWave) * 0.015)) *
       (_mod(ShiftModifier.extraGreasy) ? 1.3 : 1);
 
   /// Bosses on Waves 3, 5, 7, 9 and 10; every wave in endless.
@@ -1138,8 +1564,8 @@ class YeehawGame extends FlameGame {
       wave > finalWave ? wave.isEven : (wave == 5 || wave == 9);
 
   int get _bossHp => switch (wave) {
-    3 => 15,
-    7 => 20,
+    3 => 12,
+    7 => 18,
     10 => 25,
     _ => math.min(35, 25 + math.max(0, wave - finalWave - 1)),
   };
@@ -1183,6 +1609,7 @@ class YeehawGame extends FlameGame {
           alvieSay(AlvieMoment.bossFight);
         }
       case WavePart.managersSpecial:
+        _updateSecretBoss(dt);
         if (boss == null || boss!.dead) {
           boss = null;
           _waveCleared();
@@ -1231,7 +1658,13 @@ class YeehawGame extends FlameGame {
     if (which == Ending.alvie || alviePetsThisRun >= Tuning.alvieEndingPets) {
       data.crownAlvie(); // he owns the franchise now
     }
-    if (which == Ending.flawless) _earn(Badge.perfectOrder, announce: false);
+    if (which == Ending.flawless) {
+      _earn(Badge.perfectOrder, announce: false);
+      if (data.save.discover('award.employee_month')) {
+        data.addGold(250);
+        _unlockHat(Hat.paperCrown);
+      }
+    }
     victoryReplay = false;
     _enter(GameState.victory);
   }
@@ -1431,6 +1864,9 @@ class YeehawGame extends FlameGame {
     if (!art.isLoaded) return;
     dt = dt.clamp(0.0, 1 / 20);
     realTime += dt;
+    _updateLinda(dt);
+    _updateRare(dt);
+    _updateVending(dt);
 
     for (final d in dust) {
       d.update(dt, screen);
@@ -1786,7 +2222,7 @@ class YeehawGame extends FlameGame {
     if (spawnTimer > 0) return;
 
     final base = _spawnInterval * (isFever ? 0.6 : 1) * (supersized ? 0.5 : 1);
-    spawnTimer = _isBossOnScreen ? base * 2.4 : base * rand(0.8, 1.2);
+    spawnTimer = (_isBossOnScreen ? base * 2.4 : base * rand(0.8, 1.2));
     if (targets.where((t) => !t.dead).length >= Tuning.maxTargets) return;
 
     if (wavePart == WavePart.angryCustomer) {
@@ -2236,36 +2672,31 @@ class YeehawGame extends FlameGame {
     ninetyNines: kills[TargetKind.ninetyNine] ?? 0,
   );
 
-  /// Serves today's special the moment its goal is met (once per day).
+  /// Marks a single-run Daily Special as done the moment its goal is met.
+  /// (Build-up goals are counted by GameData.) Claimed on the menu.
   void _checkDaily() {
-    if (!_inRun || state == GameState.tutorial || data.dailyClaimed) return;
-    final special = DailySpecial.forDay(DateTime.now());
+    if (!_inRun || state == GameState.tutorial) return;
+    final special = data.dailySpecial;
+    if (special == null || data.dailyClaimed || data.dailyComplete) return;
     if (!special.isMet(runTally)) return;
-    if (!data.claimDaily(DailySpecial.reward)) return;
+    data.completeDailySpecial();
     sound.play(Sfx.tipJar);
     haptics.success();
     _announce(
-      "TODAY'S SPECIAL: SERVED!",
-      '${special.title} · +${DailySpecial.reward} GREASY GOLD',
+      "TODAY'S SPECIAL: DONE!",
+      '${special.title} · claim +${data.dailyReward} gold on the menu',
     );
   }
 
   /// Free outfits unlock as you play.
   void _checkOutfits() {
-    void unlock(Outfit o, bool earned) {
-      if (earned && data.unlockOutfit(o)) {
-        sound.play(Sfx.alvieMeow);
-        _announce(
-          'OUTFIT UNLOCKED: ${o.title.toUpperCase()}',
-          'Equip it in the shop. 100% free.',
-        );
-      }
+    for (final o in data.checkOutfits()) {
+      sound.play(Sfx.alvieMeow);
+      _announce(
+        'OUTFIT UNLOCKED: ${o.title.toUpperCase()}',
+        'Equip it in the shop. 100% free.',
+      );
     }
-
-    unlock(Outfit.sepiaSheriff, data.highestWave >= 5 || wave >= 5);
-    unlock(Outfit.nightShiftHiVis, data.hasUnlockedNightShift);
-    unlock(Outfit.ketchupApron, data.stat(Stat.burgersBlasted) >= 500);
-    unlock(Outfit.goldenHour, data.badges.contains(Badge.perfectOrder));
   }
 
   // ------------------------------------------------------------------
@@ -2370,6 +2801,10 @@ class YeehawGame extends FlameGame {
       haptics.success();
       _announce('COLLECTIBLE FOUND!', found.title);
     }
+    data.save.discover(
+      'scenery.${prop.kind.name}',
+    ); // Handbook: property damage
+    if (!chain) alvieSay(AlvieMoment.propBroken);
     if (prop.kind.explodes) _propBlast(prop);
   }
 
@@ -2727,7 +3162,7 @@ class YeehawGame extends FlameGame {
       _pendingTapTravel = 0;
       return;
     }
-    _fire(p);
+    if (!_tapVending(p) && !_tapLinda(p) && !_tapRareWitness(p)) _fire(p);
   }
 
   void pointerUp(Offset p) {
@@ -2736,7 +3171,13 @@ class YeehawGame extends FlameGame {
     if (tap == null || !_inRun || gameOverCountdown != null) return;
     final quick = _pendingTapTravel < 12 && realTime - _pendingTapTime < 0.3;
     final onRanch = ranchGlobs.any((g) => g.opacity > 0.1 && g.contains(tap));
-    if (quick && !onRanch) _fire(tap);
+    if (quick &&
+        !onRanch &&
+        !_tapVending(tap) &&
+        !_tapLinda(tap) &&
+        !_tapRareWitness(tap)) {
+      _fire(tap);
+    }
   }
 
   /// Windshield-wiper your thumb across the ranch to clear it.
@@ -2882,7 +3323,9 @@ class YeehawGame extends FlameGame {
     _shakeLight(weapon.shake);
 
     final hit = _targetAt(p);
-    if (hit != null) {
+    if (_hitGoldenBun(p)) {
+      // Bonus target handled without a miss penalty.
+    } else if (hit != null) {
       _hit(hit, p);
     } else {
       // Props only catch shots that missed every target.
@@ -2982,8 +3425,12 @@ class YeehawGame extends FlameGame {
     }
   }
 
+  int _lastTipWave = -1;
+
   void _missed(Offset p) {
-    if (_inAction && _rng.nextDouble() < 0.35) alvieSay(AlvieMoment.miss);
+    if (_inAction && (streak >= 5 || _rng.nextDouble() < 0.35)) {
+      alvieSay(AlvieMoment.miss);
+    }
     if (streak >= 3) {
       popups.add(
         Popup(
@@ -3034,10 +3481,35 @@ class YeehawGame extends FlameGame {
     final points = reward.$1 * multiplier * pointsMult;
     _addScore(points, reward.$2 + bonusGold, Offset(t.x, t.y));
     _record(t.kind, points);
-    if (t.kind.isBurger) data.bump(Stat.burgersBlasted);
+    if (t.kind.isBurger) {
+      data.bump(Stat.burgersBlasted);
+      if (_inAction && ++_vendingKills % 20 == 0) {
+        _vendingTokens++;
+        popups.add(Popup('+1 VENDING TOKEN', t.x, t.y - 50, size: 14));
+      }
+      if (_inAction &&
+          wavePart == WavePart.regular &&
+          _rareKind == 0 &&
+          _rareWait < 90 &&
+          _rng.nextDouble() < 0.005) {
+        _rareKind = 2;
+        _rareAge = 0;
+        data.save.discover('event.burger_funeral');
+        _announce('BURGER FUNERAL', 'Please respect the family.');
+      }
+    }
     streak += 1;
     bestStreak = math.max(bestStreak, streak);
     if (const {5, 10, 20, 30}.contains(streak)) alvieSay(AlvieMoment.streak);
+    if (_inAction &&
+        streak >= 10 &&
+        _lastTipWave != wave &&
+        _rng.nextDouble() < 0.15) {
+      _lastTipWave = wave;
+      data.save.discover('event.alvie_tip');
+      _addScore(0, 15, p);
+      _announce("ALVIE'S TIP JAR", '15 base gold. Do not get used to it.');
+    }
     _checkDaily();
     if (t.kind == TargetKind.tumbleweed) {
       // Shatters into dozens of tumbling twigs, scattered the way the shot was going.
@@ -3098,6 +3570,7 @@ class YeehawGame extends FlameGame {
   }
 
   void _shotSalad(Target t) {
+    alvieSay(AlvieMoment.saladShot, force: true);
     if (state == GameState.tutorial) {
       t.kill(DeathStyle.wilt);
       banners.add(
@@ -3204,12 +3677,14 @@ class YeehawGame extends FlameGame {
 
   void _addScore(int points, int gold, Offset at) {
     score += points;
-    _goldAccum +=
-        gold *
-        (supersized ? Tuning.supersizeGold : 1) *
-        (nightShift ? 2 : 1) *
-        (lowBatteryOutlaw ? Tuning.lowBatteryGold : 1) *
-        ShiftModifier.goldFor(runModifiers);
+    final goldMultiplier = math.min(
+      Tuning.maxGoldMultiplier,
+      (supersized ? Tuning.supersizeGold : 1) *
+          (nightShift ? 2 : 1) *
+          (lowBatteryOutlaw ? Tuning.lowBatteryGold : 1) *
+          ShiftModifier.goldFor(runModifiers),
+    );
+    _goldAccum += gold * goldMultiplier;
     goldEarned = _goldAccum.floor();
     final m = multiplier;
     popups.add(
@@ -3237,6 +3712,7 @@ class YeehawGame extends FlameGame {
   void _loseLife(DeathCause cause, {bool quiet = false}) {
     if (lives <= 0 || gameOverCountdown != null) return;
     lives -= 1;
+    alvieSay(AlvieMoment.hatLost);
     lostALife = true;
     lastDeathCause = cause;
     streak = 0;
@@ -3596,6 +4072,7 @@ class YeehawGame extends FlameGame {
     highNoonRemaining = 0;
     streak = 0;
     if (!wasFever) {
+      alvieSay(AlvieMoment.fever);
       _livesAtFeverStart = lives;
       for (final t in targets) {
         _applyLook(t);
@@ -3637,7 +4114,63 @@ class YeehawGame extends FlameGame {
   // Boss wave 1: The Manager's Special
   // ------------------------------------------------------------------
 
+  int _secretBoss = 0;
+  int _secretPhase = 0;
+  double _secretAttack = 0;
+  final List<Target> _cartelGuards = [];
+  String get _secretBossName => switch (_secretBoss) {
+    1 => 'BURGER CARTEL',
+    2 => 'DRIVE-THRU DEMON',
+    3 => 'FDA VIOLATION',
+    _ => "THE MANAGER'S SPECIAL",
+  };
+
+  void _updateSecretBoss(double dt) {
+    final t = boss;
+    if (_secretBoss == 0 || t == null || t.dead) return;
+    _secretAttack -= dt;
+    if (_secretAttack > 0) return;
+    _secretAttack = _secretBoss == 1 ? 5.5 : (_secretBoss == 2 ? 2.2 : 3.2);
+    if (_secretBoss == 1) {
+      _cartelGuards.removeWhere((g) => g.dead || !targets.contains(g));
+      if (_cartelGuards.length < 2) {
+        final before = targets.length;
+        _spawn(TargetKind.classic);
+        if (targets.length > before) _cartelGuards.add(targets.last);
+      }
+    } else if (_secretBoss == 2) {
+      _lobDebris(
+        _rng.nextBool() ? 'thrown_receipt' : 'thrown_bag',
+        size.x * 0.14,
+        Offset(t.x, t.y),
+      );
+    } else {
+      _lobDebris(
+        _secretPhase == 0 ? 'thrown_fries' : 'thrown_ranch_cup',
+        size.x * 0.12,
+        Offset(t.x, t.y),
+      );
+    }
+  }
+
   void _announceBoss() {
+    _secretBoss = wave > finalWave && _rng.nextDouble() < 0.25
+        ? 1 + _rng.nextInt(3)
+        : 0;
+    _secretPhase = 0;
+    _secretAttack = 1;
+    _cartelGuards.clear();
+    if (_secretBoss != 0) {
+      data.save.discover('boss.secret.$_secretBoss');
+      _announce(_secretBossName, switch (_secretBoss) {
+        1 => 'Clear the bodyguards first.',
+        2 => 'Your receipt is your problem.',
+        _ => 'This burger failed inspection.',
+      });
+      sound.play(Sfx.siren);
+      haptics.warning();
+      return;
+    }
     banners.add(
       GameBanner(
         wave == finalWave
@@ -3662,7 +4195,7 @@ class YeehawGame extends FlameGame {
     final t =
         _makeTarget(
             TargetKind.boss,
-            'boss_triple_decker',
+            _secretBoss == 3 ? 'fever_double' : 'boss_triple_decker',
             width,
             motion: Motion.road,
             hp: _bossHp,
@@ -3682,7 +4215,19 @@ class YeehawGame extends FlameGame {
   }
 
   void _damageBoss(Target t, Offset p) {
+    if (_secretBoss == 1 &&
+        _cartelGuards.any((g) => !g.dead && targets.contains(g))) {
+      popups.add(Popup('BODYGUARDS FIRST!', t.x, t.y - 35, size: 15));
+      haptics.tap();
+      return;
+    }
     t.hp -= 1;
+    if (_secretBoss == 3 && _secretPhase == 0 && t.hp <= _bossHp ~/ 2) {
+      _secretPhase = 1;
+      t.asset = 'fever_burger_alt';
+      _secretAttack = 0;
+      _announce('MUTATION DETECTED', 'Definitely not food safe.');
+    }
     score += 5 * multiplier;
     earnedBy[TargetKind.boss] =
         (earnedBy[TargetKind.boss] ?? 0) +
@@ -3701,7 +4246,17 @@ class YeehawGame extends FlameGame {
     _gust(4); // ...and the wind picks up the wreckage
     final reward = TargetKind.boss.reward;
     final points = reward.$1 * multiplier;
-    _addScore(points, reward.$2, Offset(t.x, t.y));
+    final secretBonus = _secretBoss == 0 ? 0 : 40 + 20 * _secretBoss;
+    _addScore(points, reward.$2 + secretBonus, Offset(t.x, t.y));
+    if (_secretBoss != 0) {
+      data.save.discover('boss.secret.$_secretBoss.defeated');
+      data.save.discover('document.boss_$_secretBoss');
+      _announce('$_secretBossName DEFEATED', '+$secretBonus bonus base gold');
+      for (final guard in _cartelGuards) {
+        if (!guard.dead) guard.kill(DeathStyle.fade);
+      }
+      _cartelGuards.clear();
+    }
     _record(TargetKind.boss, points);
     data.bump(Stat.burgersBlasted);
     streak += 3;
@@ -4125,6 +4680,7 @@ class YeehawGame extends FlameGame {
   }
 
   void _unclog() {
+    alvieSay(AlvieMoment.unclog);
     clogged = false;
     _lastHazard = realTime;
     heat = 0;
@@ -4785,6 +5341,9 @@ class YeehawGame extends FlameGame {
       _drawImage(canvas, art['bg_fever'], _bgRect, opacity: feverBg);
     }
     _drawSky(canvas);
+    _drawLinda(canvas);
+    _drawRare(canvas);
+    _drawVending(canvas);
     for (final st in stains) {
       st.render(canvas);
     }
@@ -5181,7 +5740,7 @@ class YeehawGame extends FlameGame {
   void _drawPatty(Canvas canvas) {
     final pose = shootPose > 0 ? 'patty_shoot' : 'patty_idle';
     final outfit = data.equippedOutfit;
-    final outfitArt = '${pose}_${outfit.name}';
+    final outfitArt = '${pose}_${outfit.id}';
     final dressed = outfit != Outfit.classic && art.hasCustom(outfitArt);
     final img = art[dressed ? outfitArt : pose];
     final pw = pattyWidth;

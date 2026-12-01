@@ -177,17 +177,26 @@ void main() {
     expect(TitleOverlay.isNight(4), isFalse);
   });
 
-  test('Daily Special: one per day, served once', () async {
+  test('Daily Special: stable all day, claimable once when done', () async {
     final game = await freshGame();
-    final day = DateTime(2026, 12, 1);
-    expect(
-      DailySpecial.forDay(day),
-      DailySpecial.forDay(DateTime(2026, 12, 1, 23)),
-    );
-    expect(
-      DailySpecial.forDay(day),
-      isNot(DailySpecial.forDay(DateTime(2026, 12, 2))),
-    );
+    final data = game.data;
+    data.ensureDailyChallenge();
+    final title = data.dailyTitle;
+    data.ensureDailyChallenge(); // same day: same assignment
+    expect(data.dailyTitle, title);
+    expect(data.claimDailyReward(), isFalse); // not done yet
+    // Finish it, whichever kind it is.
+    if (data.dailySpecial != null) {
+      data.completeDailySpecial();
+    } else {
+      data.save.setInt('yp.dailyProgress', data.dailyGoal);
+    }
+    expect(data.dailyComplete, isTrue);
+    final gold = data.greasyGold;
+    expect(data.claimDailyReward(), isTrue);
+    expect(data.claimDailyReward(), isFalse);
+    expect(data.greasyGold, gold + data.dailyReward);
+
     const tally = RunTally(
       wave: 5,
       burgers: 50,
@@ -201,10 +210,6 @@ void main() {
     for (final s in DailySpecial.values) {
       expect(s.isMet(tally), isTrue, reason: s.name);
     }
-    final gold = game.data.greasyGold;
-    expect(game.data.claimDaily(DailySpecial.reward), isTrue);
-    expect(game.data.claimDaily(DailySpecial.reward), isFalse);
-    expect(game.data.greasyGold, gold + DailySpecial.reward);
   });
 
   test('outfits unlock, equip and persist', () async {
