@@ -95,6 +95,47 @@ class _TitleOverlayState extends State<TitleOverlay> {
                         WoodButton('SHIFT: ${YeehawGame.shiftNames[game.selectedShift]}',
                           onTap: () => setState(game.cycleShift)),
                       ],
+                      const SizedBox(height: 10),
+                      WoodButton(
+                        'DAILY CHALLENGE',
+                        onTap: () {
+                          data.ensureDailyChallenge();
+                          showDialog<void>(
+                            context: context,
+                            builder: (dialogContext) => StatefulBuilder(
+                              builder: (context, refresh) => AlertDialog(
+                                title: const Text('TODAY’S SHIFT ASSIGNMENT'),
+                                content: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(data.dailyDescription),
+                                    const SizedBox(height: 12),
+                                    LinearProgressIndicator(value: data.dailyGoal > 0
+                                      ? (data.dailyProgress / data.dailyGoal).clamp(0.0, 1.0).toDouble() : 0),
+                                    Text('${data.dailyProgress} / ${data.dailyGoal}'),
+                                    Text('Reward: ${data.dailyReward} Greasy Gold'),
+                                    if (data.dailyClaimed) const Text('REWARD CLAIMED'),
+                                  ],
+                                ),
+                                actions: [
+                                  TextButton(
+                                    onPressed: !data.dailyClaimed && data.dailyProgress >= data.dailyGoal
+                                      ? () {
+                                          data.claimDailyReward();
+                                          refresh(() {});
+                                        } : null,
+                                    child: const Text('CLAIM'),
+                                  ),
+                                  TextButton(
+                                    onPressed: () => Navigator.of(dialogContext).pop(),
+                                    child: const Text('CLOSE'),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
                       const SizedBox(height: 14),
                       WoodButton(
                         'WEAPON SHOP',
