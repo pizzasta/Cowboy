@@ -11,11 +11,13 @@ import 'package:battery_plus/battery_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 
+export 'daily_special.dart';
 export 'game_state.dart';
 
 import 'components/effects.dart';
 import 'components/game_text.dart';
 import 'targets.dart';
+import 'daily_special.dart';
 import 'game_data.dart';
 import 'game_state.dart';
 import 'haptics.dart';
@@ -100,6 +102,8 @@ class YeehawGame extends FlameGame {
   static const ovVictory = 'victory';
   static const ovStats = 'stats';
   static const ovRate = 'rate';
+  static const ovDaily = 'daily';
+  static const ovSecret = 'secret';
 
   // 5-star polish pack
   bool lowBatteryOutlaw = false;
@@ -281,6 +285,11 @@ class YeehawGame extends FlameGame {
   final Map<TargetKind, int> kills = {};
   final Map<TargetKind, int> earnedBy = {};
   int pettyCrits = 0;
+  int bestStreak = 0;
+
+  /// Local hour of day, for the title screen's time-of-day flavor.
+  /// Overridable for tests and demo screenshots.
+  int Function() clockHour = () => DateTime.now().hour;
   int saladsShot = 0,
       ranchOnLens = 0,
       customersShot = 0,
@@ -308,6 +317,10 @@ class YeehawGame extends FlameGame {
     }
     sound.startMusic();
     _enter(data.hasSeenIntro ? GameState.title : GameState.intro);
+    const hour = int.fromEnvironment('YP_HOUR', defaultValue: -1);
+    if (hour >= 0) {
+      clockHour = () => hour; // demo screenshots of the title flavor
+    }
     const demo = String.fromEnvironment('YP_DEMO');
     if (demo.isNotEmpty) _runDemo(demo);
   }
@@ -320,6 +333,22 @@ class YeehawGame extends FlameGame {
     data.markTutorialComplete();
     _enter(GameState.title);
     switch (demo) {
+      case 'title':
+        return;
+      case 'daily':
+        overlays.add(ovDaily);
+        return;
+      case 'secret':
+        data.markEndingSeen(Ending.healthy.name);
+        overlays.add(ovSecret);
+        return;
+      case 'shop_outfits':
+        for (final o in Outfit.values) {
+          data.unlockOutfit(o);
+        }
+        data.equipOutfit(Outfit.sepiaSheriff);
+        overlays.add(ovShop);
+        return;
       case 'stats':
         data.bump(Stat.burgersBlasted, 14204);
         data.bump(Stat.saladsShot, 83);
@@ -632,7 +661,14 @@ class YeehawGame extends FlameGame {
     ovReceipt,
     ovRate,
   ];
-  static const _modalOverlays = [ovShop, ovSettings, ovBadges, ovStats];
+  static const _modalOverlays = [
+    ovShop,
+    ovSettings,
+    ovBadges,
+    ovStats,
+    ovDaily,
+    ovSecret,
+  ];
   GameState _resumeTo = GameState.playing;
 
   void _enter(GameState next) {
@@ -678,6 +714,12 @@ class YeehawGame extends FlameGame {
         sound.duckMusic(true);
       case GameState.victory:
         sound.stopMusic(); // the chaos cuts to dead silence
+      case GameState.title:
+        _checkOutfits();
+        if (prev == GameState.victory) sound.startMusic();
+        if (prev == GameState.paused || prev == GameState.victory) {
+          sound.duckMusic(false);
+        }
       default:
         if (prev == GameState.victory) sound.startMusic();
         if (prev == GameState.paused || prev == GameState.victory) {
@@ -756,6 +798,7 @@ class YeehawGame extends FlameGame {
     kills.clear();
     earnedBy.clear();
     pettyCrits = 0;
+    bestStreak = 0;
     saladsShot = ranchOnLens = customersShot = complaintsTotal = unclogs =
         freezes = 0;
     customerCalmed = false;
@@ -851,6 +894,13 @@ class YeehawGame extends FlameGame {
     overlays.add(name);
   }
 
+  /// The hidden 5-tap logo trigger on the title screen.
+  void openSecretMenu() {
+    sound.play(Sfx.radioClick);
+    haptics.success();
+    overlays.add(ovSecret);
+  }
+
   void closeOverlay(String name) {
     haptics.tap();
     overlays.remove(name);
@@ -899,6 +949,8 @@ class YeehawGame extends FlameGame {
   void _beginWave(int n, {String? subtitle}) {
     wave = n;
     data.recordWave(n);
+    _checkDaily();
+    _checkOutfits();
     waveClock = 0;
     wavePart = WavePart.regular;
     spawnTimer = 1.0;
@@ -1106,6 +1158,7 @@ class YeehawGame extends FlameGame {
 
   void replayEnding([Ending which = Ending.justice]) {
     overlays.remove(ovSettings);
+    overlays.remove(ovSecret);
     ending = which;
     victoryReplay = true;
     sound.stopMusic();
@@ -2030,6 +2083,55 @@ class YeehawGame extends FlameGame {
   // Burger mechanics: Pickle Taunt, Foil Rip, Slider Stampede, 99¢ Special
   // ------------------------------------------------------------------
 
+  // ------------------------------------------------------------------
+  // Daily Special & outfits
+  // ------------------------------------------------------------------
+
+  RunTally get runTally => RunTally(
+    wave: wave,
+    burgers: kills.entries
+        .where((e) => e.key.isBurger)
+        .fold(0, (sum, e) => sum + e.value),
+    fries: kills[TargetKind.curlyFry] ?? 0,
+    bestStreak: bestStreak,
+    saladsShot: saladsShot,
+    pettyCrits: pettyCrits,
+    miniSliders: kills[TargetKind.miniSlider] ?? 0,
+    ninetyNines: kills[TargetKind.ninetyNine] ?? 0,
+  );
+
+  /// Serves today's special the moment its goal is met (once per day).
+  void _checkDaily() {
+    if (!_inRun || state == GameState.tutorial || data.dailyClaimed) return;
+    final special = DailySpecial.forDay(DateTime.now());
+    if (!special.isMet(runTally)) return;
+    if (!data.claimDaily(DailySpecial.reward)) return;
+    sound.play(Sfx.tipJar);
+    haptics.success();
+    _announce(
+      "TODAY'S SPECIAL: SERVED!",
+      '${special.title} · +${DailySpecial.reward} GREASY GOLD',
+    );
+  }
+
+  /// Free outfits unlock as you play.
+  void _checkOutfits() {
+    void unlock(Outfit o, bool earned) {
+      if (earned && data.unlockOutfit(o)) {
+        sound.play(Sfx.alvieMeow);
+        _announce(
+          'OUTFIT UNLOCKED: ${o.title.toUpperCase()}',
+          'Equip it in the shop. 100% free.',
+        );
+      }
+    }
+
+    unlock(Outfit.sepiaSheriff, data.highestWave >= 5 || wave >= 5);
+    unlock(Outfit.nightShiftHiVis, data.hasUnlockedNightShift);
+    unlock(Outfit.ketchupApron, data.stat(Stat.burgersBlasted) >= 500);
+    unlock(Outfit.goldenHour, data.badges.contains(Badge.perfectOrder));
+  }
+
   /// Throws [t] on a ballistic arc from (x0, y0) that peaks at [apexY] and
   /// lands on the ground at x1 after exactly [flight] seconds.
   void _launchLob(
@@ -2561,6 +2663,8 @@ class YeehawGame extends FlameGame {
     _record(t.kind, points);
     if (t.kind.isBurger) data.bump(Stat.burgersBlasted);
     streak += 1;
+    bestStreak = math.max(bestStreak, streak);
+    _checkDaily();
     if (t.kind == TargetKind.tumbleweed) {
       // Shatters into dozens of tumbling twigs, scattered the way the shot was going.
       final dir = Offset(t.x, t.y) - muzzle;
@@ -2794,6 +2898,7 @@ class YeehawGame extends FlameGame {
   }
 
   void _finishGameOver() {
+    _checkOutfits();
     gameOverCountdown = null;
     _letterboxWanted = false;
     if (!shotASalad && score >= Tuning.noSaladsBadgeScore) {
@@ -3902,13 +4007,7 @@ class YeehawGame extends FlameGame {
   bool get _canPetAlvie {
     if (state == GameState.title) {
       return overlays.isActive(ovTitle) &&
-          ![
-            ovShop,
-            ovSettings,
-            ovBadges,
-            ovStats,
-            ovIntro,
-          ].any(overlays.isActive);
+          ![..._modalOverlays, ovIntro].any(overlays.isActive);
     }
     return (_inAction || state == GameState.tutorial) &&
         gameOverCountdown == null;
@@ -4515,7 +4614,9 @@ class YeehawGame extends FlameGame {
         _bgRect.left + _bgRect.width * 0.975,
         _bgRect.top + _bgRect.height * 0.648,
       );
-      final flicker = (math.sin(realTime * 23) > 0.93) ? 0.35 : 1.0;
+      final flicker = (!data.reducedFlashing && math.sin(realTime * 23) > 0.93)
+          ? 0.35
+          : 1.0;
       final neon = RRect.fromRectAndRadius(sign, const Radius.circular(10));
       canvas.drawRRect(
         neon,
@@ -4620,7 +4721,11 @@ class YeehawGame extends FlameGame {
   }
 
   void _drawPatty(Canvas canvas) {
-    final img = art[shootPose > 0 ? 'patty_shoot' : 'patty_idle'];
+    final pose = shootPose > 0 ? 'patty_shoot' : 'patty_idle';
+    final outfit = data.equippedOutfit;
+    final outfitArt = '${pose}_${outfit.name}';
+    final dressed = outfit != Outfit.classic && art.hasCustom(outfitArt);
+    final img = art[dressed ? outfitArt : pose];
     final pw = pattyWidth;
     final ph = _pattyHeight;
     final feet = _pattyFeet;
@@ -4645,7 +4750,9 @@ class YeehawGame extends FlameGame {
       canvas,
       img,
       Rect.fromLTWH(-pw / 2, -ph, pw, ph),
-      tint: frozen > 0 ? const Color(0xFFA6D9FF) : null,
+      tint: frozen > 0
+          ? const Color(0xFFA6D9FF)
+          : (dressed ? null : outfit.tint),
     );
     final hat = data.equippedHat;
     if (hat != null) {

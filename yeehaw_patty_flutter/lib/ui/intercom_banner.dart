@@ -7,9 +7,12 @@ import 'theme.dart';
 /// The drive-thru intercom: a crackling speaker banner that slides in at the
 /// top for each story wave. Purely decorative — it never blocks taps.
 class IntercomBanner extends StatefulWidget {
-  const IntercomBanner({super.key, required this.line});
+  const IntercomBanner({super.key, required this.line, this.reducedFlashing});
 
   final ValueNotifier<String?> line;
+
+  /// When true, no crackle jitter or flicker (Settings > Reduced Flashing).
+  final ValueGetter<bool>? reducedFlashing;
 
   @override
   State<IntercomBanner> createState() => _IntercomBannerState();
@@ -52,6 +55,9 @@ class _IntercomBannerState extends State<IntercomBanner>
                   child: AnimatedBuilder(
                     animation: _static,
                     builder: (context, child) {
+                      if (widget.reducedFlashing?.call() ?? false) {
+                        return child!;
+                      }
                       // Radio crackle: a tiny jitter and flicker.
                       final r = math.Random((_static.value * 1000).floor());
                       return Transform.translate(

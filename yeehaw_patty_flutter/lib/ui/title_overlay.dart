@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -16,23 +17,77 @@ class TitleOverlay extends StatefulWidget {
     'Alvie the Cat is legally the manager of this Drive-Thru.',
     'The Triple-Decker Boss fears only one thing: rapid thumb tapping.',
     'No actual cheeseburgers were harmed. They had it coming.',
+    'Burgers that stick their pickle out at you deserve what happens next.',
+    'The Double Bacon Melt is wrapped in foil. Foil is not armor. Mostly.',
+    'If a takeout box flies by, it is not a gift.',
+    'Alvie accepts pets as payment.',
+    "Today's Special changes at midnight. Like a pumpkin, but greasier.",
   ];
+
+  /// Time-of-day flavor for the menu board, by local [hour].
+  static String? flavorFor(int hour) {
+    if (hour >= 22 || hour < 4) {
+      return 'NIGHT SHIFT HOURS. The fryer never sleeps. Neither does she.';
+    }
+    if (hour >= 5 && hour < 10) {
+      return 'Breakfast menu ends at 10:30. She does not care.';
+    }
+    return null;
+  }
+
+  static bool isNight(int hour) => hour >= 22 || hour < 4;
 
   @override
   State<TitleOverlay> createState() => _TitleOverlayState();
 }
 
 class _TitleOverlayState extends State<TitleOverlay> {
-  late final String _tip =
-      TitleOverlay.tips[math.Random().nextInt(TitleOverlay.tips.length)];
+  late int _tip = math.Random().nextInt(TitleOverlay.tips.length);
+  Timer? _tipTimer;
+  int _logoTaps = 0;
+  DateTime _lastLogoTap = DateTime(0);
+
+  @override
+  void initState() {
+    super.initState();
+    // Rotate the deadpan tips every few seconds.
+    _tipTimer = Timer.periodic(const Duration(seconds: 6), (_) {
+      if (mounted) setState(() => _tip = (_tip + 1) % TitleOverlay.tips.length);
+    });
+  }
+
+  @override
+  void dispose() {
+    _tipTimer?.cancel();
+    super.dispose();
+  }
+
+  /// Five quick taps on the logo open the Secret Menu.
+  void _tapLogo() {
+    final now = DateTime.now();
+    _logoTaps = now.difference(_lastLogoTap).inMilliseconds < 700
+        ? _logoTaps + 1
+        : 1;
+    _lastLogoTap = now;
+    if (_logoTaps >= 5) {
+      _logoTaps = 0;
+      widget.game.openSecretMenu();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final game = widget.game;
     final data = game.data;
+    final hour = game.clockHour();
+    final flavor = TitleOverlay.flavorFor(hour);
+    final night = TitleOverlay.isNight(hour);
     return Stack(
       fit: StackFit.expand,
       children: [
+        // Late-night dusk wash over the desert
+        if (night)
+          const IgnorePointer(child: ColoredBox(color: Color(0x6610163A))),
         const IgnorePointer(
           child: DecoratedBox(
             decoration: BoxDecoration(
@@ -61,24 +116,58 @@ class _TitleOverlayState extends State<TitleOverlay> {
                   builder: (context, _) => Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      // Patty's portrait sign
-                      Container(
-                        width: 150,
-                        height: 112,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: const RadialGradient(
-                            colors: [Color(0xFFFFB347), Color(0xFF8A3A10)],
-                          ),
-                          border: Border.all(color: YP.woodDark, width: 4),
-                        ),
-                        child: const ClipOval(
-                          child: ArtImage('title_patty', fit: BoxFit.cover),
+                      // Patty's portrait sign + logo (tap it 5 times...)
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: _tapLogo,
+                        child: Column(
+                          children: [
+                            Container(
+                              width: 150,
+                              height: 112,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                gradient: const RadialGradient(
+                                  colors: [
+                                    Color(0xFFFFB347),
+                                    Color(0xFF8A3A10),
+                                  ],
+                                ),
+                                border: Border.all(
+                                  color: YP.woodDark,
+                                  width: 4,
+                                ),
+                              ),
+                              child: const ClipOval(
+                                child: ArtImage(
+                                  'title_patty',
+                                  fit: BoxFit.cover,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'YEEHAW PATTY',
+                              style: YP.title(40, color: YP.gold),
+                            ),
+                            Text(
+                              'COWGIRL vs. CHEESEBURGER',
+                              style: YP.body(14),
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(height: 6),
-                      Text('YEEHAW PATTY', style: YP.title(40, color: YP.gold)),
-                      Text('COWGIRL vs. CHEESEBURGER', style: YP.body(14)),
+                      if (flavor != null) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          flavor,
+                          textAlign: TextAlign.center,
+                          style: YP.body(
+                            13,
+                            color: night ? const Color(0xFFFF7AD9) : YP.gold,
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 12),
                       _menuBoard(
                         data.highScore,
@@ -95,6 +184,8 @@ class _TitleOverlayState extends State<TitleOverlay> {
                         'WEAPON SHOP',
                         onTap: () => game.openOverlay(YeehawGame.ovShop),
                       ),
+                      const SizedBox(height: 10),
+                      _dailyButton(game),
                       const SizedBox(height: 10),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
@@ -182,14 +273,46 @@ class _TitleOverlayState extends State<TitleOverlay> {
                   ),
                 ],
               ),
-              child: Text(
-                _tip,
-                textAlign: TextAlign.center,
-                style: YP.body(13, color: YP.ink),
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 400),
+                child: Text(
+                  TitleOverlay.tips[_tip],
+                  key: ValueKey(_tip),
+                  textAlign: TextAlign.center,
+                  style: YP.body(13, color: YP.ink),
+                ),
               ),
             ),
           ),
         ),
+      ],
+    );
+  }
+
+  /// DAILY SPECIAL, with a gold dot while today's special is still unserved.
+  Widget _dailyButton(YeehawGame game) {
+    final served = game.data.dailyClaimed;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        WoodButton(
+          'DAILY SPECIAL',
+          onTap: () => game.openOverlay(YeehawGame.ovDaily),
+        ),
+        if (!served)
+          Positioned(
+            right: -4,
+            top: -4,
+            child: Container(
+              width: 16,
+              height: 16,
+              decoration: BoxDecoration(
+                color: YP.gold,
+                shape: BoxShape.circle,
+                border: Border.all(color: YP.woodDark, width: 2),
+              ),
+            ),
+          ),
       ],
     );
   }

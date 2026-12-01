@@ -80,6 +80,15 @@ class GameArt {
     'slider_box',
     'slider_mini',
     'fx_foil',
+    // Optional outfit art (falls back to a color treatment)
+    'patty_idle_sepiaSheriff',
+    'patty_shoot_sepiaSheriff',
+    'patty_idle_nightShiftHiVis',
+    'patty_shoot_nightShiftHiVis',
+    'patty_idle_ketchupApron',
+    'patty_shoot_ketchupApron',
+    'patty_idle_goldenHour',
+    'patty_shoot_goldenHour',
     'fx_twig',
     'fx_casing',
   ];
@@ -118,6 +127,9 @@ class GameArt {
         } catch (_) {
           // fall through to the placeholder
         }
+      }
+      if (name.startsWith('patty_idle_') || name.startsWith('patty_shoot_')) {
+        continue; // optional outfit art: no placeholder, Patty is tinted instead
       }
       _images[name] = await Placeholders.draw(name);
     }

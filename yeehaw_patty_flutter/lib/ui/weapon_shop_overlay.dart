@@ -16,7 +16,8 @@ class WeaponShopOverlay extends StatefulWidget {
 
 class _WeaponShopOverlayState extends State<WeaponShopOverlay> {
   Weapon? _broke;
-  bool _hatsTab = false;
+  _Tab _tab = _Tab.weapons;
+  bool get _hatsTab => _tab != _Tab.weapons; // either cosmetics tab
 
   void _buy(Weapon weapon) {
     final data = widget.game.data;
@@ -43,7 +44,7 @@ class _WeaponShopOverlayState extends State<WeaponShopOverlay> {
     return OverlayScaffold(
       dim: 0.8,
       child: WoodPanel(
-        title: _hatsTab ? 'HATS & COSMETICS' : 'WEAPON SHOP',
+        title: _hatsTab ? 'HATS & OUTFITS' : 'WEAPON SHOP',
         child: ListenableBuilder(
           listenable: data,
           builder: (context, _) => Column(
@@ -71,8 +72,11 @@ class _WeaponShopOverlayState extends State<WeaponShopOverlay> {
                   style: YP.body(12, color: YP.gold),
                 ),
                 const SizedBox(height: 10),
-                _hatRow(data, null),
-                for (final hat in Hat.values) _hatRow(data, hat),
+                if (_tab == _Tab.hats) ...[
+                  _hatRow(data, null),
+                  for (final hat in Hat.values) _hatRow(data, hat),
+                ] else
+                  for (final outfit in Outfit.values) _outfitRow(data, outfit),
               ] else
                 for (final weapon in Weapon.values) _row(data, weapon),
               Text(
@@ -195,9 +199,19 @@ class _WeaponShopOverlayState extends State<WeaponShopOverlay> {
     );
     return Row(
       children: [
-        tab('WEAPONS', !_hatsTab, () => setState(() => _hatsTab = false)),
-        const SizedBox(width: 8),
-        tab('HATS', _hatsTab, () => setState(() => _hatsTab = true)),
+        tab(
+          'WEAPONS',
+          _tab == _Tab.weapons,
+          () => setState(() => _tab = _Tab.weapons),
+        ),
+        const SizedBox(width: 6),
+        tab('HATS', _tab == _Tab.hats, () => setState(() => _tab = _Tab.hats)),
+        const SizedBox(width: 6),
+        tab(
+          'OUTFITS',
+          _tab == _Tab.outfits,
+          () => setState(() => _tab = _Tab.outfits),
+        ),
       ],
     );
   }
@@ -286,6 +300,73 @@ class _WeaponShopOverlayState extends State<WeaponShopOverlay> {
     );
   }
 
+  Widget _outfitRow(GameData data, Outfit outfit) {
+    final unlocked = data.unlockedOutfits.contains(outfit);
+    final equipped = data.equippedOutfit == outfit;
+    final Widget action;
+    if (equipped) {
+      action = Text(
+        'EQUIPPED',
+        style: YP
+            .title(12, color: const Color(0xFF3E7A1E))
+            .copyWith(shadows: []),
+      );
+    } else if (unlocked) {
+      action = _pill('EQUIP', YP.woodLight, () {
+        data.equipOutfit(outfit);
+        widget.game.haptics.tap();
+      });
+    } else {
+      action = const Icon(Icons.lock, color: Color(0xFF6B6B6B), size: 30);
+    }
+    Widget portrait = const ArtImage('title_patty', fit: BoxFit.cover);
+    if (outfit.tint != null) {
+      portrait = ColorFiltered(
+        colorFilter: ColorFilter.mode(outfit.tint!, BlendMode.modulate),
+        child: portrait,
+      );
+    }
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [YP.parchment, YP.parchmentDark],
+        ),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: equipped ? YP.gold : YP.woodDark,
+          width: equipped ? 3 : 2,
+        ),
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 64,
+            height: 64,
+            child: Opacity(opacity: unlocked ? 1 : 0.55, child: portrait),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  outfit.title.toUpperCase(),
+                  style: YP.title(14, color: YP.ink).copyWith(shadows: []),
+                ),
+                const SizedBox(height: 2),
+                Text(outfit.requirement, style: YP.body(11, color: YP.ink)),
+              ],
+            ),
+          ),
+          const SizedBox(width: 6),
+          action,
+        ],
+      ),
+    );
+  }
+
   Widget _pill(String label, Color color, VoidCallback onTap) {
     return GestureDetector(
       onTap: onTap,
@@ -324,3 +405,5 @@ class _WeaponShopOverlayState extends State<WeaponShopOverlay> {
     );
   }
 }
+
+enum _Tab { weapons, hats, outfits }

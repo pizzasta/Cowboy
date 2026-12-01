@@ -257,7 +257,12 @@ class _VictoryEndingOverlayState extends State<VictoryEndingOverlay>
     }
     return [
       NeonButton('KEEP BLASTING', onTap: game.keepBlasting, width: 280),
-      const SizedBox(height: 12),
+      const SizedBox(height: 4),
+      Text(
+        'WAVE 11+ · THE NEVER-ENDING SHIFT',
+        style: YP.body(12, color: YP.gold),
+      ),
+      const SizedBox(height: 10),
       WoodButton('CASH OUT', width: 280, fontSize: 22, onTap: game.cashOut),
     ];
   }

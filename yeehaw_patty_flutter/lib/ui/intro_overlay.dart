@@ -125,9 +125,18 @@ class _IntroOverlayState extends State<IntroOverlay> {
           ),
           IgnorePointer(
             child: AnimatedOpacity(
-              opacity: _flash ? 1 : 0,
-              duration: const Duration(milliseconds: 90),
-              child: Container(color: Colors.white),
+              // Reduced Flashing: a soft warm fade instead of a white strobe.
+              opacity: _flash
+                  ? (widget.game.data.reducedFlashing ? 0.3 : 1)
+                  : 0,
+              duration: Duration(
+                milliseconds: widget.game.data.reducedFlashing ? 300 : 90,
+              ),
+              child: Container(
+                color: widget.game.data.reducedFlashing
+                    ? const Color(0xFFFFE6C0)
+                    : Colors.white,
+              ),
             ),
           ),
         ],

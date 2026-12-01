@@ -5,6 +5,7 @@ import 'package:yeehaw_patty/game/components/effects.dart';
 import 'package:yeehaw_patty/game/game_data.dart';
 import 'package:yeehaw_patty/game/tuning.dart';
 import 'package:yeehaw_patty/game/yeehaw_game.dart';
+import 'package:yeehaw_patty/ui/title_overlay.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -166,5 +167,54 @@ void main() {
     expect(game.lives, 2);
     game.resume();
     expect(game.state, GameState.playing);
+  });
+
+  test('title flavor follows the clock', () {
+    expect(TitleOverlay.flavorFor(23), contains('NIGHT SHIFT'));
+    expect(TitleOverlay.flavorFor(2), contains('NIGHT SHIFT'));
+    expect(TitleOverlay.flavorFor(7), contains('Breakfast'));
+    expect(TitleOverlay.flavorFor(14), isNull);
+    expect(TitleOverlay.isNight(4), isFalse);
+  });
+
+  test('Daily Special: one per day, served once', () async {
+    final game = await freshGame();
+    final day = DateTime(2026, 12, 1);
+    expect(
+      DailySpecial.forDay(day),
+      DailySpecial.forDay(DateTime(2026, 12, 1, 23)),
+    );
+    expect(
+      DailySpecial.forDay(day),
+      isNot(DailySpecial.forDay(DateTime(2026, 12, 2))),
+    );
+    const tally = RunTally(
+      wave: 5,
+      burgers: 50,
+      fries: 3,
+      bestStreak: 12,
+      saladsShot: 0,
+      pettyCrits: 2,
+      miniSliders: 6,
+      ninetyNines: 2,
+    );
+    for (final s in DailySpecial.values) {
+      expect(s.isMet(tally), isTrue, reason: s.name);
+    }
+    final gold = game.data.greasyGold;
+    expect(game.data.claimDaily(DailySpecial.reward), isTrue);
+    expect(game.data.claimDaily(DailySpecial.reward), isFalse);
+    expect(game.data.greasyGold, gold + DailySpecial.reward);
+  });
+
+  test('outfits unlock, equip and persist', () async {
+    final game = await freshGame();
+    expect(game.data.equippedOutfit, Outfit.classic);
+    game.data.equipOutfit(Outfit.goldenHour); // locked: ignored
+    expect(game.data.equippedOutfit, Outfit.classic);
+    expect(game.data.unlockOutfit(Outfit.goldenHour), isTrue);
+    game.data.equipOutfit(Outfit.goldenHour);
+    final reloaded = await GameData.load();
+    expect(reloaded.equippedOutfit, Outfit.goldenHour);
   });
 }

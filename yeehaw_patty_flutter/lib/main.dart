@@ -7,7 +7,9 @@ import 'game/yeehaw_game.dart';
 import 'ui/badges_overlay.dart';
 import 'ui/death_receipt_overlay.dart';
 import 'ui/drive_thru_gamble_overlay.dart';
+import 'ui/daily_special_overlay.dart';
 import 'ui/intercom_banner.dart';
+import 'ui/secret_menu_overlay.dart';
 import 'ui/intro_overlay.dart';
 import 'ui/pause_overlay.dart';
 import 'ui/settings_overlay.dart';
@@ -117,10 +119,15 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                         VictoryEndingOverlay(game: g),
                     YeehawGame.ovStats: (_, g) => StatsOverlay(game: g),
                     YeehawGame.ovRate: (_, g) => RatePromptOverlay(game: g),
+                    YeehawGame.ovDaily: (_, g) => DailySpecialOverlay(game: g),
+                    YeehawGame.ovSecret: (_, g) => SecretMenuOverlay(game: g),
                   },
                 ),
               ),
-              IntercomBanner(line: game.intercom),
+              IntercomBanner(
+                line: game.intercom,
+                reducedFlashing: () => game.data.reducedFlashing,
+              ),
             ],
           ),
         ),

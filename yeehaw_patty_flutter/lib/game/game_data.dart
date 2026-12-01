@@ -190,6 +190,36 @@ enum Hat {
   final String icon; // shop portrait
 }
 
+/// Free outfits for Patty. Without outfit art they're a color treatment on
+/// her sprite; drop in `patty_idle_<name>.png` / `patty_shoot_<name>.png` to
+/// give one real clothes.
+enum Outfit {
+  classic('Classic Duster', 'The original. Fringe included.', null),
+  sepiaSheriff('Sepia Sheriff', 'Reach Wave 5.', Color(0xFFE8C79A)),
+  nightShiftHiVis(
+    'Night Shift Hi-Vis',
+    'Unlock the Night Shift.',
+    Color(0xFFD8FF8A),
+  ),
+  ketchupApron(
+    'Ketchup-Stained Apron',
+    'Blast 500 burgers (lifetime).',
+    Color(0xFFFFB0A0),
+  ),
+  goldenHour(
+    'Golden Hour Duster',
+    'Earn the Perfect Order badge.',
+    Color(0xFFFFE08A),
+  );
+
+  const Outfit(this.title, this.requirement, this.tint);
+  final String title;
+  final String requirement;
+
+  /// Color treatment on Patty's sprite (null = none).
+  final Color? tint;
+}
+
 /// Absurd lifetime stats for the Employee of the Month wall.
 enum Stat {
   burgersBlasted('Burgers Blasted'),
@@ -242,6 +272,15 @@ class GameData extends ChangeNotifier {
     catPetRewarded = save.getBool(_kCatPet);
     alvieCrowned = save.getBool(_kAlvieCrown);
     endingsSeen = save.unlockedEndings.toSet();
+    final outfitNames = save.unlockedOutfits;
+    unlockedOutfits = {
+      Outfit.classic,
+      ...Outfit.values.where((o) => outfitNames.contains(o.name)),
+    };
+    equippedOutfit = Outfit.values.firstWhere(
+      (o) => o.name == save.equippedOutfit && unlockedOutfits.contains(o),
+      orElse: () => Outfit.classic,
+    );
     _shakeScale = save.screenShakeScale;
     _reducedFlashing = save.reducedFlashing;
     _stats.clear();
@@ -375,6 +414,43 @@ class GameData extends ChangeNotifier {
 
   /// Which endings have been watched (by name), for REPLAY in Settings.
   late Set<String> endingsSeen;
+
+  late Set<Outfit> unlockedOutfits;
+  late Outfit equippedOutfit;
+
+  /// Returns true only the first time.
+  bool unlockOutfit(Outfit outfit) {
+    if (!unlockedOutfits.add(outfit)) return false;
+    save.unlockedOutfits = unlockedOutfits
+        .where((o) => o != Outfit.classic)
+        .map((o) => o.name)
+        .toList();
+    notifyListeners();
+    return true;
+  }
+
+  void equipOutfit(Outfit outfit) {
+    if (!unlockedOutfits.contains(outfit)) return;
+    equippedOutfit = outfit;
+    save.equippedOutfit = outfit == Outfit.classic ? null : outfit.name;
+    notifyListeners();
+  }
+
+  // MARK: Daily Special
+
+  bool get dailyClaimed {
+    save.refreshDailyChallenge(DateTime.now());
+    return save.dailyChallengeClaimed;
+  }
+
+  /// Serves today's special once: pays out and marks it claimed.
+  bool claimDaily(int reward) {
+    if (dailyClaimed) return false;
+    save.dailyChallengeClaimed = true;
+    addGold(reward);
+    return true;
+  }
+
   final Map<Stat, int> _stats = {};
 
   late double _musicVolume;
