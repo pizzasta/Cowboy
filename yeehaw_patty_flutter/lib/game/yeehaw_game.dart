@@ -843,6 +843,8 @@ class YeehawGame extends FlameGame {
   /// Everything a run touches, back to factory settings. Used by RIDE AGAIN,
   /// MENU and CASH OUT so nothing leaks from one run into the next.
   void _resetRunState() {
+    _secretBoss = 0;
+    _cartelGuards.clear();
     _rareKind = 0;
     _rareAge = 0;
     _rareWait = 150 + _rng.nextDouble() * 300;
@@ -1177,6 +1179,7 @@ class YeehawGame extends FlameGame {
           _enter(GameState.boss);
         }
       case WavePart.managersSpecial:
+        _updateSecretBoss(dt);
         if (boss == null || boss!.dead) {
           boss = null;
           _waveCleared();
@@ -3260,7 +3263,56 @@ class YeehawGame extends FlameGame {
   // Boss wave 1: The Manager's Special
   // ------------------------------------------------------------------
 
+  int _secretBoss = 0;
+  int _secretPhase = 0;
+  double _secretAttack = 0;
+  final List<Target> _cartelGuards = [];
+  String get _secretBossName => switch (_secretBoss) {
+    1 => 'BURGER CARTEL',
+    2 => 'DRIVE-THRU DEMON',
+    3 => 'FDA VIOLATION',
+    _ => "THE MANAGER'S SPECIAL",
+  };
+
+  void _updateSecretBoss(double dt) {
+    final t = boss;
+    if (_secretBoss == 0 || t == null || t.dead) return;
+    _secretAttack -= dt;
+    if (_secretAttack > 0) return;
+    _secretAttack = _secretBoss == 2 ? 1.8 : 2.8;
+    if (_secretBoss == 1) {
+      _cartelGuards.removeWhere((g) => g.dead || !targets.contains(g));
+      if (_cartelGuards.length < 2) {
+        final before = targets.length;
+        _spawn(TargetKind.classic);
+        if (targets.length > before) _cartelGuards.add(targets.last);
+      }
+    } else if (_secretBoss == 2) {
+      _lobDebris(_rng.nextBool() ? 'thrown_receipt' : 'thrown_bag',
+        size.x * 0.14, Offset(t.x, t.y));
+    } else {
+      _lobDebris(_secretPhase == 0 ? 'thrown_fries' : 'thrown_ranch_cup',
+        size.x * 0.12, Offset(t.x, t.y));
+    }
+  }
+
   void _announceBoss() {
+    _secretBoss = wave > finalWave && _rng.nextDouble() < 0.25
+        ? 1 + _rng.nextInt(3) : 0;
+    _secretPhase = 0;
+    _secretAttack = 1;
+    _cartelGuards.clear();
+    if (_secretBoss != 0) {
+      data.save.discover('boss.secret.$_secretBoss');
+      _announce(_secretBossName, switch (_secretBoss) {
+        1 => 'Clear the bodyguards first.',
+        2 => 'Your receipt is your problem.',
+        _ => 'This burger failed inspection.',
+      });
+      sound.play(Sfx.siren);
+      haptics.warning();
+      return;
+    }
     banners.add(
       GameBanner(
         wave == finalWave
@@ -3285,7 +3337,7 @@ class YeehawGame extends FlameGame {
     final t =
         _makeTarget(
             TargetKind.boss,
-            'boss_triple_decker',
+            _secretBoss == 3 ? 'fever_double' : 'boss_triple_decker',
             width,
             motion: Motion.road,
             hp: _bossHp,
@@ -3305,7 +3357,18 @@ class YeehawGame extends FlameGame {
   }
 
   void _damageBoss(Target t, Offset p) {
+    if (_secretBoss == 1 && _cartelGuards.any((g) => !g.dead && targets.contains(g))) {
+      popups.add(Popup('BODYGUARDS FIRST!', t.x, t.y - 35, size: 15));
+      haptics.tap();
+      return;
+    }
     t.hp -= 1;
+    if (_secretBoss == 3 && _secretPhase == 0 && t.hp <= _bossHp ~/ 2) {
+      _secretPhase = 1;
+      t.asset = 'fever_burger_alt';
+      _secretAttack = 0;
+      _announce('MUTATION DETECTED', 'Definitely not food safe.');
+    }
     score += 5 * multiplier;
     earnedBy[TargetKind.boss] =
         (earnedBy[TargetKind.boss] ?? 0) +
@@ -3324,7 +3387,16 @@ class YeehawGame extends FlameGame {
     _gust(4); // ...and the wind picks up the wreckage
     final reward = TargetKind.boss.reward;
     final points = reward.$1 * multiplier;
-    _addScore(points, reward.$2, Offset(t.x, t.y));
+    final secretBonus = _secretBoss == 0 ? 0 : 100 * _secretBoss;
+    _addScore(points, reward.$2 + secretBonus, Offset(t.x, t.y));
+    if (_secretBoss != 0) {
+      data.save.discover('boss.secret.$_secretBoss.defeated');
+      _announce('$_secretBossName DEFEATED', '+$secretBonus bonus base gold');
+      for (final guard in _cartelGuards) {
+        if (!guard.dead) guard.kill(DeathStyle.fade);
+      }
+      _cartelGuards.clear();
+    }
     _record(TargetKind.boss, points);
     data.bump(Stat.burgersBlasted);
     streak += 3;
