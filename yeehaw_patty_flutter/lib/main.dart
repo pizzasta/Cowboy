@@ -71,7 +71,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
   /// Auto-pause when the app goes to the background.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) game.pause();
+    game.appLifecycleChanged(state);
   }
 
   @override

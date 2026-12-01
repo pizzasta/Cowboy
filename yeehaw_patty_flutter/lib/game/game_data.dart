@@ -1,6 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'save_manager.dart';
+
 /// What kind of condiment decal a weapon leaves on a hit.
 enum SplatStyle { ketchup, mustard, none }
 
@@ -201,42 +203,50 @@ enum Stat {
 
 /// Everything saved on the device, via SharedPreferences. 100% offline.
 class GameData extends ChangeNotifier {
-  GameData._(this._prefs) {
-    highScore = _prefs.getInt(_kHighScore) ?? 0;
-    greasyGold = _prefs.getInt(_kGold) ?? 0;
-    final unlockedNames = _prefs.getStringList(_kUnlocked) ?? const <String>[];
+  GameData._(this.save) : _prefs = save.prefs {
+    _readAll();
+  }
+
+  /// (Re)loads everything from disk through the type-safe [SaveManager].
+  void _readAll() {
+    highScore = save.getInt(_kHighScore);
+    greasyGold = save.greasyGold;
+    final unlockedNames = save.getStringList(_kUnlocked);
     unlocked = {
       Weapon.rustySixShooter,
       ...Weapon.values.where((w) => unlockedNames.contains(w.name)),
     };
-    final equippedName = _prefs.getString(_kEquipped);
+    final equippedName = save.getString(_kEquipped);
     equipped = Weapon.values.firstWhere(
       (w) => w.name == equippedName && unlocked.contains(w),
       orElse: () => Weapon.rustySixShooter,
     );
-    final badgeNames = _prefs.getStringList(_kBadges) ?? const <String>[];
+    final badgeNames = save.unlockedAchievements;
     badges = Badge.values.where((b) => badgeNames.contains(b.name)).toSet();
-    _musicVolume = _prefs.getDouble(_kMusic) ?? 0.6;
-    _sfxVolume = _prefs.getDouble(_kSfx) ?? 1.0;
-    _haptics = _prefs.getBool(_kHaptics) ?? true;
-    _noShakeMode = _prefs.getBool(_kNoShake) ?? false;
-    hasSeenIntro = _prefs.getBool(_kSeenIntro) ?? false;
-    hasCompletedTutorial = _prefs.getBool(_kTutorial) ?? false;
-    hasUnlockedNightShift = _prefs.getBool(_kNightShift) ?? false;
-    final hatNames = _prefs.getStringList(_kHats) ?? const <String>[];
+    _musicVolume = save.banjoVolume;
+    _sfxVolume = save.splatVolume;
+    _haptics = save.phoneJiggle;
+    _noShakeMode = save.noShakeMode;
+    hasSeenIntro = save.hasSeenIntro;
+    hasCompletedTutorial = save.hasCompletedTutorial;
+    hasUnlockedNightShift = save.hasUnlockedNightShift;
+    final hatNames = save.unlockedHats;
     unlockedHats = Hat.values.where((h) => hatNames.contains(h.name)).toSet();
-    final hatName = _prefs.getString(_kEquippedHat);
+    final hatName = save.equippedHat;
     equippedHat = Hat.values
         .where((h) => h.name == hatName && unlockedHats.contains(h))
         .firstOrNull;
-    highestWave = _prefs.getInt(_kHighestWave) ?? 0;
-    runsCompleted = _prefs.getInt(_kRuns) ?? 0;
-    ratePromptDone = _prefs.getBool(_kRatePrompt) ?? false;
-    catPetRewarded = _prefs.getBool(_kCatPet) ?? false;
-    alvieCrowned = _prefs.getBool(_kAlvieCrown) ?? false;
-    endingsSeen = (_prefs.getStringList(_kEndings) ?? const <String>[]).toSet();
+    highestWave = save.getInt(_kHighestWave);
+    runsCompleted = save.completedRuns;
+    ratePromptDone = save.getBool(_kRatePrompt);
+    catPetRewarded = save.getBool(_kCatPet);
+    alvieCrowned = save.getBool(_kAlvieCrown);
+    endingsSeen = save.unlockedEndings.toSet();
+    _shakeScale = save.screenShakeScale;
+    _reducedFlashing = save.reducedFlashing;
+    _stats.clear();
     for (final s in Stat.values) {
-      _stats[s] = _prefs.getInt(_statKey(s)) ?? 0;
+      _stats[s] = save.getInt(_statKey(s));
     }
   }
 
@@ -274,6 +284,7 @@ class GameData extends ChangeNotifier {
   }
 
   void markEndingSeen(String name) {
+    save.discover('ending.$name');
     if (!endingsSeen.add(name)) return;
     _prefs.setStringList(_kEndings, endingsSeen.toList());
     notifyListeners();
@@ -312,9 +323,14 @@ class GameData extends ChangeNotifier {
     notifyListeners();
   }
 
-  static Future<GameData> load() async =>
-      GameData._(await SharedPreferences.getInstance());
+  static Future<GameData> load() async {
+    final save = await SaveManager.load();
+    save.refreshDailyChallenge(DateTime.now());
+    return GameData._(save);
+  }
 
+  /// Type-safe, versioned access to everything on disk.
+  final SaveManager save;
   final SharedPreferences _prefs;
 
   static const _kHighScore = 'yp.highScore';
@@ -395,6 +411,32 @@ class GameData extends ChangeNotifier {
     notifyListeners();
   }
 
+  late double _shakeScale;
+  late bool _reducedFlashing;
+
+  /// Screen shake strength, 0 (off) to 1 (full).
+  double get screenShakeScale => _shakeScale;
+  set screenShakeScale(double value) {
+    _shakeScale = value.clamp(0.0, 1.0);
+    save.screenShakeScale = _shakeScale;
+    notifyListeners();
+  }
+
+  /// Softer hit flashes and no FEVER-DREAM strobe.
+  bool get reducedFlashing => _reducedFlashing;
+  set reducedFlashing(bool value) {
+    _reducedFlashing = value;
+    save.reducedFlashing = value;
+    notifyListeners();
+  }
+
+  /// Settings > Reset All Progress (after the player confirms). Keeps settings.
+  Future<void> resetAllProgress() async {
+    await save.resetAllProgress();
+    _readAll();
+    notifyListeners();
+  }
+
   void markIntroSeen() {
     hasSeenIntro = true;
     _prefs.setBool(_kSeenIntro, true);
@@ -412,7 +454,8 @@ class GameData extends ChangeNotifier {
   }
 
   /// Banks a finished run. Returns true on a new high score.
-  bool recordRun({required int score, required int gold}) {
+  bool recordRun({required int score, required int gold, int wave = 0}) {
+    save.recordShiftScore(wave > 10 ? 'night' : 'day', score);
     greasyGold += gold < 0 ? 0 : gold;
     _prefs.setInt(_kGold, greasyGold);
     final isNew = score > highScore;

@@ -28,6 +28,9 @@ enum Sfx {
   westernWhistle('sfx_western_whistle'),
   recordScratch('sfx_record_scratch'),
   spaFlutes('sfx_spa_flutes'),
+  pickleTaunt('sfx_pickle_taunt'),
+  foilRip('sfx_foil_rip'),
+  boxPop('sfx_box_pop'),
   // Low-budget voice acting
   pattyYeehaw('vo_patty_yeehaw'),
   pattyEatMustard('vo_patty_eat_mustard'),
@@ -55,6 +58,8 @@ class SoundManager {
   AudioPlayer? _music;
   AudioPlayer? _fever;
   bool _musicWanted = false;
+  bool _musicHeld = false; // stopMusic() (cutscenes) until startMusic()
+  bool _suspended = false; // app in the background
   bool _feverOn = false;
 
   /// [assetList] is every asset path in the bundle (from the AssetManifest).
@@ -88,6 +93,7 @@ class SoundManager {
   bool has(String file) => _paths.containsKey(file);
 
   void play(Sfx sfx, {double volume = 1.0, double rate = 1.0}) {
+    if (_suspended) return;
     // Throttle: at most one of each sound every 60ms, so rapid thumb-tapping
     // can't distort or overrun Android's audio buffer.
     final now = DateTime.now().millisecondsSinceEpoch;
@@ -109,6 +115,8 @@ class SoundManager {
 
   void startMusic() {
     _musicWanted = true;
+    _musicHeld = false;
+    if (_suspended) return;
     final path = _paths[musicFile];
     if (path == null) return;
     _safely(() async {
@@ -160,7 +168,37 @@ class SoundManager {
   }
 
   /// Dead silence (the victory cutscene).
+  /// App backgrounded: pause every loop and cut any one-shot mid-play.
+  void suspend() {
+    if (_suspended) return;
+    _suspended = true;
+    _safely(() async {
+      await _music?.pause();
+      await _fever?.pause();
+      for (final v in _voices) {
+        await v.stop();
+      }
+    });
+  }
+
+  /// App foregrounded: bring back whichever loop was playing (if any).
+  void unsuspend() {
+    if (!_suspended) return;
+    _suspended = false;
+    if (!_musicWanted || _musicHeld) return;
+    _safely(() async {
+      if (_feverOn && _fever != null) {
+        await _fever!.resume();
+      } else if (_music != null) {
+        await _music!.resume();
+      } else {
+        startMusic();
+      }
+    });
+  }
+
   void stopMusic() {
+    _musicHeld = true;
     _safely(() async {
       await _fever?.stop();
       await _music?.pause();

@@ -151,4 +151,20 @@ void main() {
       expect(game.lostALife, isFalse);
     },
   );
+
+  test('backgrounding the app pauses the run without losing it', () async {
+    final game = await freshGame();
+    game.startRun();
+    game
+      ..score = 321
+      ..lives = 2;
+    game.appLifecycleChanged(AppLifecycleState.inactive);
+    expect(game.state, GameState.paused);
+    game.appLifecycleChanged(AppLifecycleState.resumed);
+    expect(game.state, GameState.paused); // waits for the player
+    expect(game.score, 321);
+    expect(game.lives, 2);
+    game.resume();
+    expect(game.state, GameState.playing);
+  });
 }

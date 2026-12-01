@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/animation.dart' show Curves;
 import 'package:flutter/painting.dart';
 
 /// Everything you can (or should not) shoot.
@@ -16,7 +17,22 @@ enum TargetKind {
   customer,
   debris,
   iceCreamMachine,
-  unplugSwitch;
+  unplugSwitch,
+
+  /// Slider Stampede: a takeout box that pops open into 3 fast mini sliders.
+  sliderBox,
+  miniSlider,
+
+  /// The 99¢ Special: small, quick, and worth bonus Greasy Gold.
+  ninetyNine;
+
+  /// Things that count as "burgers" for stats, combos and autofire.
+  bool get isBurger =>
+      this == classic ||
+      this == doubleBacon ||
+      this == boss ||
+      this == miniSlider ||
+      this == ninetyNine;
 
   /// (points, Greasy Gold)
   (int, int) get reward => switch (this) {
@@ -29,6 +45,9 @@ enum TargetKind {
     TargetKind.debris => (5, 0),
     TargetKind.unplugSwitch => (150, 10),
     TargetKind.ranch => (10, 1),
+    TargetKind.sliderBox => (5, 1),
+    TargetKind.miniSlider => (10, 1),
+    TargetKind.ninetyNine => (20, 1),
     TargetKind.salad ||
     TargetKind.customer ||
     TargetKind.iceCreamMachine => (0, 0),
@@ -52,7 +71,18 @@ enum Motion {
   fixed,
 }
 
-enum DeathStyle { pop, fling, wilt, fade }
+enum DeathStyle {
+  pop,
+  fling,
+  wilt,
+  fade,
+
+  /// The defeated sprite slumps, drops and fades (X eyes, tongue out).
+  slump,
+
+  /// The takeout box lid swings open, then the box fades.
+  boxOpen,
+}
 
 class Target {
   Target({
@@ -105,6 +135,17 @@ class Target {
   // Unplug switch
   int tapsTaken = 0;
 
+  // Pickle Taunt (classic burgers, near the top of their arc)
+  bool taunting = false;
+  bool tauntUsed = false;
+  double tauntT = 0;
+
+  /// Optional toothpick flag stuck in the bun (e.g. "99¢").
+  String? flag;
+
+  /// Which Slider Stampede box a mini slider came out of.
+  int group = 0;
+
   // Death animation
   DeathStyle? deathStyle;
   double deathT = 0;
@@ -117,6 +158,8 @@ class Target {
     DeathStyle.fling => 0.55,
     DeathStyle.wilt => 0.6,
     DeathStyle.fade => 0.5,
+    DeathStyle.slump => 0.85,
+    DeathStyle.boxOpen => 0.55,
     null => 0,
   };
 
@@ -155,6 +198,12 @@ class Target {
           drawAlpha *= 1 - t;
         case DeathStyle.fade:
           drawAlpha *= 1 - t;
+        case DeathStyle.slump:
+          dy += 90 * t * t;
+          rot *= 1 - t;
+          drawAlpha *= t < 0.55 ? 1 : 1 - (t - 0.55) / 0.45;
+        case DeathStyle.boxOpen:
+          drawAlpha *= t < 0.6 ? 1 : 1 - (t - 0.6) / 0.4;
       }
     }
     if (drawAlpha <= 0.01) return;
@@ -178,12 +227,89 @@ class Target {
         BlendMode.srcATop,
       );
     }
+    if (deathStyle == DeathStyle.boxOpen) {
+      _drawOpeningBox(canvas, image, w, h, paint);
+    } else {
+      canvas.drawImageRect(
+        image,
+        Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+        Rect.fromCenter(center: Offset.zero, width: w, height: h),
+        paint,
+      );
+    }
+    if (flag != null && !dead) _drawFlag(canvas, flag!, w, h, drawAlpha);
+    canvas.restore();
+  }
+
+  /// The closed box split in two: the lid (top 40%) swings open on its back hinge.
+  void _drawOpeningBox(
+    Canvas canvas,
+    ui.Image image,
+    double w,
+    double h,
+    Paint paint,
+  ) {
+    final iw = image.width.toDouble(), ih = image.height.toDouble();
+    const lidFrac = 0.42;
+    final open = Curves.easeOutBack.transform((deathT / 0.25).clamp(0.0, 1.0));
+    // Body
     canvas.drawImageRect(
       image,
-      Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
-      Rect.fromCenter(center: Offset.zero, width: w, height: h),
+      Rect.fromLTWH(0, ih * lidFrac, iw, ih * (1 - lidFrac)),
+      Rect.fromLTWH(-w / 2, -h / 2 + h * lidFrac, w, h * (1 - lidFrac)),
+      paint,
+    );
+    // Lid, hinged at its back-right corner
+    canvas.save();
+    canvas.translate(w / 2, -h / 2 + h * lidFrac);
+    canvas.rotate(open * 1.9); // the free end swings up and back
+    canvas.drawImageRect(
+      image,
+      Rect.fromLTWH(0, 0, iw, ih * lidFrac),
+      Rect.fromLTWH(-w, -h * lidFrac, w, h * lidFrac),
       paint,
     );
     canvas.restore();
+  }
+
+  static final Map<String, TextPainter> _flagText = {};
+
+  /// A toothpick through the top bun with a little paper flag.
+  void _drawFlag(Canvas canvas, String text, double w, double h, double alpha) {
+    final tp = _flagText.putIfAbsent(text, () {
+      return TextPainter(
+        text: TextSpan(
+          text: text,
+          style: const TextStyle(
+            fontFamily: 'Rye',
+            fontSize: 13,
+            color: Color(0xFFB80F0A),
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+    });
+    final base = Offset(w * 0.12, -h * 0.38);
+    final top = base + Offset(w * 0.06, -h * 0.55);
+    canvas.drawLine(
+      base,
+      top,
+      Paint()
+        ..color = Color.fromRGBO(222, 196, 140, alpha)
+        ..strokeWidth = 2.2,
+    );
+    final rect = Rect.fromLTWH(top.dx, top.dy, tp.width + 10, tp.height + 4);
+    canvas.drawRect(
+      rect,
+      Paint()..color = Color.fromRGBO(250, 244, 228, alpha),
+    );
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1
+        ..color = Color.fromRGBO(120, 90, 50, alpha),
+    );
+    tp.paint(canvas, top + const Offset(5, 2));
   }
 }

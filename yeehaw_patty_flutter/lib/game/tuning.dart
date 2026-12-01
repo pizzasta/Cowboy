@@ -84,6 +84,27 @@ class Tuning {
   static const int lettuceWigSalads = 5;
   static const int paperCrownWaves = 3;
 
+  // Burger mechanics
+  /// Pickle Taunt: how long a classic burger taunts at the top of its arc (s).
+  static const double tauntWindow = 0.7;
+
+  /// Upward speed (px/s) below which a rising burger starts its taunt.
+  static const double tauntApexSpeed = 60;
+
+  /// Burgers drift in slow motion while taunting (1 = normal speed).
+  static const double tauntHang = 0.35;
+  static const int pettyCritMultiplier = 2;
+  static const int pettyCritGold = 3;
+
+  /// Slider Stampede box: first wave, base spawn chance, sliders inside.
+  static const int sliderBoxFromWave = 4;
+  static const double sliderBoxChance = 0.06;
+  static const int slidersPerBox = 3;
+
+  /// The 99¢ Special: spawn chance (Wave 2+) and bonus Greasy Gold.
+  static const double ninetyNineChance = 0.05;
+  static const int ninetyNineGold = 4;
+
   // Secret endings
   static const int healthyEndingSalads =
       3; // salads in ONE run -> "Healthy Choices"

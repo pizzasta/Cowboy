@@ -22,7 +22,7 @@ You need the [Flutter SDK](https://docs.flutter.dev/get-started/install) (3.50 o
 cd yeehaw_patty_flutter
 flutter pub get
 flutter run            # pick an iPhone simulator, Android emulator or a plugged-in phone
-flutter test           # 8 tests: save data, the shop, badges, hats, stats, run counting, and booting to the title screen
+flutter test           # 20 tests: saves + migration, the state machine, endings, burger art hooks, shop, badges, hats and stats
 ```
 
 **Tip:** shaking only works on a real phone. Simulators, emulators and the web build automatically fall back to "TAP THE GUN 4 TIMES".
@@ -75,10 +75,13 @@ Without `key.properties`, release builds fall back to debug keys so `flutter run
 | Path | What it does |
 |---|---|
 | `lib/main.dart` | App entry. Portrait lock, Back-button handling, auto-pause when backgrounded, and wiring for every overlay. |
-| `lib/game/yeehaw_game.dart` | The game: waves, bosses, tutorial, HIGH NOON, FEVER-DREAM, clogging, ranch, ice cream machine, gamble, Night Shift and the HUD. |
-| `lib/game/components/` | Targets, particles, splats, banners, ranch globs, dust and the text renderer. |
+| `lib/game/game_state.dart` | The one `GameState` enum: `boot`, `intro`, `title`, `tutorial`, `playing`, `paused`, `boss`, `gamble`, `victory`, `gameOver`. |
+| `lib/game/yeehaw_game.dart` | The game: the state machine (`_enter`), waves, bosses, tutorial, HIGH NOON, FEVER-DREAM, clogging, ranch, ice cream machine, gamble, endings, Night Shift and the HUD. |
+| `lib/game/targets.dart` | Burger art hooks: each target's `normal` / `damaged` / `defeated` sprite, with graceful fallbacks. |
+| `lib/game/components/` | Targets (motion, taunts, toothpick flags, box opening), particles, stains, splats, banners, ranch globs, dust and the text renderer. |
 | `lib/game/tuning.dart` | **Every gameplay number in one place.** Tweak difficulty here. |
-| `lib/game/game_data.dart` | Saved data (high score, Greasy Gold, weapons, badges, settings, flags), the weapon catalog and the badges. |
+| `lib/game/save_manager.dart` | The only code that touches SharedPreferences: type-safe getters with defaults, versioned migration, and Reset All Progress. Old keys are never renamed. |
+| `lib/game/game_data.dart` | In-memory save state (high score, Greasy Gold, weapons, badges, hats, endings, settings), the weapon catalog and the badges. |
 | `lib/game/sound_manager.dart` | Sound and voice hooks. Missing files fail silently. |
 | `lib/game/sprite_loader.dart` | Asset-ready sprite loader. It uses your PNG or JPG if present and draws a labeled Canvas placeholder if not. |
 | `lib/ui/intro_overlay.dart` | First-launch lore cards. |
@@ -86,7 +89,8 @@ Without `key.properties`, release builds fall back to debug keys so `flutter run
 | `lib/ui/settings_overlay.dart` | Saloon-sign Settings. |
 | `lib/ui/drive_thru_gamble_overlay.dart` | The Supersize speaker. |
 | `lib/ui/death_receipt_overlay.dart` | The printing receipt, 1-star review and Share. |
-| `lib/ui/victory_ending_overlay.dart` | Wave 10 "Justice Was Served" and the Night Shift unlock. |
+| `lib/ui/victory_ending_overlay.dart` | All four endings: "Justice Was Served" plus the three secret ones. |
+| `lib/ui/intercom_banner.dart` | The crackling drive-thru intercom that talks at the start of each story wave. |
 | `lib/ui/weapon_shop_overlay.dart`, `badges_overlay.dart`, `pause_overlay.dart` | Shop, badges and pause. |
 
 ## What's in the game
@@ -107,17 +111,53 @@ Without `key.properties`, release builds fall back to debug keys so `flutter run
 
 **Core loop**
 - **Targets:** tap to quick-draw. Classic burgers (+10), Double Bacon Melts (2 taps, +25) and Golden Curly Fries (+50).
+
+<p align="center"><img src="docs/burgers.png" width="220" alt="The new burgers"></p>
+
+- **Pickle Taunt:** lobbed Classic burgers hang at the top of their arc for 0.7 s, stick out a pickle and go *NYEH!* Hit one mid-taunt for a **PETTY CRIT**: 2× points, +3 Greasy Gold and an X-eyed corpse.
+- **Foil-Wrapped Double Bacon Melt:** the first hit rips the foil (silver shards, "FOIL RIPPED!") and it panics; the second hit flattens it.
+- **Slider Stampede Box** (Wave 4+): a takeout box lobbed high. The lid flips open at the top of its arc, or sooner if you shoot it, and 3 fast mini sliders charge. A stampede can cost you at most one hat.
+- **99¢ Special** (Wave 2+): a small bargain burger with a toothpick flag that zips by. +4 bonus Greasy Gold.
 - **The Soggy Side Salad:** don't shoot it. It shows "REALLY? A SALAD?" and costs a hat.
 - **HIGH NOON:** a 10-hit streak gives 5 seconds of slow-mo, letterbox bars, sepia and 2× points.
 - **FEVER-DREAM:** the rare Ghost Pepper gives 7 seconds of a neon space-desert, a fiery border, googly-eyed swirling burgers, rainbow splats, banjo music and **×5**.
-- **Waves:** each wave is 24 seconds of regular play, then a boss. Bosses alternate:
-  - **The Manager's Special:** 15 taps on the Triple-Decker.
-  - **The Angry Customer:** shoot what she throws, never her. It fills the **CALMED DOWN** meter, and four hits on Patty fill the **COMPLAINT METER** and cost a hat.
+- **Waves:** 22 seconds each, getting faster every wave. Bosses on Waves 3, 5, 7, 9 and 10:
+  - **The Manager's Special** (3, 7, 10): the Triple-Decker, 15 / 20 / 25 hits.
+  - **The Angry Customer** (5, 9): shoot what she throws, never her. It fills the **CALMED DOWN** meter, and four hits on Patty fill the **COMPLAINT METER** and cost a hat.
+
+  | Wave | Spawn every | New this wave |
+  |---|---|---|
+  | 1 | 1.40 s | Classics, 1–2 salads |
+  | 2 | 1.25 s | Curly Fries, tumbleweeds, 99¢ Special |
+  | 3 | 1.15 s | Double Bacon Melt · **Manager's Special** |
+  | 4 | 1.05 s | Ranch packets, Ghost Pepper, Slider Stampede |
+  | 5 | 0.95 s | Faster salads · **Angry Customer** |
+  | 6 | 0.90 s | The soft-serve breach (ice cream machine, guaranteed) |
+  | 7 | 0.85 s | **Manager's Special** (20 hits) |
+  | 8 | 0.78 s | More ranch |
+  | 9 | 0.72 s | **Angry Customer** |
+  | 10 | 0.65 s | **The Triple-Decker, 25 hits** |
+  | 11+ | down to 0.45 s | Night Shift (endless, 2× gold) |
+
+- **Fair-play guardrails:** salads never spawn within 60 px of a burger; ranch swipes only scrub and never fire; clog, ranch and ice cream are kept at least 4 s apart; RIDE AGAIN resets everything, music speed included.
+
+**The 10-wave story**
+
+<p align="center">
+  <img src="docs/story_wave8.png" width="200" alt="Wave 8 sunset with the intercom">
+  <img src="docs/story_night.png" width="200" alt="Night Shift with the neon sign">
+</p>
+
+- **The intercom:** at the start of every wave a crackling speaker banner slides in for 2.5 s (it never blocks taps): *"Ma'am, you're holding up the line."* … *"Alvie has betrayed us."* … *"Empty the freezer. Give her everything."*
+- **The sun sets as you fight:** bright High Noon (Waves 1–3), warm Golden Hour (4–6), blood-orange Sunset (7–9), then Night Shift with a glowing neon DRIVE-THRU sign (10+).
+- **Alvie defects:** a glinting gold MANAGER badge from Wave 8. He trembles during bosses, hops and tips his hat in FEVER-DREAM, and dozes off (Zzz) if you stop shooting.
+
+**Juice:** hit-stop and white hit-flashes, topping bursts, decaying screen shake, Patty's recoil and aim tilt, brass shell casings that *tink* off the dirt, ketchup splats that grow with trigger pressure, drooping mustard arcs, the spatula's CLANG, condiment stains that slide down the scenery for 10 s, tumbleweeds that shatter into twigs, wind-blown litter, a wanted-board scoreboard that rattles dust when you're hit, and lost hats that fly to the HUD, get bitten and crumble.
 
 **The 5 tactile chaos features**
 1. **Shake to unclog:** sustained fire builds a **SAUCE PRESSURE** heat meter, which jams even the six-shooter. Then "CLOGGED! SHAKE THE BOTTLE!" appears: give the phone 5 firm shakes, with wet haptic thuds, sputtering drops and a "SPLAT-RELOAD!" burst. **No-Shake Mode** in Settings makes it 4 taps instead.
 2. **Ranch on the lens:** ranch packets fly at the camera. Pop one far away and it's harmless. Close up, 2–3 globs splat on the lens; scrub them with your thumb and they leave smudged streaks.
-3. **Ice cream machine broken:** a 15% chance per wave from Wave 3. A siren sounds, the machine drops in and starts spraying. Tap the red **UNPLUG!** switch 5 times. Hitting the ice cream instead freezes your weapon for 1.5 seconds.
+3. **Ice cream machine broken:** guaranteed on Wave 6 (the story's soft-serve breach), then a 15% chance per wave. A siren sounds, the machine drops in and starts spraying. Tap the red **UNPLUG!** switch 5 times. Hitting the ice cream instead freezes your weapon for 1.5 seconds.
 4. **Drive-thru speaker gamble:** shown after every boss.
    - **YES:** 2× burgers, faster, a red edge glow and **3× Greasy Gold**.
    - **NO:** "Suit yourself..." and a **Salad Revenge** wave of offended salads that block your shots.
@@ -132,6 +172,22 @@ Without `key.properties`, release builds fall back to debug keys so `flutter run
 - **KEEP BLASTING** rolls into Wave 11+ with your streak intact, under moonlit night lighting at 2× Greasy Gold.
 - **CASH OUT** banks the run and returns to the title screen.
 - **Replay:** "Replay Ending" appears in Settings once you've unlocked it.
+
+**Three secret endings**
+
+<p align="center">
+  <img src="docs/ending_healthy.png" width="180" alt="Healthy Choices ending">
+  <img src="docs/ending_alvie.png" width="180" alt="Alvie Takes Over ending">
+  <img src="docs/ending_flawless.png" width="180" alt="Flawless Order ending">
+</p>
+
+| Ending | How | Reward |
+|---|---|---|
+| **Healthy Choices** (joke) | Shoot 3 salads in one run | Spa flutes, the Soggy Lettuce Wig, and **TRAITOR TO THE DRIVE-THRU** stamped on the receipt |
+| **Alvie Takes Over** | Clear Wave 10 after petting Alvie 10 times that run | Night Shift + a tiny golden crown on Alvie, forever |
+| **Flawless Order** (true) | Clear Wave 10 without losing a hat or shooting a salad | Night Shift + the gold **Perfect Order** badge |
+
+Each one plays its own title cards, then slowly pans across its illustration before the stamp lands. Found endings get their own replay button in Settings.
 
 **Badges:** No Salads Allowed, Burger Brawler, Manager's Badge, Certified Ketchup Shaker, and a secret one.
 
@@ -152,7 +208,7 @@ Without `key.properties`, release builds fall back to debug keys so `flutter run
   |---|---|
   | Paper Fast-Food Crown | Survive 3 waves without shooting a salad |
   | Tin Foil Hat | Survive a Hot Sauce Hallucination without losing a hat |
-  | Soggy Lettuce Wig | Shoot 5 salads total (the badge of shame) |
+  | Soggy Lettuce Wig | Shoot 5 salads total, or 3 in one run (the badge of shame) |
 
 - **Employee of the Month stats wall:** **STATS** on the title screen opens a crooked corkboard with Alvie's Polaroid. It tracks lifetime Burgers Blasted, Salads Disrespected, Public Phone Shakes, Ranch Globs Wiped, Highest Wave and High Score.
 - **Drive-Thru iPad rate prompt:** after your 4th completed run, a POS tablet swivels in: *"It's just gonna ask you a quick question..."*
@@ -178,9 +234,13 @@ Main art: `bg_desert_sunset`, `bg_fever`, `patty_idle`, `patty_shoot`, `title_pa
 
 Weapons and effects: `weapon_ketchup_cannon`, `weapon_mustard_repeater`, `splat_ketchup`, `splat_mustard`, `flying_pickle`, `flying_lettuce`, `flying_cheese`, `thrown_receipt`, `thrown_bag`, `thrown_ranch_cup`, `thrown_fries`, `badge_no_salads`, `badge_burger_brawler`, `badge_manager`.
 
+Burgers: `burger_taunt`, `burger_taunt_damaged`, `burger_taunt_defeated`, `burger_foil`, `burger_foil_damaged`, `burger_foil_defeated`, `slider_box` (the lid animation is cut from this one image), `slider_mini`. Map new looks in `lib/game/targets.dart`.
+
+Endings: `ending_healthy.jpg`, `ending_alvie.jpg`, `ending_flawless.jpg`, `badge_perfect_order`.
+
 Polish-pack art: `hat_paper_crown`, `hat_tin_foil`, `hat_lettuce_wig` (drawn on Patty), `hat_icon_*` (shop portraits), `alvie_polaroid`, `alvie_peek`.
 
-**Still placeholders** (send art and they swap in): `badge_cat_petter`, `weapon_golden_spatula`, `event_ice_cream_machine`, `unplug_switch`, `splat_ranch_lens`, `thrown_ice_cream`, `thrown_bolt`, `drive_thru_speaker`, `badge_ketchup_shaker`.
+**Still placeholders** (send art and they swap in): `fx_foil`, `fx_twig`, `fx_casing`, `badge_cat_petter`, `weapon_golden_spatula`, `event_ice_cream_machine`, `unplug_switch`, `splat_ranch_lens`, `thrown_ice_cream`, `thrown_bolt`, `drive_thru_speaker`, `badge_ketchup_shaker`.
 
 ## Sound and voice: `assets/audio/`
 
@@ -203,6 +263,12 @@ Use `.wav`, `.mp3`, `.m4a`, `.ogg` or `.aac`. Missing files are silently skipped
 | `sfx_western_whistle`, `sfx_record_scratch` | The Wave 10 ending |
 | `sfx_alvie_meow` | Tiny garbled cowboy meow when you pet Alvie, unlock a weapon or hat, or earn a badge |
 | `sfx_tip_jar` | Alvie becomes Employee of the Month |
+| `sfx_radio_click` | The intercom keys up at the start of each wave |
+| `sfx_casing_tink` | Brass shell casings bouncing off the dirt (six-shooter) |
+| `sfx_spa_flutes` | The Healthy Choices ending |
+| `sfx_pickle_taunt` | A classic burger's *NYEH!* |
+| `sfx_foil_rip` | Double Bacon foil ripping |
+| `sfx_box_pop` | A Slider Stampede box popping open |
 | `vo_patty_yeehaw`, `vo_patty_eat_mustard` | Patty entering FEVER-DREAM ("YEE-HAW!", "EAT MUSTARD, YOU PATTY!") |
 | `vo_karen_manager`, `vo_karen_unacceptable` | The Angry Customer ("I WANT TO SPEAK TO THE FRONTIER MANAGER!", "THIS IS UNACCEPTABLE!") |
 
@@ -212,10 +278,19 @@ This jumps straight to any scene:
 
 ```bash
 flutter run --dart-define=YP_DEMO=victory
-# also: night, gamble, customer, machine, fever, receipt, stats, alvie, shop_hats, hats, battery, rate
+# also: night, gamble, customer, machine, fever, receipt, stats, alvie, shop_hats, hats, battery, rate,
+#       action, clog, ranch, wave1..wave10, burgers, burger_showcase,
+#       ending_healthy, ending_alvie, ending_flawless
 ```
 
 It's off in normal builds.
+
+## Saves, settings and the app lifecycle
+
+- **Non-destructive saves:** every key that ever shipped keeps its name. `SaveManager` reads everything type-safely (a corrupted value falls back to its default instead of crashing) and migrates old saves in place (`yp.saveVersion`, currently 2).
+- **Saved:** intro/tutorial/Night Shift flags, completed runs, Greasy Gold, weapons, hats, outfits (reserved), badges, endings, Handbook discoveries (the first time you see each target or ending), daily-challenge date + claimed flag, best score per shift (`day`, `night`), lifetime stats, and the settings below.
+- **Settings:** Banjo Intensity, Splat Volume, Phone Jiggle (haptics), No-Shake Mode, **Screen Shake** (0–100%) and **Reduced Flashing**. **Reset All Progress** at the bottom of Settings asks twice and keeps your settings.
+- **Backgrounding:** a call, notification shade or app switch pauses the run, silences the music and stops the accelerometer. Nothing is lost; you come back to the Pause menu.
 
 ## App Store / Google Play notes
 

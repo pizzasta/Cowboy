@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/widgets.dart' show AppLifecycleState;
+
 import 'package:flame/game.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter/services.dart';
@@ -9,30 +11,17 @@ import 'package:battery_plus/battery_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 
+export 'game_state.dart';
+
 import 'components/effects.dart';
 import 'components/game_text.dart';
-import 'components/target.dart';
+import 'targets.dart';
 import 'game_data.dart';
+import 'game_state.dart';
 import 'haptics.dart';
 import 'sound_manager.dart';
 import 'sprite_loader.dart';
 import 'tuning.dart';
-
-/// The single source of truth for where the game is. Every screen change
-/// goes through [YeehawGame._enter], so overlays can never stack and timers,
-/// sensors and music never keep running where they shouldn't.
-enum GameState {
-  boot,
-  intro,
-  title,
-  tutorial,
-  playing,
-  paused,
-  boss,
-  gamble,
-  victory,
-  gameOver,
-}
 
 enum WavePart { regular, bossWarning, managersSpecial, angryCustomer, cleared }
 
@@ -244,6 +233,11 @@ class YeehawGame extends FlameGame {
   final List<HatFlight> hatFlights = [];
   final List<Offset> _dustQueue = [];
 
+  // Burger mechanics
+  final List<Target> _spawnQueue = []; // targets born mid-update (mini sliders)
+  final Set<int> _stampedesThatHit = {};
+  int _nextGroup = 1;
+
   // Secret endings
   Ending ending = Ending.justice;
   int alviePetsThisRun = 0;
@@ -286,6 +280,7 @@ class YeehawGame extends FlameGame {
   final List<Badge> badgesThisRun = [];
   final Map<TargetKind, int> kills = {};
   final Map<TargetKind, int> earnedBy = {};
+  int pettyCrits = 0;
   int saladsShot = 0,
       ranchOnLens = 0,
       customersShot = 0,
@@ -360,6 +355,87 @@ class YeehawGame extends FlameGame {
       return;
     }
     switch (demo) {
+      case 'burger_showcase':
+        // Every new burger state, parked in place for a screenshot.
+        _beginWave(2);
+        intercom.value = null;
+        banners.clear();
+        spawnTimer = 999;
+        Target park(
+          String asset,
+          double width,
+          double fx,
+          double fy, {
+          TargetKind kind = TargetKind.classic,
+          String? flag,
+        }) {
+          final t =
+              _makeTarget(kind, asset, size.x * width, motion: Motion.fixed)
+                ..x = size.x * fx
+                ..baseY = size.y * fy
+                ..y = size.y * fy
+                ..flag = flag;
+          targets.add(t);
+          return t;
+        }
+        park('burger_taunt', 0.3, 0.27, 0.24).taunting = true;
+        popups.add(
+          Popup(
+            '*NYEH!*',
+            size.x * 0.27,
+            size.y * 0.17,
+            size: 15,
+            font: GameText.deadpan,
+          ),
+        );
+        park('burger_foil', 0.3, 0.73, 0.24, kind: TargetKind.doubleBacon);
+        park(
+          'burger_foil_damaged',
+          0.32,
+          0.27,
+          0.4,
+          kind: TargetKind.doubleBacon,
+        );
+        popups.add(
+          Popup(
+            'FOIL RIPPED!',
+            size.x * 0.27,
+            size.y * 0.33,
+            color: const Color(0xFFE0E6F5),
+            size: 18,
+          ),
+        );
+        park(
+          'burger_classic',
+          0.17,
+          0.73,
+          0.41,
+          kind: TargetKind.ninetyNine,
+          flag: '99¢',
+        );
+        park('slider_box', 0.26, 0.3, 0.56, kind: TargetKind.sliderBox);
+        for (var i = 0; i < 3; i++) {
+          park(
+            'slider_mini',
+            0.12,
+            0.58 + i * 0.13,
+            0.56,
+            kind: TargetKind.miniSlider,
+          );
+        }
+      case 'burgers':
+      case 'burgers_auto':
+        _beginWave(5);
+        _demoAutoFire = demo == 'burgers_auto';
+        for (final k in [
+          TargetKind.classic,
+          TargetKind.classic,
+          TargetKind.sliderBox,
+          TargetKind.ninetyNine,
+          TargetKind.doubleBacon,
+        ]) {
+          _spawn(k);
+        }
       case 'ending_healthy':
         wave = 4;
         score = 410;
@@ -673,6 +749,7 @@ class YeehawGame extends FlameGame {
     badgesThisRun.clear();
     kills.clear();
     earnedBy.clear();
+    pettyCrits = 0;
     saladsShot = ranchOnLens = customersShot = complaintsTotal = unclogs =
         freezes = 0;
     customerCalmed = false;
@@ -680,6 +757,8 @@ class YeehawGame extends FlameGame {
     _ratePromptIn = null;
     stains.clear();
     scraps.clear();
+    _spawnQueue.clear();
+    _stampedesThatHit.clear();
     ending = Ending.justice;
     alviePetsThisRun = 0;
     lostALife = false;
@@ -728,6 +807,32 @@ class YeehawGame extends FlameGame {
   void resume() {
     if (state != GameState.paused) return;
     _enter(_resumeTo);
+  }
+
+  /// Settings > Reset All Progress (confirmed): a brand-new save, settings kept.
+  Future<void> resetAllProgress() async {
+    await data.resetAllProgress();
+    _resetRunState();
+    alvieCool = false;
+    _enter(GameState.title);
+    _announce('PROGRESS RESET.', 'Fresh apron. Same grudge.');
+  }
+
+  /// The app went to the background (call, notification shade, app switcher):
+  /// pause the run, silence the loops and stop the accelerometer. Nothing about
+  /// the run itself is lost; coming back shows the Pause menu.
+  void appLifecycleChanged(AppLifecycleState lifecycle) {
+    switch (lifecycle) {
+      case AppLifecycleState.inactive:
+      case AppLifecycleState.paused:
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.detached:
+        pause();
+        _stopShakeSensor();
+        sound.suspend();
+      case AppLifecycleState.resumed:
+        sound.unsuspend();
+    }
   }
 
   void quitToMenu() {
@@ -988,7 +1093,7 @@ class YeehawGame extends FlameGame {
 
   /// CASH OUT: bank the run and ride home to the title screen.
   void cashOut() {
-    data.recordRun(score: score, gold: goldEarned);
+    data.recordRun(score: score, gold: goldEarned, wave: wave);
     data.completeRun();
     quitToMenu();
   }
@@ -1471,7 +1576,9 @@ class YeehawGame extends FlameGame {
   }
 
   String? _feverAsset(TargetKind kind) => switch (kind) {
-    TargetKind.classic => 'fever_burger',
+    TargetKind.classic ||
+    TargetKind.miniSlider ||
+    TargetKind.ninetyNine => 'fever_burger',
     TargetKind.doubleBacon => 'fever_burger_alt',
     TargetKind.boss => 'fever_double',
     _ => null,
@@ -1537,6 +1644,13 @@ class YeehawGame extends FlameGame {
     if (wave >= 2 && pick(0.05)) return _spawn(TargetKind.tumbleweed);
     if (pick(saladChance)) return _spawn(TargetKind.salad);
     if (wave >= 2 && pick(0.08)) return _spawn(TargetKind.curlyFry);
+    if (wave >= 2 && pick(Tuning.ninetyNineChance)) {
+      return _spawn(TargetKind.ninetyNine);
+    }
+    if (wave >= Tuning.sliderBoxFromWave &&
+        pick(wave >= 7 ? 0.1 : Tuning.sliderBoxChance)) {
+      return _spawn(TargetKind.sliderBox);
+    }
     if (wave >= 3 && pick(wave >= 7 ? 0.3 : 0.18)) {
       return _spawn(TargetKind.doubleBacon);
     }
@@ -1544,9 +1658,7 @@ class YeehawGame extends FlameGame {
   }
 
   bool _isBurgerish(Target t) =>
-      t.kind == TargetKind.classic ||
-      t.kind == TargetKind.doubleBacon ||
-      t.kind == TargetKind.boss;
+      t.kind.isBurger || t.kind == TargetKind.sliderBox;
 
   /// Salads drift into the natural tapping lane, but never within 60px of a
   /// burger, so every salad hit is the player's own greedy thumb.
@@ -1565,13 +1677,14 @@ class YeehawGame extends FlameGame {
   }
 
   void _spawn(TargetKind kind) {
+    data.save.discover('target.${kind.name}'); // Handbook: first sighting
     final w = size.x, h = size.y;
     final fromLeft = _rng.nextBool();
     switch (kind) {
       case TargetKind.classic:
       case TargetKind.doubleBacon:
         final isDouble = kind == TargetKind.doubleBacon;
-        final asset = isDouble ? 'burger_double_bacon' : 'burger_classic';
+        final asset = TargetSprites.of(kind).normal;
         final width = w * (isDouble ? 0.3 : 0.25);
         // Double Bacon Melts stomp down the road; classics mostly arc across the sky.
         final roadRun = isDouble
@@ -1595,23 +1708,24 @@ class YeehawGame extends FlameGame {
             ..scale = t.minScale;
           targets.add(t);
         } else {
-          const gravity = 420.0;
           final t = _makeTarget(
             kind,
             asset,
             width,
             motion: Motion.lob,
             hp: isDouble ? 2 : 1,
-          )..gravity = gravity;
-          final x0 = fromLeft ? -width * 0.6 : w + width * 0.6;
-          final y0 = h * rand(0.2, 0.42);
-          final flight = 3.7 / _speed / pace;
-          final x1 = w * rand(0.22, 0.78);
+          );
+          // Same flight time as before, but the peak is always on screen
+          // (that's where classics do their Pickle Taunt).
+          _launchLob(
+            t,
+            x0: fromLeft ? -width * 0.6 : w + width * 0.6,
+            y0: h * rand(0.3, 0.45),
+            x1: w * rand(0.22, 0.78),
+            apexY: _safeTop + h * rand(0.2, 0.32),
+            flight: 3.7 / _speed / pace,
+          );
           t
-            ..x = x0
-            ..y = y0
-            ..vx = (x1 - x0) / flight
-            ..vy = (groundY - y0 - 0.5 * gravity * flight * flight) / flight
             ..spin =
                 (_rng.nextBool() ? 1 : -1) *
                 rand(0.6, 1.5) // slow, goofy spin
@@ -1709,6 +1823,39 @@ class YeehawGame extends FlameGame {
           ..x = fromLeft ? -width : w + width
           ..y = t.baseY;
         targets.add(t);
+      case TargetKind.sliderBox:
+        // A takeout box lobbed high: pops open at the top of its arc (or when shot).
+        final width = w * 0.24;
+        final t = _makeTarget(kind, 'slider_box', width, motion: Motion.lob);
+        _launchLob(
+          t,
+          x0: fromLeft ? -width * 0.6 : w + width * 0.6,
+          y0: h * rand(0.35, 0.48),
+          x1: w * rand(0.3, 0.7),
+          apexY: _safeTop + h * rand(0.14, 0.26),
+          flight: 3.4 / _speed / pace,
+        );
+        t
+          ..spin = (fromLeft ? 1 : -1) * 0.8
+          ..z = 12;
+        targets.add(t);
+      case TargetKind.ninetyNine:
+        // The 99¢ Special: a small bargain burger that zips past. Bonus gold.
+        final width = w * 0.17;
+        final t = _makeTarget(kind, 'burger_classic', width, motion: Motion.zip)
+          ..speed = w / rand(1.6, 2.1) * (fromLeft ? 1 : -1) * pace
+          ..baseY = h * rand(0.3, 0.5)
+          ..amplitude = 18
+          ..frequency = 5
+          ..z = 13
+          ..flag = '99¢';
+        t
+          ..x = fromLeft ? -width : w + width
+          ..y = t.baseY
+          ..spin = 0;
+        targets.add(t);
+      case TargetKind.miniSlider:
+        break; // born from a Slider Stampede box
       case TargetKind.boss:
         _spawnBoss();
       case TargetKind.customer:
@@ -1763,10 +1910,29 @@ class YeehawGame extends FlameGame {
           t.z = 2 + p * 10;
           if (p >= 1) _reachedPatty(t);
         case Motion.lob:
-          t.vy += t.gravity * dt;
-          t.x += t.vx * dt;
-          t.y += t.vy * dt;
-          t.rotation += t.spin * dt;
+          // Pickle Taunt: classics hang at the top of their arc and stick a pickle out.
+          if (t.kind == TargetKind.classic &&
+              !t.tauntUsed &&
+              t.vy > -Tuning.tauntApexSpeed &&
+              state != GameState.tutorial) {
+            _startTaunt(t);
+          }
+          if (t.kind == TargetKind.sliderBox && t.vy >= 0) {
+            _popSliderBox(t, shot: false); // pops open mid-air
+            continue;
+          }
+          final hang = t.taunting ? Tuning.tauntHang : 1.0;
+          if (t.taunting) {
+            t.tauntT -= dt;
+            t.rotation = math.sin(t.age * 16) * 0.2;
+            t.scale = 1 + 0.07 * math.sin(t.age * 22);
+            if (t.tauntT <= 0) _endTaunt(t);
+          } else {
+            t.rotation += t.spin * dt;
+          }
+          t.vy += t.gravity * dt * hang;
+          t.x += t.vx * dt * hang;
+          t.y += t.vy * dt * hang;
           if (t.vy > 0 && t.y >= groundY) _reachedPatty(t);
           if (t.x < -400 || t.x > w + 400) {
             t.dead = true; // off-screen cleanup
@@ -1847,7 +2013,172 @@ class YeehawGame extends FlameGame {
         t.swirlY *= 0.9;
       }
     }
-    targets.removeWhere((t) => t.finished);
+    targets.removeWhere((t) => t.finished); // off-screen / finished cleanup
+    if (_spawnQueue.isNotEmpty) {
+      targets.addAll(_spawnQueue);
+      _spawnQueue.clear();
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Burger mechanics: Pickle Taunt, Foil Rip, Slider Stampede, 99¢ Special
+  // ------------------------------------------------------------------
+
+  /// Throws [t] on a ballistic arc from (x0, y0) that peaks at [apexY] and
+  /// lands on the ground at x1 after exactly [flight] seconds.
+  void _launchLob(
+    Target t, {
+    required double x0,
+    required double y0,
+    required double x1,
+    required double apexY,
+    required double flight,
+  }) {
+    final rise = math.max(20.0, y0 - apexY);
+    final fall = math.max(20.0, groundY - apexY);
+    final g = math
+        .pow((math.sqrt(2 * rise) + math.sqrt(2 * fall)) / flight, 2)
+        .toDouble();
+    t
+      ..gravity = g
+      ..x = x0
+      ..y = y0
+      ..vx = (x1 - x0) / flight
+      ..vy = -math.sqrt(2 * g * rise);
+  }
+
+  /// Below the HUD and the intercom banner.
+  double get _safeTop => _hudTop + 40;
+
+  void _startTaunt(Target t) {
+    t
+      ..tauntUsed = true
+      ..taunting = true
+      ..tauntT = Tuning.tauntWindow;
+    if (!isFever) t.asset = TargetSprites.pickleTaunt.normal;
+    popups.add(
+      Popup('*NYEH!*', t.x, t.y - 46, size: 15, font: GameText.deadpan),
+    );
+    sound.play(Sfx.pickleTaunt, volume: 0.7);
+  }
+
+  void _endTaunt(Target t) {
+    t
+      ..taunting = false
+      ..scale = 1;
+    _applyLook(t);
+  }
+
+  /// Tapped mid-taunt: PETTY CRIT. Double points, bonus gold, and a very sad burger.
+  void _pettyCrit(Target t, Offset p) {
+    t.taunting = false;
+    pettyCrits += 1;
+    popups.add(
+      Popup(
+        'PETTY CRIT!',
+        t.x,
+        t.y - 60,
+        color: const Color(0xFFFFCC4D),
+        size: 28,
+      ),
+    );
+    sound.play(Sfx.highNoonWhistle, volume: 0.5, rate: 1.4);
+    haptics.bossHit();
+    _shakeLight(5);
+    _destroy(
+      t,
+      p,
+      pointsMult: Tuning.pettyCritMultiplier,
+      bonusGold: Tuning.pettyCritGold,
+      corpse: TargetSprites.pickleTaunt.defeated,
+    );
+  }
+
+  /// Double Bacon, hit 1: the foil rips off and the burger panics.
+  void _ripFoil(Target t, Offset p) {
+    t.cracked = true;
+    t.hp -= 1;
+    t.lookAsset = TargetSprites.of(t.kind).assetFor(TargetLook.damaged);
+    _applyLook(t);
+    t.freeze = 0.04; // hit-stop
+    t.flash = _hitFlash;
+    t.progress = math.max(0, t.progress - weapon.knockback);
+    if (t.motion == Motion.lob) t.vy -= weapon.knockback * 3000;
+    for (var i = 0; i < 12 && debris.length < 200; i++) {
+      debris.add(
+        Debris(
+          art['fx_foil'],
+          t.x + rand(-20, 20),
+          t.y + rand(-20, 20),
+          size.x * rand(0.03, 0.06),
+          speedMin: 220,
+          speedMax: 620,
+          angleMin: 0,
+          angleMax: math.pi,
+        ),
+      );
+    }
+    _weaponSplat(p, 0.5);
+    popups.add(
+      Popup(
+        'FOIL RIPPED!',
+        t.x,
+        t.y - 34,
+        color: const Color(0xFFE0E6F5),
+        size: 20,
+      ),
+    );
+    sound.play(Sfx.foilRip, volume: 0.8);
+    sound.play(Sfx.burgerSplat, volume: 0.5, rate: 1.2);
+    haptics.splat();
+  }
+
+  /// Slider Stampede: the box pops open and 3 fast mini sliders charge Patty.
+  void _popSliderBox(Target t, {required bool shot}) {
+    if (t.dead) return;
+    if (shot) {
+      final reward = t.kind.reward;
+      _addScore(reward.$1 * multiplier, reward.$2, Offset(t.x, t.y));
+      _record(t.kind, reward.$1 * multiplier);
+    }
+    t.rotation = 0;
+    t.kill(DeathStyle.boxOpen);
+    popups.add(
+      Popup('POP!', t.x, t.y - 40, color: const Color(0xFFFF3B1F), size: 34),
+    );
+    sound.play(Sfx.boxPop);
+    _spray(
+      'soft_dot',
+      Offset(t.x, t.y),
+      8,
+      size.x * 0.05,
+      80,
+      240,
+      tint: const Color(0xFFEDE3CF),
+    );
+    final group = _nextGroup++;
+    final width = size.x * 0.13;
+    for (var i = 0; i < Tuning.slidersPerBox; i++) {
+      const gravity = 520.0;
+      final m = _makeTarget(
+        TargetKind.miniSlider,
+        'slider_mini',
+        width,
+        motion: Motion.lob,
+      )..gravity = gravity;
+      final flight = rand(1.5, 1.9) / _speed / pace;
+      final x1 = size.x * (0.3 + 0.2 * i) + rand(-20, 20);
+      m
+        ..x = t.x + (i - 1) * width * 0.6
+        ..y = t.y
+        ..vx = (x1 - t.x) / flight
+        ..vy = (groundY - t.y - 0.5 * gravity * flight * flight) / flight
+        ..spin = rand(-4, 4)
+        ..z = 13
+        ..group = group
+        ..tauntUsed = true;
+      _spawnQueue.add(m);
+    }
   }
 
   void _reachedPatty(Target t) {
@@ -1856,6 +2187,12 @@ class YeehawGame extends FlameGame {
       // Tutorial burgers get a do-over instead of costing a hat.
       t.kill(DeathStyle.fade);
       if (tutorialStep == 1) _startTutorialStep(1);
+      return;
+    }
+    if (t.kind == TargetKind.miniSlider && !_stampedesThatHit.add(t.group)) {
+      // The stampede already got her once: the rest just splat.
+      t.kill();
+      _splat('splat_ketchup', Offset(t.x, groundY), 0.6);
       return;
     }
     switch (t.kind) {
@@ -2121,7 +2458,11 @@ class YeehawGame extends FlameGame {
       case TargetKind.boss:
         _damageBoss(t, p);
       case TargetKind.doubleBacon when !t.cracked:
-        _crack(t, p);
+        _ripFoil(t, p);
+      case TargetKind.classic when t.taunting:
+        _pettyCrit(t, p);
+      case TargetKind.sliderBox:
+        _popSliderBox(t, shot: true);
       case TargetKind.ranch:
         if (t.progress < Tuning.ranchSafeProgress) {
           _destroy(t, p, label: 'RANCH AVERTED.');
@@ -2142,8 +2483,18 @@ class YeehawGame extends FlameGame {
         _freezeWeapon('YOU HIT THE ICE CREAM.');
       case TargetKind.unplugSwitch:
         _tapUnplug(t);
-      case TargetKind.classic:
       case TargetKind.doubleBacon:
+        _destroy(t, p, corpse: TargetSprites.of(t.kind).defeated);
+      case TargetKind.ninetyNine:
+        _destroy(
+          t,
+          p,
+          bonusGold: Tuning.ninetyNineGold,
+          label: '99¢ SPECIAL! +${Tuning.ninetyNineGold} GOLD',
+        );
+      case TargetKind.miniSlider:
+        _destroy(t, p, corpse: TargetSprites.of(t.kind).defeated);
+      case TargetKind.classic:
       case TargetKind.curlyFry:
       case TargetKind.tumbleweed:
       case TargetKind.ghostPepper:
@@ -2175,24 +2526,6 @@ class YeehawGame extends FlameGame {
     );
   }
 
-  void _crack(Target t, Offset p) {
-    t.cracked = true;
-    t.hp -= 1;
-    t.tint = const Color(0xFFFF8C33);
-    t.tintAmount = 0.3;
-    t.freeze = 0.04; // hit-stop
-    t.flash = 1;
-    t.progress = math.max(0, t.progress - weapon.knockback);
-    if (t.motion == Motion.lob) t.vy -= weapon.knockback * 3000;
-    _toppingBurst(p);
-    _weaponSplat(p, 0.6);
-    popups.add(
-      Popup('CRACKED', t.x, t.y - 30, color: const Color(0xFFFFCC4D), size: 18),
-    );
-    sound.play(Sfx.burgerSplat, volume: 0.6, rate: 1.2);
-    haptics.splat();
-  }
-
   /// 4-6 toppings burst outward and arc off the bottom of the screen.
   void _toppingBurst(Offset p) {
     final n = 4 + _rng.nextInt(3);
@@ -2208,14 +2541,19 @@ class YeehawGame extends FlameGame {
     }
   }
 
-  void _destroy(Target t, Offset p, {String? label}) {
+  void _destroy(
+    Target t,
+    Offset p, {
+    String? label,
+    int pointsMult = 1,
+    int bonusGold = 0,
+    String? corpse,
+  }) {
     final reward = t.kind.reward;
-    final points = reward.$1 * multiplier;
-    _addScore(points, reward.$2, Offset(t.x, t.y));
+    final points = reward.$1 * multiplier * pointsMult;
+    _addScore(points, reward.$2 + bonusGold, Offset(t.x, t.y));
     _record(t.kind, points);
-    if (t.kind == TargetKind.classic || t.kind == TargetKind.doubleBacon) {
-      data.bump(Stat.burgersBlasted);
-    }
+    if (t.kind.isBurger) data.bump(Stat.burgersBlasted);
     streak += 1;
     if (t.kind == TargetKind.tumbleweed) {
       // Shatters into dozens of tumbling twigs, scattered the way the shot was going.
@@ -2260,6 +2598,11 @@ class YeehawGame extends FlameGame {
       _shakeLight(9);
       t.flingDir = p.dx < size.x / 2 ? -1 : 1;
       t.kill(DeathStyle.fling);
+    } else if (corpse != null && !isFever) {
+      // X eyes, tongue out: the defeated sprite slumps and fades.
+      t.asset = corpse;
+      t.rotation = 0;
+      t.kill(DeathStyle.slump);
     } else {
       t.kill();
     }
@@ -2450,7 +2793,7 @@ class YeehawGame extends FlameGame {
     if (!shotASalad && score >= Tuning.noSaladsBadgeScore) {
       _earn(Badge.noSaladsAllowed, announce: false);
     }
-    final isNew = data.recordRun(score: score, gold: goldEarned);
+    final isNew = data.recordRun(score: score, gold: goldEarned, wave: wave);
     lastRun = RunSummary(
       score: score,
       gold: goldEarned,
@@ -2565,6 +2908,9 @@ class YeehawGame extends FlameGame {
     const menu = [
       (TargetKind.classic, 'Classic Burger'),
       (TargetKind.doubleBacon, 'Double Bacon Melt'),
+      (TargetKind.miniSlider, 'Mini Slider'),
+      (TargetKind.sliderBox, 'Slider Box Opened'),
+      (TargetKind.ninetyNine, '99c Special'),
       (TargetKind.curlyFry, 'Curly Fries'),
       (TargetKind.boss, "Manager's Special"),
       (TargetKind.tumbleweed, 'Feral Tumbleweed'),
@@ -2620,6 +2966,9 @@ class YeehawGame extends FlameGame {
       ReceiptLine('1x Existential Dread', 'REFILL'),
     ];
     lines.add(jokes[_rng.nextInt(jokes.length)]);
+    if (pettyCrits > 0) {
+      lines.add(ReceiptLine('${pettyCrits}x Petty Crit', 'WORTH IT'));
+    }
     if (traitor) {
       lines.add(
         const ReceiptLine('1x Kale Smoothie (Lg)', 'FOREVER', fatal: true),
@@ -2783,7 +3132,7 @@ class YeehawGame extends FlameGame {
     earnedBy[TargetKind.boss] =
         (earnedBy[TargetKind.boss] ?? 0) +
         5 * multiplier; // counted on the boss line
-    t.flash = 1;
+    t.flash = _hitFlash;
     t.freeze = 0.04; // hit-stop
     t.progress = math.max(0, t.progress - weapon.knockback * 0.35);
     _toppingBurst(p);
@@ -3021,7 +3370,7 @@ class YeehawGame extends FlameGame {
     customerThrowsLeft += 3;
     customerThrowTotal += 3;
     customerThrowTimer = 0.2;
-    t.flash = 1;
+    t.flash = _hitFlash;
     banners.add(
       GameBanner(
         "SHE'S A CUSTOMER.",
@@ -3394,7 +3743,7 @@ class YeehawGame extends FlameGame {
 
   void _tapUnplug(Target plug) {
     plug.tapsTaken += 1;
-    plug.flash = 1;
+    plug.flash = _hitFlash;
     haptics.tap();
     sound.play(Sfx.spatulaClang, volume: 0.5, rate: 1.5);
     if (plug.tapsTaken < Tuning.unplugTaps) {
@@ -3659,6 +4008,10 @@ class YeehawGame extends FlameGame {
     Color(0xFFFFD91A),
     Color(0xFFA64DFF),
   ];
+
+  /// White hit-flash strength (softer with Reduced Flashing on).
+  double get _hitFlash => data.reducedFlashing ? 0.3 : 1;
+
   Color _neon() => _neonColors[_rng.nextInt(_neonColors.length)];
 
   /// Light: revolver and boss hits.
@@ -3673,12 +4026,13 @@ class YeehawGame extends FlameGame {
 
   void _updateShake(double dt) {
     _trauma = math.max(0, _trauma - dt * 2.5); // decaying
-    final a = _trauma * 18;
+    final a = _trauma * 18 * data.screenShakeScale;
     var dx = rand(-a, a);
     final dy = rand(-a, a);
     if (_rhythm > 0) {
       _rhythm = math.max(0, _rhythm - dt);
-      dx += math.sin(realTime * 45) * 7 * (_rhythm / 0.3);
+      dx +=
+          math.sin(realTime * 45) * 7 * (_rhythm / 0.3) * data.screenShakeScale;
     }
     _shakeOffset = Offset(dx, dy);
   }
@@ -3749,6 +4103,8 @@ class YeehawGame extends FlameGame {
     const crumb = Color(0xFFE09A4D);
     switch (kind) {
       case TargetKind.classic:
+      case TargetKind.miniSlider:
+      case TargetKind.ninetyNine:
         _spray('flying_lettuce', p, n(4), w * 0.09, 250, 650);
         _spray('flying_pickle', p, n(3), w * 0.06, 250, 650);
         _spray('flying_cheese', p, n(3), w * 0.06, 250, 650);
@@ -3846,6 +4202,7 @@ class YeehawGame extends FlameGame {
           tint: const Color(0xFFFFCC4D),
         );
       case TargetKind.salad:
+      case TargetKind.sliderBox:
       case TargetKind.customer:
         break;
     }

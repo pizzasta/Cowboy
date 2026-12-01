@@ -71,6 +71,15 @@ class GameArt {
     'alvie_peek',
     'badge_cat_petter',
     'badge_perfect_order',
+    'burger_taunt',
+    'burger_taunt_damaged',
+    'burger_taunt_defeated',
+    'burger_foil',
+    'burger_foil_damaged',
+    'burger_foil_defeated',
+    'slider_box',
+    'slider_mini',
+    'fx_foil',
     'fx_twig',
     'fx_casing',
   ];
@@ -285,6 +294,34 @@ class Placeholders {
                 const [Color(0xFFFFE6A0), Color(0xFFC8901E), Color(0xFF7A5210)],
                 const [0, 0.5, 1],
               ),
+          );
+        });
+      case 'fx_foil':
+        // A crumpled scrap of foil.
+        return _render(40, 40, (c, s) {
+          final shard = Path()
+            ..moveTo(4, 10)
+            ..lineTo(30, 2)
+            ..lineTo(38, 24)
+            ..lineTo(18, 38)
+            ..lineTo(2, 28)
+            ..close();
+          c.drawPath(
+            shard,
+            Paint()
+              ..shader = ui.Gradient.linear(
+                const Offset(0, 0),
+                const Offset(40, 40),
+                const [Color(0xFFF4F6FA), Color(0xFF9AA2AE), Color(0xFFE2E6EC)],
+                const [0, 0.5, 1],
+              ),
+          );
+          c.drawPath(
+            shard,
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1.5
+              ..color = const Color(0xFF5A606A),
           );
         });
       case 'badge_perfect_order':

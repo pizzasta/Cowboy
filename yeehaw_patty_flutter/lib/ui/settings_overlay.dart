@@ -17,73 +17,136 @@ class SettingsOverlay extends StatelessWidget {
         title: 'SETTINGS',
         child: ListenableBuilder(
           listenable: data,
-          builder: (context, _) => Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _slider(
-                'Banjo Intensity',
-                'Music',
-                Icons.music_note,
-                data.musicVolume,
-                (v) => data.musicVolume = v,
-              ),
-              _slider(
-                'Splat Volume',
-                'SFX',
-                Icons.volume_up,
-                data.sfxVolume,
-                (v) => data.sfxVolume = v,
-              ),
-              _toggle(
-                'Phone Jiggle',
-                'Haptics',
-                Icons.vibration,
-                data.haptics,
-                (v) {
-                  data.haptics = v;
-                  game.haptics.tap();
-                },
-              ),
-              _toggle(
-                'No-Shake Mode',
-                'For Playing in Public. Tap the gun ${Tuning.tapsToUnclog} times to unclog instead of shaking.',
-                Icons.accessibility_new,
-                data.noShakeMode,
-                (v) => data.noShakeMode = v,
-              ),
-              const SizedBox(height: 14),
-              Center(child: WoodButton('REPLAY LORE', onTap: game.replayIntro)),
-              if (data.hasUnlockedNightShift) ...[
-                const SizedBox(height: 10),
-                Center(
-                  child: WoodButton('REPLAY ENDING', onTap: game.replayEnding),
-                ),
-              ],
-              // Secret endings you've found (no spoilers for ones you haven't).
-              for (final e in Ending.values.skip(1))
-                if (data.endingsSeen.contains(e.name)) ...[
+          builder: (context, _) => ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(context).height * 0.72,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _slider(
+                    'Banjo Intensity',
+                    'Music',
+                    Icons.music_note,
+                    data.musicVolume,
+                    (v) => data.musicVolume = v,
+                  ),
+                  _slider(
+                    'Splat Volume',
+                    'SFX',
+                    Icons.volume_up,
+                    data.sfxVolume,
+                    (v) => data.sfxVolume = v,
+                  ),
+                  _toggle(
+                    'Phone Jiggle',
+                    'Haptics',
+                    Icons.vibration,
+                    data.haptics,
+                    (v) {
+                      data.haptics = v;
+                      game.haptics.tap();
+                    },
+                  ),
+                  _toggle(
+                    'No-Shake Mode',
+                    'For Playing in Public. Tap the gun ${Tuning.tapsToUnclog} times to unclog instead of shaking.',
+                    Icons.accessibility_new,
+                    data.noShakeMode,
+                    (v) => data.noShakeMode = v,
+                  ),
+                  _slider(
+                    'Screen Shake',
+                    'Camera wobble',
+                    Icons.vibration_outlined,
+                    data.screenShakeScale,
+                    (v) => data.screenShakeScale = v,
+                  ),
+                  _toggle(
+                    'Reduced Flashing',
+                    'Softer hit flashes',
+                    Icons.flash_off,
+                    data.reducedFlashing,
+                    (v) => data.reducedFlashing = v,
+                  ),
+                  const SizedBox(height: 14),
+                  Center(
+                    child: WoodButton('REPLAY LORE', onTap: game.replayIntro),
+                  ),
+                  if (data.hasUnlockedNightShift) ...[
+                    const SizedBox(height: 10),
+                    Center(
+                      child: WoodButton(
+                        'REPLAY ENDING',
+                        onTap: game.replayEnding,
+                      ),
+                    ),
+                  ],
+                  // Secret endings you've found (no spoilers for ones you haven't).
+                  for (final e in Ending.values.skip(1))
+                    if (data.endingsSeen.contains(e.name)) ...[
+                      const SizedBox(height: 10),
+                      Center(
+                        child: WoodButton(
+                          'SECRET: ${e.title.toUpperCase()}',
+                          fontSize: 16,
+                          onTap: () => game.replayEnding(e),
+                        ),
+                      ),
+                    ],
                   const SizedBox(height: 10),
                   Center(
                     child: WoodButton(
-                      'SECRET: ${e.title.toUpperCase()}',
-                      fontSize: 16,
-                      onTap: () => game.replayEnding(e),
+                      'CLOSE',
+                      onTap: () => game.closeOverlay(YeehawGame.ovSettings),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  Center(
+                    child: TextButton(
+                      onPressed: () => _confirmReset(context),
+                      child: Text(
+                        'Reset All Progress',
+                        style: YP.body(13, color: const Color(0xFFFF9C8A)),
+                      ),
                     ),
                   ),
                 ],
-              const SizedBox(height: 10),
-              Center(
-                child: WoodButton(
-                  'CLOSE',
-                  onTap: () => game.closeOverlay(YeehawGame.ovSettings),
-                ),
               ),
-            ],
+            ),
           ),
         ),
       ),
     );
+  }
+
+  /// Two-step confirm: nothing is wiped unless the player says so twice.
+  Future<void> _confirmReset(BuildContext context) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: YP.parchment,
+        title: Text('Reset All Progress?', style: YP.title(22, color: YP.ink)),
+        content: Text(
+          'Greasy Gold, weapons, hats, badges, endings, stats and high scores '
+          'go back to zero. Your settings stay. This cannot be undone.',
+          style: YP.body(14, color: YP.ink),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text('KEEP MY STUFF', style: YP.body(14, color: YP.ink)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text('RESET', style: YP.body(14, color: YP.blood)),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) await game.resetAllProgress();
   }
 
   Widget _slider(
