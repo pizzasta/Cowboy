@@ -88,6 +88,83 @@ class YeehawGame extends FlameGame {
   final Haptics haptics = Haptics.instance;
   final math.Random _rng = math.Random();
 
+  // Linda is a harmless, optional background encounter.
+  double _lindaWait = 90;
+  double _lindaX = -100;
+  double _lindaPause = 0;
+  bool _lindaVisible = false;
+  bool _lindaCool = false;
+  int _lindaTaps = 0;
+  Rect get _lindaRect => Rect.fromCenter(
+    center: Offset(_lindaX, horizonY + 24), width: 76, height: 54);
+
+  void _updateLinda(double dt) {
+    if (!_inAction || gameOverCountdown != null) return;
+    if (!_lindaVisible) {
+      _lindaWait -= dt;
+      if (_lindaWait > 0) return;
+      _lindaVisible = true;
+      _lindaX = -45;
+      _lindaCool = _rng.nextDouble() < 0.12;
+      _lindaTaps = 0;
+      _lindaPause = 0;
+      return;
+    }
+    if (_lindaPause > 0) {
+      _lindaPause -= dt;
+    } else {
+      _lindaX += dt * 34;
+    }
+    if (_lindaX > size.x + 45) {
+      _lindaVisible = false;
+      _lindaWait = 180 + _rng.nextDouble() * 420;
+    }
+  }
+
+  bool _tapLinda(Offset p) {
+    if (!_inAction || !_lindaVisible || !_lindaRect.contains(p)) return false;
+    _lindaPause = 1.2;
+    _lindaTaps++;
+    data.save.discover('event.linda');
+    if (_lindaCool) data.save.discover('event.linda.sunglasses');
+    if (feverRemaining > 0) data.save.discover('event.linda.fever');
+    if (_lindaTaps >= 10) data.save.discover('event.linda.ten_taps');
+    haptics.tap();
+    final lines = ['MOO.', 'THAT IS CLASSIFIED.', 'ASK ACCOUNTING.',
+      'MA\'AM, THAT\'S THE SUPPLIER.'];
+    popups.add(Popup(lines[(_lindaTaps - 1) % lines.length],
+      _lindaX, horizonY - 12, size: 14));
+    return true;
+  }
+
+  // Procedural placeholder, intentionally replaceable with finished sprite art.
+  void _drawLinda(Canvas canvas) {
+    if (!_lindaVisible) return;
+    canvas.save();
+    canvas.translate(_lindaX, horizonY + 24);
+    if (feverRemaining > 0) canvas.rotate(math.pi);
+    final ink = Paint()..color = const Color(0xFF33251E);
+    final white = Paint()..color = const Color(0xFFFFEBD2);
+    final pink = Paint()..color = const Color(0xFFE99C91);
+    final hat = Paint()..color = const Color(0xFF9A582A);
+    for (final x in [-20.0, -9.0, 9.0, 20.0]) {
+      canvas.drawRect(Rect.fromLTWH(x, 5, 5, 18), ink);
+    }
+    canvas.drawOval(const Rect.fromLTWH(-32, -17, 55, 32), ink);
+    canvas.drawOval(const Rect.fromLTWH(-30, -15, 51, 28), white);
+    canvas.drawOval(const Rect.fromLTWH(-23, -13, 18, 19), ink);
+    canvas.drawOval(const Rect.fromLTWH(5, -4, 12, 15), ink);
+    canvas.drawOval(const Rect.fromLTWH(12, -22, 26, 27), white);
+    canvas.drawOval(const Rect.fromLTWH(20, -7, 22, 13), pink);
+    canvas.drawCircle(const Offset(24, -13), 3, ink);
+    canvas.drawCircle(const Offset(33, -13), 3, ink);
+    if (_lindaCool) canvas.drawRect(const Rect.fromLTWH(19, -17, 19, 8), ink);
+    canvas.drawOval(const Rect.fromLTWH(10, -26, 32, 7), hat);
+    canvas.drawRRect(RRect.fromRectAndRadius(
+      const Rect.fromLTWH(18, -34, 16, 12), const Radius.circular(3)), hat);
+    canvas.restore();
+  }
+
   // Overlay names (wired up in main.dart)
   static const ovIntro = 'intro';
   static const ovTitle = 'title';
@@ -689,6 +766,8 @@ class YeehawGame extends FlameGame {
   /// Everything a run touches, back to factory settings. Used by RIDE AGAIN,
   /// MENU and CASH OUT so nothing leaks from one run into the next.
   void _resetRunState() {
+    _lindaVisible = false;
+    _lindaWait = 90 + _rng.nextDouble() * 360;
     targets.clear();
     debris.clear();
     splats.clear();
@@ -1264,6 +1343,7 @@ class YeehawGame extends FlameGame {
     if (!art.isLoaded) return;
     dt = dt.clamp(0.0, 1 / 20);
     realTime += dt;
+    _updateLinda(dt);
 
     for (final d in dust) {
       d.update(dt, screen);
@@ -2259,7 +2339,7 @@ class YeehawGame extends FlameGame {
       _pendingTapTravel = 0;
       return;
     }
-    _fire(p);
+    if (!_tapLinda(p)) _fire(p);
   }
 
   void pointerUp(Offset p) {
@@ -2268,7 +2348,7 @@ class YeehawGame extends FlameGame {
     if (tap == null || !_inRun || gameOverCountdown != null) return;
     final quick = _pendingTapTravel < 12 && realTime - _pendingTapTime < 0.3;
     final onRanch = ranchGlobs.any((g) => g.opacity > 0.1 && g.contains(tap));
-    if (quick && !onRanch) _fire(tap);
+    if (quick && !onRanch && !_tapLinda(tap)) _fire(tap);
   }
 
   /// Windshield-wiper your thumb across the ranch to clear it.
@@ -4235,6 +4315,7 @@ class YeehawGame extends FlameGame {
       _drawImage(canvas, art['bg_fever'], _bgRect, opacity: feverBg);
     }
     _drawSky(canvas);
+    _drawLinda(canvas);
     for (final st in stains) {
       st.render(canvas);
     }
