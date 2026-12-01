@@ -70,6 +70,9 @@ class GameArt {
     'alvie_polaroid',
     'alvie_peek',
     'badge_cat_petter',
+    'badge_perfect_order',
+    'fx_twig',
+    'fx_casing',
   ];
 
   final Map<String, ui.Image> _images = {};
@@ -248,6 +251,59 @@ class Placeholders {
           );
           _label(c, s, '🥫', 44, dy: -10);
           _label(c, s, 'SHAKER', 15, dy: 34, color: const Color(0xFFFFF0D0));
+        });
+      case 'fx_twig':
+        return _render(48, 10, (c, s) {
+          c.drawLine(
+            const Offset(3, 6),
+            const Offset(45, 4),
+            Paint()
+              ..color = const Color(0xFF7A5530)
+              ..strokeWidth = 3
+              ..strokeCap = StrokeCap.round,
+          );
+          c.drawLine(
+            const Offset(24, 5),
+            const Offset(34, 1),
+            Paint()
+              ..color = const Color(0xFF8C6640)
+              ..strokeWidth = 2
+              ..strokeCap = StrokeCap.round,
+          );
+        });
+      case 'fx_casing':
+        return _render(24, 10, (c, s) {
+          c.drawRRect(
+            RRect.fromRectAndRadius(
+              const Rect.fromLTWH(1, 1, 22, 8),
+              const Radius.circular(3),
+            ),
+            Paint()
+              ..shader = ui.Gradient.linear(
+                Offset.zero,
+                const Offset(0, 10),
+                const [Color(0xFFFFE6A0), Color(0xFFC8901E), Color(0xFF7A5210)],
+                const [0, 0.5, 1],
+              ),
+          );
+        });
+      case 'badge_perfect_order':
+        return _render(180, 180, (c, s) {
+          c.drawCircle(
+            const Offset(90, 90),
+            84,
+            Paint()..color = const Color(0xFFE6B23A),
+          );
+          c.drawCircle(
+            const Offset(90, 90),
+            70,
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 5
+              ..color = const Color(0xFF8A5E12),
+          );
+          _label(c, s, 'PERFECT', 24, dy: -14, color: const Color(0xFF5A3A08));
+          _label(c, s, 'ORDER', 24, dy: 16, color: const Color(0xFF5A3A08));
         });
       case 'badge_cat_petter':
         return _render(180, 180, (c, s) {

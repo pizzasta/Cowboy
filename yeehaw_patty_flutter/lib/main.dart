@@ -7,6 +7,7 @@ import 'game/yeehaw_game.dart';
 import 'ui/badges_overlay.dart';
 import 'ui/death_receipt_overlay.dart';
 import 'ui/drive_thru_gamble_overlay.dart';
+import 'ui/intercom_banner.dart';
 import 'ui/intro_overlay.dart';
 import 'ui/pause_overlay.dart';
 import 'ui/settings_overlay.dart';
@@ -89,26 +90,38 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
           behavior: HitTestBehavior.translucent,
           onPointerDown: (e) => game.pointerDown(e.localPosition),
           onPointerMove: (e) => game.pointerMove(e.localPosition, e.localDelta),
-          child: GameWidget<YeehawGame>(
-            game: game,
-            loadingBuilder: (_) => Container(
-              color: Colors.black,
-              alignment: Alignment.center,
-              child: Text('Unloadin\' the wagon...', style: YP.body(16)),
-            ),
-            overlayBuilderMap: {
-              YeehawGame.ovIntro: (_, g) => IntroOverlay(game: g),
-              YeehawGame.ovTitle: (_, g) => TitleOverlay(game: g),
-              YeehawGame.ovPause: (_, g) => PauseOverlay(game: g),
-              YeehawGame.ovGamble: (_, g) => DriveThruGambleOverlay(game: g),
-              YeehawGame.ovReceipt: (_, g) => DeathReceiptOverlay(game: g),
-              YeehawGame.ovShop: (_, g) => WeaponShopOverlay(game: g),
-              YeehawGame.ovBadges: (_, g) => BadgesOverlay(game: g),
-              YeehawGame.ovSettings: (_, g) => SettingsOverlay(game: g),
-              YeehawGame.ovVictory: (_, g) => VictoryEndingOverlay(game: g),
-              YeehawGame.ovStats: (_, g) => StatsOverlay(game: g),
-              YeehawGame.ovRate: (_, g) => RatePromptOverlay(game: g),
-            },
+          onPointerUp: (e) => game.pointerUp(e.localPosition),
+          onPointerCancel: (e) => game.pointerUp(e.localPosition),
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: GameWidget<YeehawGame>(
+                  game: game,
+                  loadingBuilder: (_) => Container(
+                    color: Colors.black,
+                    alignment: Alignment.center,
+                    child: Text('Unloadin\' the wagon...', style: YP.body(16)),
+                  ),
+                  overlayBuilderMap: {
+                    YeehawGame.ovIntro: (_, g) => IntroOverlay(game: g),
+                    YeehawGame.ovTitle: (_, g) => TitleOverlay(game: g),
+                    YeehawGame.ovPause: (_, g) => PauseOverlay(game: g),
+                    YeehawGame.ovGamble: (_, g) =>
+                        DriveThruGambleOverlay(game: g),
+                    YeehawGame.ovReceipt: (_, g) =>
+                        DeathReceiptOverlay(game: g),
+                    YeehawGame.ovShop: (_, g) => WeaponShopOverlay(game: g),
+                    YeehawGame.ovBadges: (_, g) => BadgesOverlay(game: g),
+                    YeehawGame.ovSettings: (_, g) => SettingsOverlay(game: g),
+                    YeehawGame.ovVictory: (_, g) =>
+                        VictoryEndingOverlay(game: g),
+                    YeehawGame.ovStats: (_, g) => StatsOverlay(game: g),
+                    YeehawGame.ovRate: (_, g) => RatePromptOverlay(game: g),
+                  },
+                ),
+              ),
+              IntercomBanner(line: game.intercom),
+            ],
           ),
         ),
       ),

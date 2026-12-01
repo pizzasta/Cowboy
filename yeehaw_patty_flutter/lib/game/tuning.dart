@@ -7,7 +7,7 @@ class Tuning {
   // Run basics
   static const int startingLives = 3;
   static const double waveLength =
-      24; // seconds of regular play before each boss wave
+      22; // seconds of regular play before each boss wave
   static const double bossWarning = 2.6;
   static const int bossHp = 15;
   static const int maxTargets = 9;
@@ -34,8 +34,8 @@ class Tuning {
   static const double muzzleY = 0.86;
 
   // Clog heat meter (shake to unclog)
-  static const double heatCoolPerSecond = 0.35;
-  static const double heatCoolDelay = 0.35;
+  static const double heatCoolPerSecond = 0.15;
+  static const double heatCoolDelay = 0.6;
   static const int shakesToUnclog = 5;
   static const int tapsToUnclog = 4; // No-Shake Mode
   static const double shakeThreshold =
@@ -49,7 +49,7 @@ class Tuning {
 
   // Broken ice cream machine
   static const double iceCreamChancePerWave = 0.15;
-  static const int iceCreamFromWave = 3;
+  static const int iceCreamFromWave = 6;
   static const int unplugTaps = 5;
   static const double freezeSeconds = 1.5;
   static const double machineMaxLife = 15;
@@ -66,6 +66,12 @@ class Tuning {
   static const double supersizePace = 1.35;
   static const int revengeSalads = 6;
 
+  // Chaos guardrails
+  static const double hazardCooldown =
+      4; // seconds between clog / ranch splat / ice cream machine
+  static const double saladGap =
+      60; // min px between a salad and any burger at spawn
+
   // Achievements
   static const int noSaladsBadgeScore = 300;
 
@@ -78,6 +84,12 @@ class Tuning {
   static const int lettuceWigSalads = 5;
   static const int paperCrownWaves = 3;
 
+  // Secret endings
+  static const int healthyEndingSalads =
+      3; // salads in ONE run -> "Healthy Choices"
+  static const int alvieEndingPets =
+      10; // pets during the run that clears Wave 10 -> "Alvie Takes Over"
+
   /// Where hats sit on Patty: the top of her cowboy hat, as fractions of her sprite.
   static const double hatCenterX = 0.5; // 0 = left edge, 1 = right edge
   static const double hatTopY = 0.07; // 0 = top of sprite
@@ -86,4 +98,8 @@ class Tuning {
   static const double alvieLeftEyeX = 0.30;
   static const double alvieRightEyeX = 0.45;
   static const double alvieEyesY = 0.16;
+
+  /// Where Alvie's secret-ending crown sits on his hat, as fractions of his sprite.
+  static const double alvieCrownX = 0.33;
+  static const double alvieCrownY = 0.05;
 }

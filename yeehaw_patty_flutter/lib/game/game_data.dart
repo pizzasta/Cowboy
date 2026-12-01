@@ -19,7 +19,7 @@ enum Weapon {
     knockback: 0.04,
     shake: 3,
     soundRate: 1.0,
-    heatPerShot: 0.05,
+    heatPerShot: 0.03,
     iconAsset: null,
     fireRating: 3,
     messRating: 2,
@@ -38,7 +38,7 @@ enum Weapon {
     knockback: 0.07,
     shake: 7,
     soundRate: 0.72,
-    heatPerShot: 0.09,
+    heatPerShot: 0.045,
     iconAsset: 'weapon_ketchup_cannon',
     fireRating: 2,
     messRating: 5,
@@ -56,7 +56,7 @@ enum Weapon {
     knockback: 0.03,
     shake: 2,
     soundRate: 1.35,
-    heatPerShot: 0.045,
+    heatPerShot: 0.028,
     iconAsset: 'weapon_mustard_repeater',
     fireRating: 5,
     messRating: 3,
@@ -147,6 +147,11 @@ enum Badge {
     'Certified Cat Petter',
     'A secret. Alvie knows what you did.',
     'badge_cat_petter',
+  ),
+  perfectOrder(
+    'Perfect Order',
+    'A secret. They actually got it right.',
+    'badge_perfect_order',
   );
 
   const Badge(this.title, this.requirement, this.asset);
@@ -171,7 +176,7 @@ enum Hat {
   ),
   lettuceWig(
     'Soggy Lettuce Wig',
-    'The Badge of Shame: shoot 5 salads total.',
+    'The Badge of Shame: shoot 5 salads total (or 3 in one run).',
     'hat_lettuce_wig',
     'hat_icon_lettuce_wig',
   );
@@ -228,6 +233,8 @@ class GameData extends ChangeNotifier {
     runsCompleted = _prefs.getInt(_kRuns) ?? 0;
     ratePromptDone = _prefs.getBool(_kRatePrompt) ?? false;
     catPetRewarded = _prefs.getBool(_kCatPet) ?? false;
+    alvieCrowned = _prefs.getBool(_kAlvieCrown) ?? false;
+    endingsSeen = (_prefs.getStringList(_kEndings) ?? const <String>[]).toSet();
     for (final s in Stat.values) {
       _stats[s] = _prefs.getInt(_statKey(s)) ?? 0;
     }
@@ -258,6 +265,18 @@ class GameData extends ChangeNotifier {
   void markRatePromptDone() {
     ratePromptDone = true;
     _prefs.setBool(_kRatePrompt, true);
+  }
+
+  void crownAlvie() {
+    alvieCrowned = true;
+    _prefs.setBool(_kAlvieCrown, true);
+    notifyListeners();
+  }
+
+  void markEndingSeen(String name) {
+    if (!endingsSeen.add(name)) return;
+    _prefs.setStringList(_kEndings, endingsSeen.toList());
+    notifyListeners();
   }
 
   void markCatPetRewarded() {
@@ -316,6 +335,8 @@ class GameData extends ChangeNotifier {
   static const _kRuns = 'yp.runsCompleted';
   static const _kRatePrompt = 'yp.ratePromptDone';
   static const _kCatPet = 'yp.catPetRewarded';
+  static const _kAlvieCrown = 'yp.alvieCrowned';
+  static const _kEndings = 'yp.endingsSeen';
   static String _statKey(Stat s) => 'yp.stat.${s.name}';
 
   late int highScore;
@@ -332,6 +353,12 @@ class GameData extends ChangeNotifier {
   late int runsCompleted;
   late bool ratePromptDone;
   late bool catPetRewarded;
+
+  /// Alvie owns the franchise now (secret ending): a tiny golden crown, forever.
+  late bool alvieCrowned;
+
+  /// Which endings have been watched (by name), for REPLAY in Settings.
+  late Set<String> endingsSeen;
   final Map<Stat, int> _stats = {};
 
   late double _musicVolume;

@@ -18,10 +18,15 @@ class Debris {
     this.tint,
     required double speedMin,
     required double speedMax,
-  }) : life = rand(0.8, 1.3),
+    double? life,
+    double angleMin = 0.1 * math.pi,
+    double angleMax = 0.9 * math.pi,
+    this.bounceY,
+    this.onBounce,
+  }) : life = life ?? rand(0.8, 1.3),
        rotation = rand(0, math.pi * 2),
        spin = rand(-10, 10) {
-    final angle = rand(0.1 * math.pi, 0.9 * math.pi);
+    final angle = rand(angleMin, angleMax);
     final speed = rand(speedMin, speedMax);
     vx = math.cos(angle) * speed;
     vy = -math.sin(angle) * speed; // screen y goes down
@@ -33,12 +38,25 @@ class Debris {
   final Color? tint;
   double vx = 0, vy = 0, rotation, spin, life;
 
+  /// Optional "ground" line: bounces off it (shell casings).
+  final double? bounceY;
+  final void Function(double x, double y)? onBounce;
+  int _bounces = 0;
+
   bool update(double dt) {
     life -= dt;
     vy += 1100 * dt;
     x += vx * dt;
     y += vy * dt;
     rotation += spin * dt;
+    if (bounceY != null && y > bounceY! && vy > 0 && _bounces < 3) {
+      y = bounceY!;
+      vy *= -0.42;
+      vx *= 0.6;
+      spin *= 0.5;
+      _bounces++;
+      onBounce?.call(x, y);
+    }
     return life > 0;
   }
 
@@ -83,15 +101,15 @@ class Splat {
 
   bool update(double dt) {
     age += dt;
-    return age < 1.6;
+    return age < 1.2; // gone after ~1.2s
   }
 
   void render(Canvas canvas) {
     final grow = (age / 0.07).clamp(0.0, 1.0);
     final scale = 0.35 + 0.65 * grow;
-    final alpha = age < 0.8
+    final alpha = age < 0.6
         ? 0.92
-        : (0.92 * (1 - (age - 0.8) / 0.8)).clamp(0.0, 1.0);
+        : (0.92 * (1 - (age - 0.6) / 0.6)).clamp(0.0, 1.0);
     final s = size * scale;
     canvas.save();
     canvas.translate(x, y);
@@ -239,22 +257,136 @@ class GameBanner {
 }
 
 class Tracer {
-  Tracer(this.from, this.to, this.color, this.width);
+  Tracer(
+    this.from,
+    this.to,
+    this.color,
+    this.width, {
+    this.sag = 0,
+    this.life = 0.09,
+  });
   final Offset from, to;
   final Color color;
   final double width;
+
+  /// Gravity droop (the Mustard Repeater's messy squeeze-bottle arcs).
+  final double sag;
+  final double life;
   double age = 0;
-  bool update(double dt) => (age += dt) < 0.09;
+  bool update(double dt) => (age += dt) < life;
   void render(Canvas canvas) {
-    canvas.drawLine(
-      from,
-      to,
-      Paint()
-        ..color = color.withValues(alpha: 0.85 * (1 - age / 0.09))
-        ..strokeWidth = width
-        ..strokeCap = StrokeCap.round,
+    final paint = Paint()
+      ..color = color.withValues(alpha: 0.85 * (1 - age / life))
+      ..strokeWidth = width
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+    if (sag == 0) {
+      canvas.drawLine(from, to, paint);
+      return;
+    }
+    final mid = Offset(
+      (from.dx + to.dx) / 2,
+      (from.dy + to.dy) / 2 + sag * (1 + age * 6),
+    );
+    canvas.drawPath(
+      Path()
+        ..moveTo(from.dx, from.dy)
+        ..quadraticBezierTo(mid.dx, mid.dy, to.dx, to.dy),
+      paint,
     );
   }
+}
+
+/// A sauce stain on the scenery: it slides down, stretches into a drip and
+/// fades over ~10 seconds.
+class Stain {
+  Stain(this.image, this.x, this.y, this.size, this.color)
+    : rotation = rand(0, math.pi * 2);
+  final ui.Image image;
+  final double x, y, size, rotation;
+  final Color color;
+  double age = 0;
+  static const lifetime = 10.0;
+
+  bool update(double dt) => (age += dt) < lifetime;
+
+  void render(Canvas canvas) {
+    final t = (age / lifetime).clamp(0.0, 1.0);
+    final alpha = (t < 0.7 ? 0.75 : 0.75 * (1 - (t - 0.7) / 0.3)).clamp(
+      0.0,
+      1.0,
+    );
+    final slide = 34 * t;
+    final drip = size * 0.9 * math.min(1, age / 4);
+    canvas.drawLine(
+      Offset(x, y),
+      Offset(x, y + slide + drip),
+      Paint()
+        ..color = color.withValues(alpha: alpha * 0.85)
+        ..strokeWidth = size * 0.09
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.save();
+    canvas.translate(x, y + slide);
+    canvas.rotate(rotation);
+    canvas.scale(1, 1 + 0.35 * t);
+    canvas.drawImageRect(
+      image,
+      Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+      Rect.fromCenter(
+        center: Offset.zero,
+        width: size,
+        height: size * image.height / image.width,
+      ),
+      Paint()..color = Color.fromRGBO(255, 255, 255, alpha),
+    );
+    canvas.restore();
+  }
+}
+
+/// Wind-blown litter (receipts, loose fries, paper bags) tumbling across the road.
+class Scrap {
+  Scrap(this.image, this.x, this.y, this.size, this.vx) : phase = rand(0, 6);
+  final ui.Image image;
+  double x, y;
+  final double size, vx, phase;
+  double age = 0, rotation = 0;
+
+  bool update(double dt, double screenW) {
+    age += dt;
+    x += vx * dt * (0.8 + 0.4 * math.sin(age * 3 + phase).abs());
+    rotation += vx.sign * dt * 4;
+    return x > -size * 2 && x < screenW + size * 2;
+  }
+
+  void render(Canvas canvas) {
+    final hop = math.sin(age * 6 + phase).abs() * 10;
+    canvas.save();
+    canvas.translate(x, y - hop);
+    canvas.rotate(rotation);
+    canvas.drawImageRect(
+      image,
+      Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+      Rect.fromCenter(
+        center: Offset.zero,
+        width: size,
+        height: size * image.height / image.width,
+      ),
+      Paint()..color = const Color(0xE6FFFFFF),
+    );
+    canvas.restore();
+  }
+}
+
+/// A lost life: the hat flies off Patty's head to its HUD slot, gets bitten,
+/// and crumbles to dust.
+class HatFlight {
+  HatFlight(this.from, this.to);
+  final Offset from, to;
+  double age = 0;
+  static const flight = 0.6, chomp = 0.35;
+  bool get landed => age >= flight;
+  bool update(double dt) => (age += dt) < flight + chomp;
 }
 
 class MuzzleFlash {

@@ -60,6 +60,18 @@ class SettingsOverlay extends StatelessWidget {
                   child: WoodButton('REPLAY ENDING', onTap: game.replayEnding),
                 ),
               ],
+              // Secret endings you've found (no spoilers for ones you haven't).
+              for (final e in Ending.values.skip(1))
+                if (data.endingsSeen.contains(e.name)) ...[
+                  const SizedBox(height: 10),
+                  Center(
+                    child: WoodButton(
+                      'SECRET: ${e.title.toUpperCase()}',
+                      fontSize: 16,
+                      onTap: () => game.replayEnding(e),
+                    ),
+                  ),
+                ],
               const SizedBox(height: 10),
               Center(
                 child: WoodButton(

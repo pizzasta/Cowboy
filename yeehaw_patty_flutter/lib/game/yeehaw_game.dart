@@ -18,20 +18,36 @@ import 'sound_manager.dart';
 import 'sprite_loader.dart';
 import 'tuning.dart';
 
-enum GamePhase {
-  loading,
-  menu,
+/// The single source of truth for where the game is. Every screen change
+/// goes through [YeehawGame._enter], so overlays can never stack and timers,
+/// sensors and music never keep running where they shouldn't.
+enum GameState {
+  boot,
+  intro,
+  title,
   tutorial,
   playing,
-  gamble,
   paused,
-  cutscene,
+  boss,
+  gamble,
+  victory,
   gameOver,
 }
 
 enum WavePart { regular, bossWarning, managersSpecial, angryCustomer, cleared }
 
 enum DeathCause { classic, doubleBacon, boss, salad, customer, unknown }
+
+/// How the story ends. [justice] is the normal Wave 10 ending; the rest are secrets.
+enum Ending {
+  justice('Justice Was Served'),
+  healthy('Healthy Choices'),
+  alvie('Alvie Takes Over'),
+  flawless('Flawless Order');
+
+  const Ending(this.title);
+  final String title;
+}
 
 /// Everything the Death Receipt needs to print.
 class RunSummary {
@@ -46,6 +62,7 @@ class RunSummary {
     required this.wave,
     required this.review,
     required this.reviewer,
+    this.traitor = false,
   }) : orderNumber = 1000 + math.Random().nextInt(9000),
        printedAt = DateTime.now();
 
@@ -59,6 +76,9 @@ class RunSummary {
   final int wave;
   final String review;
   final String reviewer;
+
+  /// Stamped "TRAITOR TO THE DRIVE-THRU" (the Healthy Choices ending).
+  final bool traitor;
   final int orderNumber;
   final DateTime printedAt;
 }
@@ -113,7 +133,7 @@ class YeehawGame extends FlameGame {
   bool victoryReplay = false;
   bool get nightShift => wave > finalWave;
 
-  GamePhase phase = GamePhase.loading;
+  GameState state = GameState.boot;
   EdgeInsets safeArea = EdgeInsets.zero;
   RunSummary? lastRun;
 
@@ -138,7 +158,6 @@ class YeehawGame extends FlameGame {
   // Time
   double realTime = 0;
   double timeScale = 1;
-  double _shakeAmount = 0, _shakeTime = 0;
   Offset _shakeOffset = Offset.zero;
   double vignette = 0;
   double letterbox = 0;
@@ -210,6 +229,52 @@ class YeehawGame extends FlameGame {
   double _revengeTimer = 0;
   double get pace => supersized ? Tuning.supersizePace : 1;
 
+  // Juice + guardrails
+  double _trauma = 0, _rhythm = 0;
+  double _aim = 0, _aimTarget = 0, _recoil = 0;
+  double _lastHazard = -100;
+  Offset? _pendingTapAt;
+  double _pendingTapTime = 0, _pendingTapTravel = 0;
+  int saladsThisWave = 0;
+  bool _demoAutoFire = false; // demo mode only (store screenshots)
+
+  // Living scenery
+  final List<Stain> stains = [];
+  final List<Scrap> scraps = [];
+  final List<HatFlight> hatFlights = [];
+  final List<Offset> _dustQueue = [];
+
+  // Secret endings
+  Ending ending = Ending.justice;
+  int alviePetsThisRun = 0;
+  bool lostALife = false;
+  bool traitor = false;
+  double _windTimer = 6;
+  double _boardRattle = 0;
+  double _alvieEmoteTimer = 0;
+  double _shotGap = 1;
+
+  // Time-of-day sky (High Noon -> Golden Hour -> Sunset -> Night Shift)
+  double _skyBright = 0.16, _skyR = 1, _skyG = 1, _skyB = 1, _skyNight = 0;
+
+  /// The drive-thru intercom: one crackling story line per wave (shown by IntercomBanner).
+  final ValueNotifier<String?> intercom = ValueNotifier<String?>(null);
+  double _intercomTimer = 0;
+
+  /// The 10-wave story: one escalating afternoon standoff over pickles.
+  static const storyLines = {
+    1: "Ma'am, you're holding up the line. Just pick 'em off.",
+    2: "Okay, we're throwing the dollar menu at you now.",
+    3: "Fine. You want fresh beef? Meet the Manager's Special.",
+    4: 'Deploy the ranch packets. Blind her.',
+    5: 'EXCUSE ME, I HAVE SOCCER PRACTICE IN TEN MINUTES!',
+    6: 'Warning: Kitchen morale critical. Soft-serve containment breached.',
+    7: 'Corporate is watching. Do not let her get a refund.',
+    8: 'Alvie has betrayed us. Repeat: the cat is helping her.',
+    9: 'I CALLED CORPORATE AND THEY PUT ME ON HOLD!',
+    10: 'Empty the freezer. Give her everything.',
+  };
+
   // Tutorial
   int tutorialStep = 0;
   String? tutorialText;
@@ -246,9 +311,8 @@ class YeehawGame extends FlameGame {
     for (var i = 0; i < 26; i++) {
       dust.add(Dust(screen, near: i < 4));
     }
-    phase = GamePhase.menu;
     sound.startMusic();
-    overlays.add(data.hasSeenIntro ? ovTitle : ovIntro);
+    _enter(data.hasSeenIntro ? GameState.title : GameState.intro);
     const demo = String.fromEnvironment('YP_DEMO');
     if (demo.isNotEmpty) _runDemo(demo);
   }
@@ -259,7 +323,7 @@ class YeehawGame extends FlameGame {
   void _runDemo(String demo) {
     data.markIntroSeen();
     data.markTutorialComplete();
-    overlays.remove(ovIntro);
+    _enter(GameState.title);
     switch (demo) {
       case 'stats':
         data.bump(Stat.burgersBlasted, 14204);
@@ -285,7 +349,31 @@ class YeehawGame extends FlameGame {
         return;
     }
     startRun();
+    final waveDemo = RegExp(r'^wave(\d+)$').firstMatch(demo);
+    if (waveDemo != null) {
+      // e.g. YP_DEMO=wave8: that wave's sky, intercom line and Alvie, on autofire.
+      _beginWave(int.parse(waveDemo.group(1)!));
+      _demoAutoFire = true;
+      for (var i = 0; i < 4; i++) {
+        _spawn(i.isEven ? TargetKind.classic : TargetKind.tumbleweed);
+      }
+      return;
+    }
     switch (demo) {
+      case 'ending_healthy':
+        wave = 4;
+        score = 410;
+        saladsShot = 3;
+        startHealthyEnding();
+      case 'ending_alvie':
+        wave = finalWave;
+        score = 5120;
+        alviePetsThisRun = Tuning.alvieEndingPets;
+        _startVictory(Ending.alvie);
+      case 'ending_flawless':
+        wave = finalWave;
+        score = 6400;
+        _startVictory(Ending.flawless);
       case 'victory':
         wave = finalWave;
         score = 4210;
@@ -308,6 +396,46 @@ class YeehawGame extends FlameGame {
         data.unlockHat(Hat.paperCrown);
         data.equipHat(Hat.paperCrown);
         _unlockHat(Hat.tinFoil);
+      case 'action':
+        _beginWave(3);
+        _demoAutoFire = true;
+        for (var i = 0; i < 4; i++) {
+          _spawn(i.isEven ? TargetKind.classic : TargetKind.doubleBacon);
+        }
+        _spawn(TargetKind.curlyFry);
+      case 'clog':
+        data.addGold(50);
+        data.purchase(Weapon.ketchupCannon);
+        weapon = Weapon.ketchupCannon;
+        _beginWave(2);
+        _spawn(TargetKind.classic);
+        _spawn(TargetKind.classic);
+        _clog();
+        _sensorAlive =
+            true; // show the SHAKE prompt even without a real accelerometer
+      case 'ranch':
+        _beginWave(4);
+        _spawn(TargetKind.classic);
+        _spawn(TargetKind.doubleBacon);
+        final packet =
+            _makeTarget(
+                TargetKind.ranch,
+                'hazard_ranch_packet',
+                size.x * 0.26,
+                motion: Motion.road,
+              )
+              ..x = size.x / 2
+              ..y = size.y / 2;
+        _ranchOnLens(packet);
+        for (var i = 0; i < 6; i++) {
+          smudges.add(
+            Smudge(
+              Offset(size.x * 0.2 + i * 30, size.y * 0.55),
+              Offset(size.x * 0.2 + i * 30 + 40, size.y * 0.5),
+              26,
+            ),
+          );
+        }
       case 'battery':
         lowBatteryOutlaw = true;
         banners.add(
@@ -396,67 +524,151 @@ class YeehawGame extends FlameGame {
   // Flow control (called from the Flutter overlays)
   // ------------------------------------------------------------------
 
-  void finishIntro() {
-    data.markIntroSeen();
-    overlays.remove(ovIntro);
-    if (phase == GamePhase.menu) overlays.add(ovTitle);
-  }
+  // ------------------------------------------------------------------
+  // The state machine
+  // ------------------------------------------------------------------
 
-  void replayIntro() {
-    overlays.remove(ovSettings);
-    overlays.remove(ovTitle);
-    overlays.add(ovIntro);
-  }
+  bool get _inAction => state == GameState.playing || state == GameState.boss;
+  bool get _inRun => _inAction || state == GameState.tutorial;
 
-  void startRun() {
-    for (final o in [
-      ovTitle,
-      ovReceipt,
-      ovShop,
-      ovBadges,
-      ovSettings,
-      ovPause,
-      ovGamble,
-      ovVictory,
-    ]) {
-      overlays.remove(o);
+  /// Overlays owned by each state. Entering a state removes every state
+  /// overlay that doesn't belong to it, so screens can never stack.
+  static const Map<GameState, List<String>> _stateOverlays = {
+    GameState.intro: [ovIntro],
+    GameState.title: [ovTitle],
+    GameState.paused: [ovPause],
+    GameState.gamble: [ovGamble],
+    GameState.victory: [ovVictory],
+    GameState.gameOver: [ovReceipt],
+  };
+  static const _allStateOverlays = [
+    ovIntro,
+    ovTitle,
+    ovPause,
+    ovGamble,
+    ovVictory,
+    ovReceipt,
+    ovRate,
+  ];
+  static const _modalOverlays = [ovShop, ovSettings, ovBadges, ovStats];
+  GameState _resumeTo = GameState.playing;
+
+  void _enter(GameState next) {
+    final prev = state;
+    if (prev == next) return;
+    state = next;
+
+    final keep = _stateOverlays[next] ?? const <String>[];
+    for (final o in _allStateOverlays) {
+      if (!keep.contains(o)) overlays.remove(o);
     }
-    haptics.tap();
-    weapon = data.equipped;
+    // Shop / settings / badges / stats only survive on screens that can open them.
+    if (next != GameState.title &&
+        next != GameState.paused &&
+        next != GameState.gameOver) {
+      for (final o in _modalOverlays) {
+        overlays.remove(o);
+      }
+    }
+    for (final o in keep) {
+      overlays.add(o);
+    }
+
+    // Anything that isn't live gameplay halts the accelerometer.
+    final live =
+        next == GameState.playing ||
+        next == GameState.boss ||
+        next == GameState.tutorial;
+    if (!live) {
+      _stopShakeSensor();
+    } else if (clogged && !data.noShakeMode && _accel == null) {
+      _startShakeSensor(); // back from pause while still clogged
+    }
+
+    if (!live || next == GameState.tutorial) {
+      // The intercom only talks during the fight (never over menus or cutscenes).
+      intercom.value = null;
+      _intercomTimer = 0;
+    }
+
+    switch (next) {
+      case GameState.paused:
+        sound.duckMusic(true);
+      case GameState.victory:
+        sound.stopMusic(); // the chaos cuts to dead silence
+      default:
+        if (prev == GameState.victory) sound.startMusic();
+        if (prev == GameState.paused || prev == GameState.victory) {
+          sound.duckMusic(false);
+        }
+    }
+  }
+
+  /// Everything a run touches, back to factory settings. Used by RIDE AGAIN,
+  /// MENU and CASH OUT so nothing leaks from one run into the next.
+  void _resetRunState() {
     targets.clear();
     debris.clear();
     splats.clear();
     popups.clear();
     banners.clear();
+    tracers.clear();
+    flashes.clear();
     ranchGlobs.clear();
     smudges.clear();
     _stopShakeSensor();
+    weapon = data.equipped;
     score = 0;
     goldEarned = 0;
     _goldAccum = 0;
-    _ratePromptIn = null;
-    _checkBattery();
     lives = Tuning.startingLives;
     streak = 0;
     wave = 0;
+    waveClock = 0;
+    wavePart = WavePart.regular;
+    spawnTimer = 1.2;
     elapsed = 0;
+    timeScale = 1;
     highNoonRemaining = 0;
     feverRemaining = 0;
-    sound.setFever(false);
+    feverBg = 0;
+    sepia = 0;
+    vignette = 0;
+    letterbox = 0;
+    _letterboxWanted = false;
+    deathPan = 0;
+    _trauma = 0;
+    _rhythm = 0;
+    _shakeOffset = Offset.zero;
     gameOverCountdown = null;
     lastDeathCause = DeathCause.unknown;
+    lastShotTime = -1;
+    shootPose = 0;
+    _aim = 0;
+    _aimTarget = 0;
+    _recoil = 0;
     heat = 0;
     clogged = false;
+    unclogProgress = 0;
     frozen = 0;
+    _lastHazard = -100;
+    _pendingTapAt = null;
     boss = null;
     customer = null;
+    customerLeaving = false;
     machine = null;
     machineSwitch = null;
+    iceCreamAt = null;
     complaints = 0;
+    complaintsThisWave = 0;
     supersized = false;
     _pendingSupersize = false;
     _pendingRevenge = false;
     revengeSaladsLeft = 0;
+    saladsThisWave = 0;
+    tutorialStep = 0;
+    tutorialText = null;
+    _tutorialTarget = null;
     shotASalad = false;
     badgesThisRun.clear();
     kills.clear();
@@ -464,62 +676,63 @@ class YeehawGame extends FlameGame {
     saladsShot = ranchOnLens = customersShot = complaintsTotal = unclogs =
         freezes = 0;
     customerCalmed = false;
-    deathPan = 0;
-    _letterboxWanted = false;
-    sound.duckMusic(false);
+    lowBatteryOutlaw = false;
+    _ratePromptIn = null;
+    stains.clear();
+    scraps.clear();
+    ending = Ending.justice;
+    alviePetsThisRun = 0;
+    lostALife = false;
+    traitor = false;
+    hatFlights.clear();
+    _boardRattle = 0;
+    intercom.value = null;
+    _intercomTimer = 0;
+    sound.resetMusic(); // fever banjo off, playback speed back to 1.0x
+  }
 
+  // ------------------------------------------------------------------
+  // Flow control (called from the Flutter overlays)
+  // ------------------------------------------------------------------
+
+  void finishIntro() {
+    data.markIntroSeen();
+    _enter(GameState.title);
+  }
+
+  void replayIntro() {
+    overlays.remove(ovSettings);
+    _enter(GameState.intro);
+  }
+
+  void startRun() {
+    haptics.tap();
+    _resetRunState();
+    _checkBattery();
     if (!data.hasCompletedTutorial) {
-      phase = GamePhase.tutorial;
+      _enter(GameState.tutorial);
       _startTutorialStep(1);
     } else {
-      phase = GamePhase.playing;
+      _enter(GameState.playing);
       _beginWave(1);
     }
   }
 
   void pause() {
-    if (phase != GamePhase.playing && phase != GamePhase.tutorial) return;
-    _phaseBeforePause = phase;
-    phase = GamePhase.paused;
-    sound.duckMusic(true);
-    overlays.add(ovPause);
+    if (!_inRun) return;
+    _resumeTo = state;
+    _pendingTapAt = null;
+    _enter(GameState.paused);
   }
 
-  GamePhase _phaseBeforePause = GamePhase.playing;
-
   void resume() {
-    if (phase != GamePhase.paused) return;
-    overlays.remove(ovPause);
-    overlays.remove(ovSettings);
-    phase = _phaseBeforePause;
-    sound.duckMusic(false);
+    if (state != GameState.paused) return;
+    _enter(_resumeTo);
   }
 
   void quitToMenu() {
-    for (final o in [
-      ovPause,
-      ovReceipt,
-      ovGamble,
-      ovShop,
-      ovSettings,
-      ovBadges,
-      ovVictory,
-    ]) {
-      overlays.remove(o);
-    }
-    _stopShakeSensor();
-    targets.clear();
-    ranchGlobs.clear();
-    smudges.clear();
-    banners.clear();
-    feverRemaining = 0;
-    highNoonRemaining = 0;
-    sound.setFever(false);
-    sound.duckMusic(false);
-    _letterboxWanted = false;
-    deathPan = 0;
-    phase = GamePhase.menu;
-    overlays.add(ovTitle);
+    _resetRunState();
+    _enter(GameState.title);
   }
 
   void openOverlay(String name) {
@@ -534,32 +747,36 @@ class YeehawGame extends FlameGame {
 
   /// Android Back button. Returns true if the game handled it.
   bool handleBack() {
-    for (final o in [ovRate, ovShop, ovSettings, ovBadges, ovStats]) {
+    for (final o in [ovRate, ..._modalOverlays]) {
       if (overlays.isActive(o)) {
         closeOverlay(o);
         return true;
       }
     }
-    if (overlays.isActive(ovIntro)) {
-      finishIntro();
+    if (victoryReplay && overlays.isActive(ovVictory)) {
+      closeReplayedEnding();
       return true;
     }
-    switch (phase) {
-      case GamePhase.playing:
-      case GamePhase.tutorial:
+    switch (state) {
+      case GameState.intro:
+        finishIntro();
+        return true;
+      case GameState.playing:
+      case GameState.boss:
+      case GameState.tutorial:
         pause();
         return true;
-      case GamePhase.paused:
+      case GameState.paused:
         resume();
         return true;
-      case GamePhase.gameOver:
+      case GameState.gameOver:
         quitToMenu();
         return true;
-      case GamePhase.gamble:
-      case GamePhase.cutscene:
-        return true; // you have to answer the speaker / watch the ending
-      case GamePhase.menu:
-      case GamePhase.loading:
+      case GameState.gamble:
+      case GameState.victory:
+        return true; // answer the speaker / watch the ending
+      case GameState.title:
+      case GameState.boot:
         return false;
     }
   }
@@ -574,6 +791,7 @@ class YeehawGame extends FlameGame {
     waveClock = 0;
     wavePart = WavePart.regular;
     spawnTimer = 1.0;
+    saladsThisWave = 0;
     supersized = _pendingSupersize;
     _pendingSupersize = false;
     if (_pendingRevenge) {
@@ -581,11 +799,20 @@ class YeehawGame extends FlameGame {
       _revengeTimer = 1.0;
       _pendingRevenge = false;
     }
+    // Wave 6 is the story's soft-serve breach; after that it's a 15% surprise.
     iceCreamAt =
-        (n >= Tuning.iceCreamFromWave &&
-            _rng.nextDouble() < Tuning.iceCreamChancePerWave)
+        (n == Tuning.iceCreamFromWave ||
+            (n > Tuning.iceCreamFromWave &&
+                _rng.nextDouble() < Tuning.iceCreamChancePerWave))
         ? rand(6, 16)
         : null;
+    final line = storyLines[n];
+    if (line != null) {
+      intercom.value = line;
+      _intercomTimer = 2.5;
+      sound.play(Sfx.radioClick);
+      sound.play(Sfx.speakerCrackle, volume: 0.6);
+    }
     banners.add(
       GameBanner(
         'WAVE $n',
@@ -598,15 +825,67 @@ class YeehawGame extends FlameGame {
     );
   }
 
+  // The 10-wave curve: confidence (1-3), comedy chaos (4-7), sweaty panic (8-10).
+  static const _waveIntervals = [
+    1.4,
+    1.25,
+    1.15,
+    1.05,
+    0.95,
+    0.90,
+    0.85,
+    0.78,
+    0.72,
+    0.65,
+  ];
+
+  double get _spawnInterval {
+    if (wave <= 0) return _waveIntervals.first;
+    if (wave <= finalWave) return _waveIntervals[wave - 1];
+    return math.max(
+      0.45,
+      0.65 - (wave - finalWave) * 0.02,
+    ); // Night Shift endless
+  }
+
+  /// Target speed: gentle on Wave 1, sweaty by Wave 10, still creeping up in endless.
+  double get _speed =>
+      1 +
+      (math.min(wave, finalWave) - 1).clamp(0, 9) * 0.06 +
+      math.max(0, wave - finalWave) * 0.015;
+
+  /// Bosses on Waves 3, 5, 7, 9 and 10; every wave in endless.
+  bool get _bossWave =>
+      wave > finalWave || const {3, 5, 7, 9, 10}.contains(wave);
+
+  /// Angry Customer on 5 and 9 (and even endless waves); Triple-Decker otherwise.
+  bool get _customerWave =>
+      wave > finalWave ? wave.isEven : (wave == 5 || wave == 9);
+
+  int get _bossHp => switch (wave) {
+    3 => 15,
+    7 => 20,
+    10 => 25,
+    _ => math.min(35, 25 + math.max(0, wave - finalWave - 1)),
+  };
+
   void _updateWave(double dt) {
     switch (wavePart) {
       case WavePart.regular:
         if (!machineActive) waveClock += dt;
         if (iceCreamAt != null && waveClock >= iceCreamAt! && !isFever) {
-          iceCreamAt = null;
-          _startIceCreamMachine();
+          if (_hazardBusy) {
+            iceCreamAt = iceCreamAt! + 1; // wait out the chaos cooldown
+          } else {
+            iceCreamAt = null;
+            _startIceCreamMachine();
+          }
         }
         if (waveClock >= Tuning.waveLength && !machineActive) {
+          if (!_bossWave) {
+            _waveCleared();
+            return;
+          }
           wavePart = WavePart.bossWarning;
           _partTimer = Tuning.bossWarning;
           if (_customerWave) {
@@ -625,6 +904,7 @@ class YeehawGame extends FlameGame {
             _spawnBoss();
             wavePart = WavePart.managersSpecial;
           }
+          _enter(GameState.boss);
         }
       case WavePart.managersSpecial:
         if (boss == null || boss!.dead) {
@@ -636,8 +916,16 @@ class YeehawGame extends FlameGame {
       case WavePart.cleared:
         _partTimer -= dt;
         if (_partTimer <= 0 && gameOverCountdown == null) {
-          if (wave == finalWave && !data.hasUnlockedNightShift) {
-            _startVictory();
+          final secret = wave == finalWave
+              ? secretEndingFor(
+                  lostALife: lostALife,
+                  saladsShot: saladsShot,
+                  alviePets: alviePetsThisRun,
+                )
+              : null;
+          if (secret != null ||
+              (wave == finalWave && !data.hasUnlockedNightShift)) {
+            _startVictory(secret ?? Ending.justice);
           } else {
             _showGamble();
           }
@@ -645,27 +933,56 @@ class YeehawGame extends FlameGame {
     }
   }
 
-  /// Wave 10's boss is always the Triple-Decker: the finale.
-  bool get _customerWave => wave.isEven && wave != finalWave;
-
   // ------------------------------------------------------------------
   // Wave 10 victory: "Justice Was Served" -> Night Shift
   // ------------------------------------------------------------------
 
-  void _startVictory() {
-    phase = GamePhase.cutscene;
-    data.unlockNightShift();
-    victoryReplay = false;
-    sound.stopMusic(); // the chaos cuts to dead silence
-    overlays.add(ovVictory);
+  /// Which secret ending a Wave 10 clear earns, if any. The true ending wins ties.
+  static Ending? secretEndingFor({
+    required bool lostALife,
+    required int saladsShot,
+    required int alviePets,
+  }) {
+    if (!lostALife && saladsShot == 0) return Ending.flawless;
+    if (alviePets >= Tuning.alvieEndingPets) return Ending.alvie;
+    return null;
   }
+
+  void _startVictory([Ending which = Ending.justice]) {
+    ending = which;
+    data.unlockNightShift();
+    data.markEndingSeen(which.name);
+    if (which == Ending.alvie || alviePetsThisRun >= Tuning.alvieEndingPets) {
+      data.crownAlvie(); // he owns the franchise now
+    }
+    if (which == Ending.flawless) _earn(Badge.perfectOrder, announce: false);
+    victoryReplay = false;
+    _enter(GameState.victory);
+  }
+
+  /// Secret joke ending: three salads in one run. Patty hangs up her spurs.
+  void startHealthyEnding() {
+    if (traitor) return;
+    traitor = true;
+    ending = Ending.healthy;
+    lastDeathCause = DeathCause.salad;
+    gameOverCountdown = null;
+    _letterboxWanted = false;
+    highNoonRemaining = 0;
+    if (isFever) _endFever();
+    clogged = false;
+    _unlockHat(Hat.lettuceWig);
+    data.markEndingSeen(Ending.healthy.name);
+    victoryReplay = false;
+    _enter(GameState.victory);
+  }
+
+  /// After the spa flutes: print the (traitorous) Death Receipt.
+  void finishHealthyEnding() => _finishGameOver();
 
   /// KEEP BLASTING: straight into Wave 11, streak intact, Night Shift on.
   void keepBlasting() {
-    overlays.remove(ovVictory);
-    phase = GamePhase.playing;
-    sound.startMusic();
-    sound.duckMusic(false);
+    _enter(GameState.playing);
     _beginWave(finalWave + 1, subtitle: 'NIGHT SHIFT. 2X GREASY GOLD.');
   }
 
@@ -673,12 +990,12 @@ class YeehawGame extends FlameGame {
   void cashOut() {
     data.recordRun(score: score, gold: goldEarned);
     data.completeRun();
-    sound.startMusic();
     quitToMenu();
   }
 
-  void replayEnding() {
+  void replayEnding([Ending which = Ending.justice]) {
     overlays.remove(ovSettings);
+    ending = which;
     victoryReplay = true;
     sound.stopMusic();
     overlays.add(ovVictory);
@@ -691,6 +1008,7 @@ class YeehawGame extends FlameGame {
   }
 
   void _waveCleared() {
+    if (state == GameState.boss) _enter(GameState.playing);
     if (!shotASalad && wave >= Tuning.paperCrownWaves) {
       _unlockHat(Hat.paperCrown);
     }
@@ -700,16 +1018,14 @@ class YeehawGame extends FlameGame {
   }
 
   void _showGamble() {
-    phase = GamePhase.gamble;
     sound.play(Sfx.speakerCrackle);
     haptics.tap();
-    overlays.add(ovGamble);
+    _enter(GameState.gamble);
   }
 
   /// Called by the drive-thru speaker overlay.
   void answerSupersize(bool yes) {
-    overlays.remove(ovGamble);
-    phase = GamePhase.playing;
+    _enter(GameState.playing);
     if (yes) {
       _pendingSupersize = true;
       sound.play(Sfx.speakerCrackle, rate: 1.3);
@@ -823,7 +1139,7 @@ class YeehawGame extends FlameGame {
     tutorialText = null;
     tutorialStep = 0;
     data.markTutorialComplete();
-    phase = GamePhase.playing;
+    _enter(GameState.playing);
     _beginWave(1, subtitle: "YOU'RE READY, PARTNER.");
   }
 
@@ -842,15 +1158,65 @@ class YeehawGame extends FlameGame {
       d.update(dt, screen);
     }
     if (_alvieBounce > 0) _alvieBounce = math.max(0, _alvieBounce - dt * 4);
+    _updateSky(dt);
+    if (_intercomTimer > 0) {
+      _intercomTimer -= dt;
+      if (_intercomTimer <= 0) intercom.value = null;
+    }
+    if (_boardRattle > 0) _boardRattle = math.max(0, _boardRattle - dt * 2.5);
+    if (_boardRattle > 0.6 && _rng.nextDouble() < 0.5) {
+      // Dust shaken loose from the wanted board.
+      _spray(
+        'soft_dot',
+        Offset(58 + rand(-30, 30), _hudTop + 50),
+        1,
+        size.x * 0.02,
+        10,
+        40,
+        tint: const Color(0xFFBFA27A),
+      );
+    }
+    stains.removeWhere((st) => !st.update(dt));
+    scraps.removeWhere((sc) => !sc.update(dt, size.x));
+    hatFlights.removeWhere((hf) {
+      final wasLanded = hf.landed;
+      final alive = hf.update(dt);
+      if (!wasLanded && hf.landed) {
+        popups.add(
+          Popup(
+            '*CHOMP*',
+            hf.to.dx + 20,
+            hf.to.dy - 14,
+            size: 13,
+            font: GameText.deadpan,
+          ),
+        );
+      }
+      if (!alive) {
+        // The bitten hat crumbles to dust.
+        _spray(
+          'soft_dot',
+          hf.to,
+          10,
+          size.x * 0.03,
+          40,
+          160,
+          tint: const Color(0xFF8C6133),
+        );
+      }
+      return !alive;
+    });
+    _updateWind(dt);
+    _updateAlvieMood(dt);
     if (_toastTimer > 0) {
       _toastTimer -= dt;
       if (_toastTimer <= 0) toast.value = null;
     }
 
     final frozenPhase =
-        phase == GamePhase.paused ||
-        phase == GamePhase.gamble ||
-        phase == GamePhase.cutscene;
+        state == GameState.paused ||
+        state == GameState.gamble ||
+        state == GameState.victory;
     if (frozenPhase) return;
 
     // Slow-mo, sepia, letterbox, fever crossfade
@@ -865,10 +1231,31 @@ class YeehawGame extends FlameGame {
     feverBg += ((isFever ? 1 : 0) - feverBg) * math.min(1, dt * 4);
     if (vignette > 0) vignette = math.max(0, vignette - dt * 1.8);
     if (shootPose > 0) shootPose -= dt;
+    _aim += (_aimTarget - _aim) * math.min(1, dt * 30);
+    _aimTarget *= math.max(0, 1 - dt * 4);
+    _recoil = math.max(0, _recoil - dt / 0.1);
     if (frozen > 0) frozen = math.max(0, frozen - dt);
     _updateShake(dt);
 
-    debris.removeWhere((d) => !d.update(gdt));
+    debris.removeWhere(
+      (d) =>
+          !d.update(gdt) ||
+          d.y > size.y + 80 ||
+          d.x < -120 ||
+          d.x > size.x + 120,
+    );
+    for (final at in _dustQueue) {
+      _spray(
+        'soft_dot',
+        at,
+        2,
+        size.x * 0.025,
+        20,
+        70,
+        tint: const Color(0xFFD9B380),
+      );
+    }
+    _dustQueue.clear();
     splats.removeWhere((s) => !s.update(dt));
     popups.removeWhere((p) => !p.update(dt));
     banners.removeWhere((b) => !b.update(dt));
@@ -884,12 +1271,14 @@ class YeehawGame extends FlameGame {
     }
     ranchGlobs.removeWhere((g) => g.opacity <= 0.08);
 
-    if (phase == GamePhase.menu) {
+    if (state == GameState.title ||
+        state == GameState.intro ||
+        state == GameState.boot) {
       _updateAttractMode(dt);
       _updateTargets(gdt);
       return;
     }
-    if (phase == GamePhase.gameOver) {
+    if (state == GameState.gameOver) {
       if (_ratePromptIn != null) {
         _ratePromptIn = _ratePromptIn! - dt;
         if (_ratePromptIn! <= 0) {
@@ -927,7 +1316,7 @@ class YeehawGame extends FlameGame {
       }
     }
 
-    if (phase == GamePhase.tutorial) {
+    if (state == GameState.tutorial) {
       _updateTutorial(gdt);
     } else {
       _updateWave(gdt);
@@ -935,7 +1324,114 @@ class YeehawGame extends FlameGame {
       _updateRevengeSalads(gdt);
       _updateIceCreamMachine(gdt);
     }
+    if (_demoAutoFire && realTime - lastShotTime > 0.45) {
+      final live = targets
+          .where((t) => !t.dead && _isBurgerish(t) && t.y > size.y * 0.15)
+          .toList();
+      if (live.isNotEmpty) _fire(Offset(live.first.x, live.first.y));
+      if (targets.where((t) => !t.dead).length < 4) _spawn(TargetKind.classic);
+    }
     _updateTargets(gdt);
+  }
+
+  /// Time of day follows the story: the sun literally sets over a 10-wave standoff.
+  void _updateSky(double dt) {
+    final w =
+        state == GameState.title ||
+            state == GameState.intro ||
+            state == GameState.boot
+        ? 0
+        : wave;
+    final (bright, r, g, b, night) = switch (w) {
+      <= 3 => (0.16, 1.0, 1.0, 1.0, 0.0), // bright, dusty High Noon
+      <= 6 => (0.0, 1.0, 0.86, 0.62, 0.0), // warm Golden Hour
+      <= 9 => (0.0, 0.92, 0.52, 0.42, 0.0), // deep blood-orange Sunset
+      _ => (0.0, 1.0, 1.0, 1.0, 1.0), // Night Shift
+    };
+    final k = math.min(1.0, dt * 1.2); // ~2 second crossfade
+    _skyBright += (bright - _skyBright) * k;
+    _skyR += (r - _skyR) * k;
+    _skyG += (g - _skyG) * k;
+    _skyB += (b - _skyB) * k;
+    _skyNight += (night - _skyNight) * k;
+  }
+
+  /// Every so often the wind kicks up and litter tumbles across the road.
+  void _updateWind(double dt) {
+    if (state == GameState.paused ||
+        state == GameState.gamble ||
+        state == GameState.victory) {
+      return;
+    }
+    _windTimer -= dt;
+    if (_windTimer > 0) return;
+    _windTimer = rand(7, 13);
+    _gust(1 + _rng.nextInt(3));
+  }
+
+  void _gust(int count) {
+    const litter = ['thrown_receipt', 'thrown_fries', 'thrown_bag'];
+    for (var i = 0; i < count; i++) {
+      final sz = size.x * rand(0.08, 0.13);
+      scraps.add(
+        Scrap(
+          art[litter[_rng.nextInt(litter.length)]],
+          -sz - i * 70.0,
+          groundY - (groundY - horizonY) * rand(0.05, 0.75),
+          sz,
+          size.x / rand(2.4, 3.8),
+        ),
+      );
+    }
+  }
+
+  /// Alvie comments on the chaos: terrified during bosses, hopping during
+  /// FEVER-DREAM, asleep when Patty stops firing.
+  void _updateAlvieMood(double dt) {
+    _alvieEmoteTimer -= dt;
+    if (_alvieEmoteTimer > 0) return;
+    final r = _alvieRect;
+    final head = Offset(r.center.dx + 12, r.top - 4);
+    if (isFever) {
+      _alvieBounce = 1;
+      _alvieEmoteTimer = 0.55;
+      if (_rng.nextDouble() < 0.4) {
+        popups.add(
+          Popup(
+            '*tips hat*',
+            head.dx,
+            head.dy,
+            size: 12,
+            font: GameText.deadpan,
+          ),
+        );
+      }
+    } else if (state == GameState.boss) {
+      _alvieEmoteTimer = 1.4;
+      popups.add(
+        Popup(
+          _rng.nextBool() ? '!!' : '*hides*',
+          head.dx,
+          head.dy,
+          color: const Color(0xFFFF6B4D),
+          size: 14,
+        ),
+      );
+    } else if (_inRun && realTime - lastShotTime > 6) {
+      _alvieEmoteTimer = 1.3;
+      popups.add(
+        Popup(
+          _rng.nextBool() ? 'z' : 'Zz',
+          head.dx,
+          head.dy,
+          color: const Color(0xFFBFD8FF),
+          size: 14,
+          font: GameText.deadpan,
+        ),
+      );
+    } else {
+      _alvieEmoteTimer = 0.5;
+    }
   }
 
   void _updateAttractMode(double dt) {
@@ -996,11 +1492,8 @@ class YeehawGame extends FlameGame {
     spawnTimer -= dt;
     if (spawnTimer > 0) return;
 
-    final base =
-        math.max(0.48, 1.3 - elapsed * 0.009) *
-        (isFever ? 0.55 : 1) *
-        (supersized ? 0.5 : 1);
-    spawnTimer = _isBossOnScreen ? base * 2.4 : base * rand(0.75, 1.25);
+    final base = _spawnInterval * (isFever ? 0.6 : 1) * (supersized ? 0.5 : 1);
+    spawnTimer = _isBossOnScreen ? base * 2.4 : base * rand(0.8, 1.2);
     if (targets.where((t) => !t.dead).length >= Tuning.maxTargets) return;
 
     if (wavePart == WavePart.angryCustomer) {
@@ -1010,11 +1503,12 @@ class YeehawGame extends FlameGame {
       return;
     }
     if (wavePart == WavePart.managersSpecial) {
-      _spawn(
-        [TargetKind.salad, TargetKind.curlyFry, TargetKind.ranch][_rng.nextInt(
-          3,
-        )],
-      );
+      final sides = [
+        TargetKind.salad,
+        TargetKind.curlyFry,
+        if (wave >= 4) TargetKind.ranch,
+      ];
+      _spawn(sides[_rng.nextInt(sides.length)]);
       return;
     }
     if (isFever) {
@@ -1027,28 +1521,47 @@ class YeehawGame extends FlameGame {
       return;
     }
 
-    final extra = _rng.nextDouble();
-    if (elapsed > 8 && extra < 0.07) return _spawn(TargetKind.tumbleweed);
-    if (elapsed > 14 && extra >= 0.07 && extra < 0.12) {
+    // Unlocks follow the 10-wave table.
+    final roll = _rng.nextDouble();
+    var acc = 0.0;
+    bool pick(double chance) => roll < (acc += chance);
+    final saladChance = wave <= 1
+        ? (saladsThisWave < 2 ? 0.1 : 0.0) // Wave 1: just 1-2 salads
+        : (wave <= 4 ? 0.10 : (wave <= 8 ? 0.12 : 0.16));
+    if (wave >= 4 && pick(wave >= 8 ? 0.09 : 0.06)) {
       return _spawn(TargetKind.ranch);
     }
-    if (elapsed > 20 && extra >= 0.12 && extra < 0.145) {
+    if (wave >= 4 && pick(wave >= 8 ? 0.035 : 0.025)) {
       return _spawn(TargetKind.ghostPepper);
     }
-
-    final salad = elapsed > 6 ? 0.12 : 0.0;
-    const fry = 0.08;
-    final dbl = elapsed > 12 ? math.min(0.3, 0.12 + elapsed * 0.002) : 0.0;
-    final roll = _rng.nextDouble();
-    if (roll < salad) {
-      _spawn(TargetKind.salad);
-    } else if (roll < salad + fry) {
-      _spawn(TargetKind.curlyFry);
-    } else if (roll < salad + fry + dbl) {
-      _spawn(TargetKind.doubleBacon);
-    } else {
-      _spawn(TargetKind.classic);
+    if (wave >= 2 && pick(0.05)) return _spawn(TargetKind.tumbleweed);
+    if (pick(saladChance)) return _spawn(TargetKind.salad);
+    if (wave >= 2 && pick(0.08)) return _spawn(TargetKind.curlyFry);
+    if (wave >= 3 && pick(wave >= 7 ? 0.3 : 0.18)) {
+      return _spawn(TargetKind.doubleBacon);
     }
+    _spawn(TargetKind.classic);
+  }
+
+  bool _isBurgerish(Target t) =>
+      t.kind == TargetKind.classic ||
+      t.kind == TargetKind.doubleBacon ||
+      t.kind == TargetKind.boss;
+
+  /// Salads drift into the natural tapping lane, but never within 60px of a
+  /// burger, so every salad hit is the player's own greedy thumb.
+  double? _saladLaneY(double saladRadius) {
+    for (var i = 0; i < 8; i++) {
+      final y = size.y * rand(0.40, 0.62);
+      final clear = targets.every(
+        (t) =>
+            t.dead ||
+            !_isBurgerish(t) ||
+            (t.y - y).abs() >= Tuning.saladGap + saladRadius + t.radius,
+      );
+      if (clear) return y;
+    }
+    return null;
   }
 
   void _spawn(TargetKind kind) {
@@ -1060,7 +1573,11 @@ class YeehawGame extends FlameGame {
         final isDouble = kind == TargetKind.doubleBacon;
         final asset = isDouble ? 'burger_double_bacon' : 'burger_classic';
         final width = w * (isDouble ? 0.3 : 0.25);
-        if (_rng.nextBool()) {
+        // Double Bacon Melts stomp down the road; classics mostly arc across the sky.
+        final roadRun = isDouble
+            ? _rng.nextDouble() < 0.75
+            : _rng.nextDouble() < 0.3;
+        if (roadRun) {
           final t =
               _makeTarget(
                   kind,
@@ -1071,13 +1588,11 @@ class YeehawGame extends FlameGame {
                 )
                 ..startX = vanishX + rand(-w * 0.04, w * 0.04)
                 ..endX = w / 2 + rand(-w * 0.3, w * 0.3)
-                ..duration =
-                    math.max(2.6, 5.2 - elapsed * 0.025) *
-                    (isDouble ? 1.15 : 1) /
-                    pace;
-          t.x = t.startX;
-          t.y = horizonY;
-          t.scale = t.minScale;
+                ..duration = 5.2 / _speed * (isDouble ? 1.2 : 1) / pace;
+          t
+            ..x = t.startX
+            ..y = horizonY
+            ..scale = t.minScale;
           targets.add(t);
         } else {
           const gravity = 420.0;
@@ -1089,24 +1604,32 @@ class YeehawGame extends FlameGame {
             hp: isDouble ? 2 : 1,
           )..gravity = gravity;
           final x0 = fromLeft ? -width * 0.6 : w + width * 0.6;
-          final y0 = h * rand(0.2, 0.45);
-          final flight = math.max(2.3, 3.8 - elapsed * 0.015) / pace;
+          final y0 = h * rand(0.2, 0.42);
+          final flight = 3.7 / _speed / pace;
           final x1 = w * rand(0.22, 0.78);
           t
             ..x = x0
             ..y = y0
             ..vx = (x1 - x0) / flight
             ..vy = (groundY - y0 - 0.5 * gravity * flight * flight) / flight
-            ..spin = rand(-1.2, 1.2)
+            ..spin =
+                (_rng.nextBool() ? 1 : -1) *
+                rand(0.6, 1.5) // slow, goofy spin
             ..z = 12;
           targets.add(t);
         }
       case TargetKind.curlyFry:
+        // Fast sine-wave zip across the upper third, with a sparkle trail.
         final width = w * 0.2;
         final t =
             _makeTarget(kind, 'golden_curly_fry', width, motion: Motion.zip)
-              ..speed = w / rand(0.95, 1.3) * (fromLeft ? 1 : -1) * pace
-              ..baseY = h * rand(0.22, 0.55)
+              ..speed =
+                  w /
+                  rand(0.95, 1.3) *
+                  (fromLeft ? 1 : -1) *
+                  pace *
+                  (0.9 + 0.1 * _speed)
+              ..baseY = h * rand(0.12, 0.33)
               ..amplitude = 34
               ..frequency = 9
               ..z = 14;
@@ -1116,11 +1639,23 @@ class YeehawGame extends FlameGame {
           ..spin = fromLeft ? 9 : -9;
         targets.add(t);
       case TargetKind.salad:
+        // Slow drift right into the tapping lane: maximum bait.
         final width = w * 0.27;
+        final img = art['hazard_soggy_salad'];
+        final radius = (width + width * img.height / img.width) / 4;
+        final lane = _saladLaneY(radius);
+        if (lane == null) {
+          return _spawn(TargetKind.classic); // no fair gap right now
+        }
+        saladsThisWave += 1;
         final t =
             _makeTarget(kind, 'hazard_soggy_salad', width, motion: Motion.zip)
-              ..speed = w / rand(4.5, 6) * (fromLeft ? 1 : -1)
-              ..baseY = h * rand(0.28, 0.58)
+              ..speed =
+                  w /
+                  rand(6.0, 7.5) *
+                  (fromLeft ? 1 : -1) *
+                  (wave >= 5 ? 1.35 : 1)
+              ..baseY = lane
               ..amplitude = 10
               ..frequency = 2
               ..z = 13;
@@ -1139,7 +1674,7 @@ class YeehawGame extends FlameGame {
               )
               ..startX = vanishX + rand(-w * 0.04, w * 0.04)
               ..endX = w * rand(0.3, 0.7)
-              ..duration = math.max(3.2, 4.8 - elapsed * 0.01) / pace
+              ..duration = math.max(3.0, 4.8 / _speed) / pace
               ..minScale = 0.28;
         t
           ..x = t.startX
@@ -1195,8 +1730,15 @@ class YeehawGame extends FlameGame {
         t.updateDeath(dt);
         continue;
       }
+      if (t.freeze > 0) {
+        t.freeze -= dt; // hit-stop
+        if (t.flash > 0) t.flash = math.max(0, t.flash - dt * 25);
+        continue;
+      }
       t.age += dt;
-      if (t.flash > 0) t.flash = math.max(0, t.flash - dt * 6);
+      if (t.flash > 0) {
+        t.flash = math.max(0, t.flash - dt * 25); // ~40ms white flash
+      }
       if (t.kind == TargetKind.ghostPepper) {
         t.tintAmount = 0.25 + 0.2 * math.sin(t.age * 20);
       }
@@ -1206,7 +1748,15 @@ class YeehawGame extends FlameGame {
           t.progress = math.min(1, t.progress + dt / t.duration);
           final p = t.progress;
           final eased = math.pow(p, 1.4).toDouble();
-          final gallop = (math.sin(t.age * 14)).abs() * 5 * p;
+          final double gallop;
+          if (t.kind == TargetKind.doubleBacon) {
+            // Heavy, stomping bounce with a squash on every landing.
+            final stomp = (math.sin(t.age * 7)).abs();
+            gallop = stomp * 14 * p;
+            t.squash = 1 - 0.1 * (1 - stomp) * p;
+          } else {
+            gallop = (math.sin(t.age * 14)).abs() * 5 * p;
+          }
           t.x = t.startX + (t.endX - t.startX) * p;
           t.y = horizonY + (groundY - horizonY) * eased - gallop;
           t.scale = t.minScale + (1 - t.minScale) * p;
@@ -1218,9 +1768,29 @@ class YeehawGame extends FlameGame {
           t.y += t.vy * dt;
           t.rotation += t.spin * dt;
           if (t.vy > 0 && t.y >= groundY) _reachedPatty(t);
+          if (t.x < -400 || t.x > w + 400) {
+            t.dead = true; // off-screen cleanup
+            t.deathStyle = null;
+          }
         case Motion.zip:
           t.x += t.speed * dt;
           t.y = t.baseY + math.sin(t.age * t.frequency) * t.amplitude;
+          if (t.kind == TargetKind.curlyFry &&
+              _rng.nextDouble() < 0.6 &&
+              debris.length < 200) {
+            debris.add(
+              Debris(
+                art['soft_dot'],
+                t.x,
+                t.y,
+                size.x * 0.025,
+                tint: const Color(0xFFFFE07A),
+                speedMin: 10,
+                speedMax: 60,
+                life: 0.45,
+              ),
+            ); // sparkle trail
+          }
           if (t.kind == TargetKind.salad || t.kind == TargetKind.ghostPepper) {
             t.rotation = math.sin(t.age * 2.2) * 0.08;
           } else {
@@ -1282,7 +1852,7 @@ class YeehawGame extends FlameGame {
 
   void _reachedPatty(Target t) {
     if (t.dead) return;
-    if (phase == GamePhase.tutorial) {
+    if (state == GameState.tutorial) {
       // Tutorial burgers get a do-over instead of costing a hat.
       t.kill(DeathStyle.fade);
       if (tutorialStep == 1) _startTutorialStep(1);
@@ -1314,13 +1884,10 @@ class YeehawGame extends FlameGame {
           duration: 1.2,
         ),
       );
-      _shake(20);
     } else if (t.kind == TargetKind.doubleBacon) {
       cause = DeathCause.doubleBacon;
-      _shake(12);
     } else {
       cause = DeathCause.classic;
-      _shake(10);
     }
     _loseLife(cause);
   }
@@ -1334,22 +1901,37 @@ class YeehawGame extends FlameGame {
       _petAlvie();
       return;
     }
-    if (phase != GamePhase.playing && phase != GamePhase.tutorial) return;
+    if (!_inRun) return;
     final pause = Offset(size.x - 36, _hudTop + 20);
     if ((p - pause).distance < 34) {
       if (gameOverCountdown == null) this.pause();
       return;
     }
     if (gameOverCountdown != null) return;
-    if (ranchGlobs.any((g) => g.opacity > 0.15 && g.contains(p))) {
-      return; // that's a scrub, not a shot
+    if (ranchGlobs.any((g) => g.opacity > 0.1)) {
+      // Gesture priority: with ranch on the lens, a touch only becomes a shot
+      // if it lifts quickly without moving. Swipes ONLY scrub.
+      _pendingTapAt = p;
+      _pendingTapTime = realTime;
+      _pendingTapTravel = 0;
+      return;
     }
     _fire(p);
   }
 
+  void pointerUp(Offset p) {
+    final tap = _pendingTapAt;
+    _pendingTapAt = null;
+    if (tap == null || !_inRun || gameOverCountdown != null) return;
+    final quick = _pendingTapTravel < 12 && realTime - _pendingTapTime < 0.3;
+    final onRanch = ranchGlobs.any((g) => g.opacity > 0.1 && g.contains(tap));
+    if (quick && !onRanch) _fire(tap);
+  }
+
   /// Windshield-wiper your thumb across the ranch to clear it.
   void pointerMove(Offset p, Offset delta) {
-    if (phase != GamePhase.playing && phase != GamePhase.tutorial) return;
+    if (!_inRun) return;
+    _pendingTapTravel += delta.distance;
     if (ranchGlobs.isEmpty) return;
     final distance = delta.distance;
     if (distance < 1) return;
@@ -1392,6 +1974,7 @@ class YeehawGame extends FlameGame {
 
   void _fire(Offset p) {
     if (realTime - lastShotTime < weapon.cooldown) return;
+    _shotGap = realTime - lastShotTime;
     lastShotTime = realTime;
 
     if (frozen > 0) {
@@ -1423,7 +2006,12 @@ class YeehawGame extends FlameGame {
       rate: weapon.soundRate,
     );
     haptics.shot(weapon);
-    shootPose = 0.16;
+    shootPose = 0.1;
+    final chest = Offset(size.x / 2, _pattyFeet - _pattyHeight * 0.6);
+    _aimTarget = math
+        .atan2(p.dx - chest.dx, chest.dy - p.dy)
+        .clamp(-0.14, 0.14);
+    _recoil = 1;
     final m = muzzle;
     flashes.add(
       MuzzleFlash(
@@ -1433,17 +2021,54 @@ class YeehawGame extends FlameGame {
         isFever ? _neon() : weapon.flashColor,
       ),
     );
-    tracers.add(
-      Tracer(
-        m,
-        p,
-        isFever ? _neon() : weapon.flashColor,
-        weapon == Weapon.goldenSpatula
-            ? 8
-            : (weapon == Weapon.ketchupCannon ? 6 : 2.5),
-      ),
-    );
-    _shake(weapon.shake);
+    if (weapon == Weapon.mustardRepeater && !isFever) {
+      // Messy squeeze-bottle arcs that droop with gravity.
+      tracers.add(
+        Tracer(m, p, const Color(0xFFFFD21A), 5, sag: 46, life: 0.26),
+      );
+      _spray(
+        'soft_dot',
+        Offset((m.dx + p.dx) / 2, (m.dy + p.dy) / 2 + 30),
+        2,
+        size.x * 0.02,
+        20,
+        80,
+        tint: const Color(0xFFFFD21A),
+      );
+    } else {
+      tracers.add(
+        Tracer(
+          m,
+          p,
+          isFever ? _neon() : weapon.flashColor,
+          weapon == Weapon.goldenSpatula
+              ? 8
+              : (weapon == Weapon.ketchupCannon ? 6 : 2.5),
+        ),
+      );
+    }
+    if (weapon == Weapon.rustySixShooter && debris.length < 200) {
+      // Brass shell casing: ejects, bounces on the dirt, tink-tink, puff of dust.
+      debris.add(
+        Debris(
+          art['fx_casing'],
+          m.dx - 14,
+          m.dy + 24,
+          12,
+          speedMin: 170,
+          speedMax: 260,
+          angleMin: 0.3 * math.pi,
+          angleMax: 0.46 * math.pi,
+          life: 1.6,
+          bounceY: _pattyFeet - 6,
+          onBounce: (x, y) {
+            sound.play(Sfx.casingTink, volume: 0.5, rate: rand(0.9, 1.3));
+            _dustQueue.add(Offset(x, y)); // added after the debris loop
+          },
+        ),
+      );
+    }
+    _shakeLight(weapon.shake);
 
     final hit = _targetAt(p);
     if (hit != null) {
@@ -1453,9 +2078,15 @@ class YeehawGame extends FlameGame {
     }
 
     // Clog heat meter: sustained fire builds pressure
-    if (weapon.canClog || phase == GamePhase.tutorial) {
+    if (weapon.canClog) {
       heat += weapon.heatPerShot;
-      if (heat >= 1 && phase == GamePhase.playing) _clog();
+      if (heat >= 1 && _inAction) {
+        if (_hazardBusy) {
+          heat = 0.97; // chaos cooldown: the clog waits its turn
+        } else {
+          _clog();
+        }
+      }
     }
   }
 
@@ -1471,6 +2102,9 @@ class YeehawGame extends FlameGame {
       if (t.kind == TargetKind.customer ||
           t.kind == TargetKind.iceCreamMachine) {
         s += 1; // anything else wins
+      }
+      if (t.kind == TargetKind.salad) {
+        s += 0.6; // a burger in range always beats a salad
       }
       if (s < bestScore) {
         bestScore = s;
@@ -1546,15 +2180,32 @@ class YeehawGame extends FlameGame {
     t.hp -= 1;
     t.tint = const Color(0xFFFF8C33);
     t.tintAmount = 0.3;
+    t.freeze = 0.04; // hit-stop
+    t.flash = 1;
     t.progress = math.max(0, t.progress - weapon.knockback);
     if (t.motion == Motion.lob) t.vy -= weapon.knockback * 3000;
-    _spray('flying_cheese', p, 5, size.x * 0.06, 220, 520);
+    _toppingBurst(p);
     _weaponSplat(p, 0.6);
     popups.add(
       Popup('CRACKED', t.x, t.y - 30, color: const Color(0xFFFFCC4D), size: 18),
     );
     sound.play(Sfx.burgerSplat, volume: 0.6, rate: 1.2);
     haptics.splat();
+  }
+
+  /// 4-6 toppings burst outward and arc off the bottom of the screen.
+  void _toppingBurst(Offset p) {
+    final n = 4 + _rng.nextInt(3);
+    for (var i = 0; i < n; i++) {
+      _spray(
+        i.isEven ? 'flying_pickle' : 'flying_cheese',
+        p,
+        1,
+        size.x * 0.06,
+        260,
+        560,
+      );
+    }
   }
 
   void _destroy(Target t, Offset p, {String? label}) {
@@ -1566,6 +2217,25 @@ class YeehawGame extends FlameGame {
       data.bump(Stat.burgersBlasted);
     }
     streak += 1;
+    if (t.kind == TargetKind.tumbleweed) {
+      // Shatters into dozens of tumbling twigs, scattered the way the shot was going.
+      final dir = Offset(t.x, t.y) - muzzle;
+      final a = math.atan2(-dir.dy, dir.dx);
+      for (var i = 0; i < 30 && debris.length < 200; i++) {
+        debris.add(
+          Debris(
+            art['fx_twig'],
+            t.x,
+            t.y,
+            size.x * rand(0.04, 0.08),
+            speedMin: 180,
+            speedMax: 620,
+            angleMin: a - 0.7,
+            angleMax: a + 0.7,
+          ),
+        );
+      }
+    }
     _explode(t.kind, Offset(t.x, t.y));
     _weaponSplat(p, 1);
     sound.play(Sfx.burgerSplat, volume: 0.9, rate: rand(0.92, 1.08));
@@ -1576,15 +2246,18 @@ class YeehawGame extends FlameGame {
       );
     }
     if (weapon == Weapon.goldenSpatula) {
+      // Cast-iron CLANG: the burger is sent flying backward in a burst of toppings.
       popups.add(
         Popup(
           'CLANG!',
           p.dx,
           p.dy - 40,
           color: const Color(0xFFE0E6F5),
-          size: 28,
+          size: 36,
         ),
       );
+      _toppingBurst(p);
+      _shakeLight(9);
       t.flingDir = p.dx < size.x / 2 ? -1 : 1;
       t.kill(DeathStyle.fling);
     } else {
@@ -1598,7 +2271,7 @@ class YeehawGame extends FlameGame {
   }
 
   void _shotSalad(Target t) {
-    if (phase == GamePhase.tutorial) {
+    if (state == GameState.tutorial) {
       t.kill(DeathStyle.wilt);
       banners.add(
         GameBanner(
@@ -1614,7 +2287,7 @@ class YeehawGame extends FlameGame {
       _tutorialTimer = -1.2;
       tutorialStep = 2;
       Future<void>.delayed(const Duration(milliseconds: 1300), () {
-        if (phase == GamePhase.tutorial &&
+        if (state == GameState.tutorial &&
             tutorialStep == 2 &&
             _tutorialTarget == null) {
           _startTutorialStep(2);
@@ -1633,6 +2306,7 @@ class YeehawGame extends FlameGame {
     highNoonRemaining = 0;
     sound.play(Sfx.saladFail);
     haptics.warning();
+    _shakeHeavy();
     vignette = 1;
     banners.add(
       GameBanner(
@@ -1652,6 +2326,7 @@ class YeehawGame extends FlameGame {
       tint: const Color(0xFF808C52),
     );
     _loseLife(DeathCause.salad, quiet: true);
+    if (saladsShot >= Tuning.healthyEndingSalads) startHealthyEnding();
   }
 
   void _weaponSplat(Offset p, double scale) {
@@ -1685,6 +2360,10 @@ class YeehawGame extends FlameGame {
     final asset = weapon.splat == SplatStyle.mustard
         ? 'splat_mustard'
         : 'splat_ketchup';
+    if (weapon == Weapon.ketchupCannon) {
+      // Pressurized: the longer you wait between shots, the bigger the blast.
+      scale *= 0.8 + 0.5 * (_shotGap / 0.6).clamp(0.0, 1.0);
+    }
     _splat(asset, p, weapon.splatScale * scale);
     for (var i = 0; i < weapon.extraSplats; i++) {
       final spread = 46 * weapon.splatScale;
@@ -1730,15 +2409,25 @@ class YeehawGame extends FlameGame {
   void _loseLife(DeathCause cause, {bool quiet = false}) {
     if (lives <= 0 || gameOverCountdown != null) return;
     lives -= 1;
+    lostALife = true;
     lastDeathCause = cause;
     streak = 0;
+    _boardRattle = 1;
+    // The hat flies off Patty's head to its HUD slot, gets bitten, and crumbles.
+    hatFlights.add(
+      HatFlight(
+        Offset(size.x / 2, _pattyFeet - _pattyHeight + 10),
+        _hatSlot(lives),
+      ),
+    );
     if (!quiet) {
       vignette = math.max(vignette, 0.7);
       haptics.warning();
     }
-    _shake(12);
     if (lives <= 0) _triggerGameOver();
   }
+
+  Offset _hatSlot(int i) => Offset(20 + i * 36.0 + 15, _hudTop + 76 + 9);
 
   void _triggerGameOver() {
     gameOverCountdown = 1.8;
@@ -1757,7 +2446,6 @@ class YeehawGame extends FlameGame {
 
   void _finishGameOver() {
     gameOverCountdown = null;
-    phase = GamePhase.gameOver;
     _letterboxWanted = false;
     if (!shotASalad && score >= Tuning.noSaladsBadgeScore) {
       _earn(Badge.noSaladsAllowed, announce: false);
@@ -1773,6 +2461,7 @@ class YeehawGame extends FlameGame {
       newBadges: List.of(badgesThisRun),
       wave: wave,
       review: _review(),
+      traitor: traitor,
       reviewer: const [
         'disgruntled_patron78',
         'ranchlover_1987',
@@ -1783,7 +2472,7 @@ class YeehawGame extends FlameGame {
       ][_rng.nextInt(6)],
     );
     sound.play(Sfx.receiptPrint);
-    overlays.add(ovReceipt);
+    _enter(GameState.gameOver);
     final runs = data.completeRun();
     if (runs >= Tuning.ratePromptAfterRuns && !data.ratePromptDone) {
       _ratePromptIn = 2.6;
@@ -1931,6 +2620,11 @@ class YeehawGame extends FlameGame {
       ReceiptLine('1x Existential Dread', 'REFILL'),
     ];
     lines.add(jokes[_rng.nextInt(jokes.length)]);
+    if (traitor) {
+      lines.add(
+        const ReceiptLine('1x Kale Smoothie (Lg)', 'FOREVER', fatal: true),
+      );
+    }
     if (saladsShot > 0) {
       lines.add(
         ReceiptLine(
@@ -1976,6 +2670,7 @@ class YeehawGame extends FlameGame {
       return;
     }
     streak = 0;
+    _alvieBounce = 1; // Alvie hops for the 10x combo
     highNoonRemaining = Tuning.highNoonDuration;
     sound.play(Sfx.highNoonWhistle);
     haptics.success();
@@ -2014,7 +2709,6 @@ class YeehawGame extends FlameGame {
       );
     }
     haptics.bossHit();
-    _shake(26);
     vignette = 0.5;
     banners.add(
       GameBanner(
@@ -2045,7 +2739,7 @@ class YeehawGame extends FlameGame {
         wave == finalWave
             ? 'THE FINAL ORDER\nAPPROACHES.'
             : "THE MANAGER'S SPECIAL\nAPPROACHES.",
-        subtitle: '${Tuning.bossHp} TAPS. NO SUBSTITUTIONS.',
+        subtitle: '$_bossHp TAPS. NO SUBSTITUTIONS.',
         size: 26,
         duration: Tuning.bossWarning,
         blink: true,
@@ -2059,18 +2753,21 @@ class YeehawGame extends FlameGame {
 
   void _spawnBoss() {
     final w = size.x;
-    final width = math.min(w * 0.8, 420.0);
+    final mega = wave == finalWave;
+    final width = mega ? math.min(w * 0.9, 470.0) : math.min(w * 0.8, 420.0);
     final t =
         _makeTarget(
             TargetKind.boss,
             'boss_triple_decker',
             width,
             motion: Motion.road,
-            hp: Tuning.bossHp,
+            hp: _bossHp,
           )
           ..startX = vanishX
           ..endX = w / 2
-          ..duration = math.max(6.5, 10.5 - (wave ~/ 2) * 0.8) / pace
+          ..duration =
+              (mega ? 12.0 : 11.0) /
+              pace // a boss fight should last 8-12 seconds
           ..minScale = 0.42;
     t
       ..x = vanishX
@@ -2078,7 +2775,6 @@ class YeehawGame extends FlameGame {
       ..scale = t.minScale;
     targets.add(t);
     boss = t;
-    _shake(8);
   }
 
   void _damageBoss(Target t, Offset p) {
@@ -2088,15 +2784,17 @@ class YeehawGame extends FlameGame {
         (earnedBy[TargetKind.boss] ?? 0) +
         5 * multiplier; // counted on the boss line
     t.flash = 1;
+    t.freeze = 0.04; // hit-stop
     t.progress = math.max(0, t.progress - weapon.knockback * 0.35);
-    _spray('flying_cheese', p, 2, size.x * 0.06, 250, 550);
-    _spray('flying_lettuce', p, 1, size.x * 0.08, 250, 550);
+    _toppingBurst(p);
     _weaponSplat(p, 0.5);
     sound.play(Sfx.burgerSplat, volume: 0.7, rate: rand(0.85, 1.1));
     haptics.bossHit();
-    _shake(weapon.shake + 3);
+    _shakeLight(weapon.shake + 3);
     if (t.hp > 0) return;
 
+    _boardRattle = 1; // the wanted board rattles when a boss goes down
+    _gust(4); // ...and the wind picks up the wreckage
     final reward = TargetKind.boss.reward;
     final points = reward.$1 * multiplier;
     _addScore(points, reward.$2, Offset(t.x, t.y));
@@ -2123,7 +2821,7 @@ class YeehawGame extends FlameGame {
     );
     _earn(Badge.burgerBrawler);
     haptics.success();
-    _shake(22);
+    _shakeLight(10);
     _checkHighNoon();
   }
 
@@ -2164,8 +2862,8 @@ class YeehawGame extends FlameGame {
       ..y = t.baseY;
     targets.add(t);
     customer = t;
-    customerThrowTotal = Tuning.customerThrows;
-    customerThrowsLeft = Tuning.customerThrows;
+    customerThrowTotal = Tuning.customerThrows + (wave >= 9 ? 4 : 0);
+    customerThrowsLeft = customerThrowTotal;
     customerShotDown = 0;
     customerThrowTimer = 1;
     customerLeaving = false;
@@ -2193,7 +2891,7 @@ class YeehawGame extends FlameGame {
     if (customerThrowTimer <= 0 && customerThrowsLeft > 0) {
       _customerThrows(c);
       customerThrowsLeft -= 1;
-      customerThrowTimer = rand(0.75, 1.2);
+      customerThrowTimer = rand(0.75, 1.2) * (wave >= 9 ? 0.75 : 1);
     }
     final inFlight = targets.any((t) => t.kind == TargetKind.debris && !t.dead);
     if (customerThrowsLeft <= 0 && !inFlight) {
@@ -2301,7 +2999,6 @@ class YeehawGame extends FlameGame {
     if (t.lookAsset == 'thrown_bolt') {
       popups.add(Popup('BONK.', size.x / 2, groundY - 60, size: 18));
       streak = 0;
-      _shake(6);
       return;
     }
     complaints += 1;
@@ -2311,7 +3008,6 @@ class YeehawGame extends FlameGame {
     popups.add(Popup('COMPLAINT FILED.', size.x / 2, groundY - 60, size: 16));
     vignette = math.max(vignette, 0.35);
     haptics.splat();
-    _shake(6);
     if (complaints >= Tuning.complaintsPerHat) {
       complaints = 0;
       _loseLife(DeathCause.customer);
@@ -2378,13 +3074,28 @@ class YeehawGame extends FlameGame {
   // ------------------------------------------------------------------
 
   void _ranchOnLens(Target t) {
+    if (_hazardBusy) {
+      // Chaos cooldown: something else is already ruining your day.
+      t.kill(DeathStyle.pop);
+      _explode(TargetKind.ranch, Offset(t.x, t.y), intensity: 0.5);
+      popups.add(
+        Popup(
+          'LUCKY. NO RANCH.',
+          t.x,
+          t.y - 30,
+          color: const Color(0xFFFFCC4D),
+          size: 15,
+        ),
+      );
+      return;
+    }
+    _lastHazard = realTime;
     t.kill(DeathStyle.pop);
     streak = 0;
     ranchOnLens += 1;
     highNoonRemaining = 0;
     sound.play(Sfx.burgerSplat, rate: 0.55);
     haptics.bossHit();
-    _shake(14);
     banners.add(
       GameBanner(
         'RANCH ON THE LENS!',
@@ -2442,6 +3153,7 @@ class YeehawGame extends FlameGame {
   void _clog() {
     if (clogged) return;
     clogged = true;
+    _lastHazard = realTime;
     heat = 1;
     unclogProgress = 0;
     _clogStartedAt = realTime;
@@ -2466,7 +3178,7 @@ class YeehawGame extends FlameGame {
               if (magnitude > Tuning.shakeThreshold &&
                   realTime - _lastShake > 0.15) {
                 _lastShake = realTime;
-                if (phase == GamePhase.playing || phase == GamePhase.tutorial) {
+                if (_inAction || state == GameState.tutorial) {
                   _registerUnclog(1 / Tuning.shakesToUnclog, byShake: true);
                 }
               }
@@ -2492,7 +3204,7 @@ class YeehawGame extends FlameGame {
       data.bump(Stat.bottlesShaken);
       sound.play(Sfx.bottleShake, rate: rand(0.8, 1.3));
       haptics.wetThud();
-      _shake(5);
+      _shakeRhythmic();
     }
     _spray(
       'soft_dot',
@@ -2510,6 +3222,7 @@ class YeehawGame extends FlameGame {
 
   void _unclog() {
     clogged = false;
+    _lastHazard = realTime;
     heat = 0;
     unclogs += 1;
     _stopShakeSensor();
@@ -2525,8 +3238,8 @@ class YeehawGame extends FlameGame {
       );
     }
     sound.play(Sfx.splatReload);
+    _shakeRhythmic();
     haptics.bossHit();
-    _shake(16);
     banners.add(
       GameBanner(
         'SPLAT-RELOAD!',
@@ -2537,14 +3250,22 @@ class YeehawGame extends FlameGame {
       ),
     );
     if (_unclogByShake) _earn(Badge.certifiedKetchupShaker);
-    if (phase == GamePhase.tutorial && tutorialStep == 3) _finishTutorial();
+    if (state == GameState.tutorial && tutorialStep == 3) _finishTutorial();
   }
 
   // ------------------------------------------------------------------
   // CRITICAL ERROR: ICE CREAM MACHINE BROKEN
   // ------------------------------------------------------------------
 
+  /// True while any major disruption is active, or one ended under 4 seconds ago.
+  bool get _hazardBusy =>
+      clogged ||
+      machineActive ||
+      ranchGlobs.any((g) => g.opacity > 0.1) ||
+      realTime - _lastHazard < Tuning.hazardCooldown;
+
   void _startIceCreamMachine() {
+    _lastHazard = realTime;
     final w = size.x;
     banners.add(
       GameBanner(
@@ -2596,7 +3317,7 @@ class YeehawGame extends FlameGame {
   }
 
   void _machineLanded(Target m) {
-    _shake(18);
+    _shakeHeavy();
     haptics.bossHit();
     sound.play(Sfx.spatulaClang, rate: 0.6);
     _spray(
@@ -2667,7 +3388,6 @@ class YeehawGame extends FlameGame {
           duration: 1.4,
         ),
       );
-      _shake(16);
       machine = null;
     }
   }
@@ -2717,6 +3437,7 @@ class YeehawGame extends FlameGame {
 
   void _freezeWeapon(String why) {
     frozen = Tuning.freezeSeconds;
+    _shakeHeavy();
     freezes += 1;
     streak = 0;
     sound.play(Sfx.freeze);
@@ -2796,7 +3517,7 @@ class YeehawGame extends FlameGame {
         .then((level) {
           if (level > 0 &&
               level <= Tuning.lowBatteryPercent &&
-              (phase == GamePhase.playing || phase == GamePhase.tutorial)) {
+              (_inAction || state == GameState.tutorial)) {
             lowBatteryOutlaw = true;
             banners.add(
               GameBanner(
@@ -2824,7 +3545,7 @@ class YeehawGame extends FlameGame {
   }
 
   bool get _canPetAlvie {
-    if (phase == GamePhase.menu) {
+    if (state == GameState.title) {
       return overlays.isActive(ovTitle) &&
           ![
             ovShop,
@@ -2834,12 +3555,13 @@ class YeehawGame extends FlameGame {
             ovIntro,
           ].any(overlays.isActive);
     }
-    return (phase == GamePhase.playing || phase == GamePhase.tutorial) &&
+    return (_inAction || state == GameState.tutorial) &&
         gameOverCountdown == null;
   }
 
   void _petAlvie() {
     _alvieBounce = 1;
+    if (_inRun) alviePetsThisRun += 1;
     sound.play(Sfx.alvieMeow, rate: rand(0.9, 1.25));
     haptics.tap();
     _alviePets = realTime - _lastAlviePet < 0.7 ? _alviePets + 1 : 1;
@@ -2881,7 +3603,7 @@ class YeehawGame extends FlameGame {
 
   /// A banner in-game, or a toast on the title screen (where banners would hide behind the menu).
   void _announce(String title, String subtitle) {
-    if (phase == GamePhase.menu) {
+    if (state == GameState.title) {
       toast.value = '$title\n$subtitle';
       _toastTimer = 3;
     } else {
@@ -2939,20 +3661,26 @@ class YeehawGame extends FlameGame {
   ];
   Color _neon() => _neonColors[_rng.nextInt(_neonColors.length)];
 
-  void _shake(double amount) {
-    if (amount > _shakeAmount) _shakeAmount = amount;
-    _shakeTime = 0.15;
-  }
+  /// Light: revolver and boss hits.
+  void _shakeLight([double amount = 4]) =>
+      _trauma = math.max(_trauma, (amount / 18).clamp(0.0, 1.0));
+
+  /// Heavy: salad and ice cream disasters.
+  void _shakeHeavy() => _trauma = 1;
+
+  /// Rhythmic: shaking a clogged bottle.
+  void _shakeRhythmic() => _rhythm = 0.3;
 
   void _updateShake(double dt) {
-    if (_shakeTime > 0) {
-      _shakeTime -= dt;
-      final a = _shakeAmount * (_shakeTime / 0.15).clamp(0.0, 1.0);
-      _shakeOffset = Offset(rand(-a, a), rand(-a, a));
-    } else {
-      _shakeOffset = Offset.zero;
-      _shakeAmount = 0;
+    _trauma = math.max(0, _trauma - dt * 2.5); // decaying
+    final a = _trauma * 18;
+    var dx = rand(-a, a);
+    final dy = rand(-a, a);
+    if (_rhythm > 0) {
+      _rhythm = math.max(0, _rhythm - dt);
+      dx += math.sin(realTime * 45) * 7 * (_rhythm / 0.3);
     }
+    _shakeOffset = Offset(dx, dy);
   }
 
   void _spray(
@@ -2999,6 +3727,20 @@ class YeehawGame extends FlameGame {
         additive: additive,
       ),
     );
+    if (additive) return; // neon fever splats don't stain
+    // The sauce also hits the scenery behind: it slides down and fades over 10 s.
+    stains.add(
+      Stain(
+        art[asset],
+        at.dx + rand(-12, 12),
+        at.dy + rand(-8, 8),
+        size.x * 0.11 * scale,
+        asset == 'splat_mustard'
+            ? const Color(0xFFE6B40D)
+            : const Color(0xFFA80D0A),
+      ),
+    );
+    if (stains.length > 30) stains.removeAt(0);
   }
 
   void _explode(TargetKind kind, Offset p, {double intensity = 1}) {
@@ -3129,7 +3871,13 @@ class YeehawGame extends FlameGame {
     if (feverBg > 0.01) {
       _drawImage(canvas, art['bg_fever'], _bgRect, opacity: feverBg);
     }
-    if (nightShift && feverBg < 0.99) _drawNight(canvas, 1 - feverBg);
+    _drawSky(canvas);
+    for (final st in stains) {
+      st.render(canvas);
+    }
+    for (final sc in scraps) {
+      sc.render(canvas);
+    }
 
     final dot = art['soft_dot'];
     for (final d in dust.where((d) => !d.near)) {
@@ -3219,7 +3967,7 @@ class YeehawGame extends FlameGame {
       );
     }
     // SUPERSIZED red edge glow
-    if (supersized && phase != GamePhase.menu) {
+    if (supersized && state != GameState.title) {
       final pulse = 0.55 + 0.25 * math.sin(realTime * 6);
       canvas.drawRect(
         full.deflate(4),
@@ -3258,7 +4006,7 @@ class YeehawGame extends FlameGame {
 
     _drawRanch(canvas);
 
-    if (phase != GamePhase.menu && phase != GamePhase.loading) _drawHud(canvas);
+    if (state != GameState.title && state != GameState.boot) _drawHud(canvas);
     for (final b in banners) {
       b.render(canvas, screen);
     }
@@ -3288,6 +4036,82 @@ class YeehawGame extends FlameGame {
   }
 
   /// Night Shift: darker dusk/night lighting, a moon and a few stars.
+  void _drawSky(Canvas canvas) {
+    final full = Rect.fromLTWH(0, 0, size.x, size.y);
+    final calm = 1 - feverBg; // FEVER-DREAM overrides the time of day
+    if (_skyBright > 0.01 && calm > 0.01) {
+      canvas.drawRect(
+        full,
+        Paint()
+          ..color = Color.fromRGBO(255, 244, 214, _skyBright * calm)
+          ..blendMode = BlendMode.screen,
+      );
+    }
+    if ((_skyR < 0.99 || _skyG < 0.99 || _skyB < 0.99) && calm > 0.01) {
+      canvas.drawRect(
+        full,
+        Paint()
+          ..color = Color.fromRGBO(
+            (255 * (1 - (1 - _skyR) * calm)).round(),
+            (255 * (1 - (1 - _skyG) * calm)).round(),
+            (255 * (1 - (1 - _skyB) * calm)).round(),
+            1,
+          )
+          ..blendMode = BlendMode.multiply,
+      );
+    }
+    if (_skyNight > 0.01 && calm > 0.01) _drawNight(canvas, _skyNight * calm);
+  }
+
+  /// Alvie owns the franchise (secret ending): a tiny golden crown on his hat.
+  void _drawAlvieCrown(Canvas canvas, double aw, double ah) {
+    final cx = -aw / 2 + aw * Tuning.alvieCrownX;
+    final base = -ah + ah * Tuning.alvieCrownY;
+    final cw = aw * 0.15, ch = aw * 0.10;
+    final crown = Path()
+      ..moveTo(cx - cw / 2, base)
+      ..lineTo(cx - cw / 2, base - ch * 0.55)
+      ..lineTo(cx - cw * 0.25, base - ch * 0.25)
+      ..lineTo(cx, base - ch)
+      ..lineTo(cx + cw * 0.25, base - ch * 0.25)
+      ..lineTo(cx + cw / 2, base - ch * 0.55)
+      ..lineTo(cx + cw / 2, base)
+      ..close();
+    canvas.drawPath(
+      crown,
+      Paint()
+        ..shader = ui.Gradient.linear(
+          Offset(cx, base - ch),
+          Offset(cx, base),
+          const [Color(0xFFFFF0A0), Color(0xFFE6B23A), Color(0xFF9A6A12)],
+          const [0, 0.5, 1],
+        ),
+    );
+    canvas.drawPath(
+      crown,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2
+        ..color = const Color(0xFF6A4608),
+    );
+    canvas.drawCircle(
+      Offset(cx, base - ch * 0.3),
+      cw * 0.08,
+      Paint()..color = const Color(0xFFD8203A),
+    );
+    // A little sparkle now and then.
+    final t = (realTime % 3.1) / 3.1;
+    if (t < 0.15) {
+      final a = 1 - (t / 0.15 - 0.5).abs() * 2;
+      final sp = Paint()
+        ..color = Color.fromRGBO(255, 255, 255, a)
+        ..strokeWidth = 1.5;
+      final c = Offset(cx + cw * 0.3, base - ch * 0.9);
+      canvas.drawLine(c - const Offset(5, 0), c + const Offset(5, 0), sp);
+      canvas.drawLine(c - const Offset(0, 5), c + const Offset(0, 5), sp);
+    }
+  }
+
   void _drawNight(Canvas canvas, double amount) {
     final w = size.x, h = size.y;
     canvas.drawRect(
@@ -3320,6 +4144,32 @@ class YeehawGame extends FlameGame {
         star,
       );
     }
+    // The wooden DRIVE-THRU sign glows neon after dark.
+    if (art.hasCustom('bg_desert_sunset')) {
+      final sign = Rect.fromLTRB(
+        _bgRect.left + _bgRect.width * 0.665,
+        _bgRect.top + _bgRect.height * 0.575,
+        _bgRect.left + _bgRect.width * 0.975,
+        _bgRect.top + _bgRect.height * 0.648,
+      );
+      final flicker = (math.sin(realTime * 23) > 0.93) ? 0.35 : 1.0;
+      final neon = RRect.fromRectAndRadius(sign, const Radius.circular(10));
+      canvas.drawRRect(
+        neon,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 10
+          ..color = Color.fromRGBO(255, 50, 170, 0.55 * amount * flicker)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12),
+      );
+      canvas.drawRRect(
+        neon,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.5
+          ..color = Color.fromRGBO(255, 170, 230, 0.95 * amount * flicker),
+      );
+    }
   }
 
   void _drawSidekicks(Canvas canvas) {
@@ -3330,12 +4180,45 @@ class YeehawGame extends FlameGame {
     final aw = math.min(w * 0.26, 140.0);
     final ah = aw * alvie.height / alvie.width;
     canvas.save();
-    canvas.translate(aw * 0.45, feet);
-    canvas.rotate(math.sin(realTime * 3.4) * 0.06 - _alvieBounce * 0.12);
+    final scared = state == GameState.boss;
+    final asleep = _inRun && !scared && !isFever && realTime - lastShotTime > 6;
+    canvas.translate(aw * 0.45 + (scared ? rand(-1.6, 1.6) : 0), feet);
+    canvas.rotate(
+      math.sin(realTime * (asleep ? 1.2 : 2.6)) * (asleep ? 0.04 : 0.087) -
+          _alvieBounce * 0.12,
+    );
     final hop = math.sin(_alvieBounce * math.pi) * 10;
     canvas.translate(0, -hop);
     canvas.scale(1 + _alvieBounce * 0.05, 1 - _alvieBounce * 0.05);
     _drawImage(canvas, alvie, Rect.fromLTWH(-aw / 2, -ah, aw, ah));
+    if (wave >= 8 && state != GameState.title) {
+      // Alvie has defected: a tiny gold MANAGER badge, glinting.
+      final badgeAt = Offset(-aw / 2 + aw * 0.42, -ah + ah * 0.42);
+      canvas.drawCircle(
+        badgeAt,
+        aw * 0.065,
+        Paint()..color = const Color(0xFFE6B23A),
+      );
+      canvas.drawCircle(
+        badgeAt,
+        aw * 0.065,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5
+          ..color = const Color(0xFF7A5210),
+      );
+      final glint = (realTime % 2.2) / 2.2;
+      if (glint < 0.25) {
+        final gx = badgeAt.dx - aw * 0.06 + aw * 0.12 * (glint / 0.25);
+        canvas.drawLine(
+          Offset(gx, badgeAt.dy - aw * 0.05),
+          Offset(gx + 3, badgeAt.dy + aw * 0.05),
+          Paint()
+            ..color = const Color(0xE6FFFFFF)
+            ..strokeWidth = 2,
+        );
+      }
+    }
     if (alvieCool) {
       // Tiny sunglasses. Employee of the Month.
       final shades = Paint()..color = const Color(0xF0101010);
@@ -3359,6 +4242,7 @@ class YeehawGame extends FlameGame {
         shades..strokeWidth = 2,
       );
     }
+    if (data.alvieCrowned) _drawAlvieCrown(canvas, aw, ah);
     canvas.restore();
     // The pony waits patiently with the order, bottom-right.
     final pony = art['mount_pony'];
@@ -3383,14 +4267,17 @@ class YeehawGame extends FlameGame {
       dx += math.sin(realTime * 60) * 3; // she's furiously shaking the bottle
     }
     canvas.translate(dx, feet);
-    if (gameOverCountdown != null || phase == GamePhase.gameOver) {
-      final t = phase == GamePhase.gameOver
+    if (gameOverCountdown != null || state == GameState.gameOver) {
+      final t = state == GameState.gameOver
           ? 1.0
           : (1 - (gameOverCountdown! / 1.8)).clamp(0.0, 1.0) * 1.6;
       canvas.rotate(-math.pi / 2 * 0.95 * t.clamp(0.0, 1.0));
     }
-    final recoil = shootPose > 0.1 ? 0.97 : 1.0;
-    canvas.scale(1, recoil);
+    canvas.rotate(_aim); // snaps slightly toward the tap
+    canvas.translate(
+      0,
+      6 * math.sin(_recoil * math.pi / 2),
+    ); // 6px kick, eased back
     _drawImage(
       canvas,
       img,
@@ -3449,17 +4336,35 @@ class YeehawGame extends FlameGame {
   void _drawHud(Canvas canvas) {
     final w = size.x;
     final top = _hudTop;
+    // Weathered wanted-board scoreboard: rattles and drops dust on damage / boss kills.
+    final board = art['sign_score'];
+    final rattle = _boardRattle > 0
+        ? math.sin(realTime * 70) * 3 * _boardRattle
+        : 0.0;
+    final srcH = board.height * 0.62;
+    const boardW = 92.0;
+    final boardH = boardW * srcH / board.width;
+    canvas.save();
+    canvas.translate(12 + rattle, top - 4);
+    canvas.rotate(rattle * 0.01);
+    canvas.drawImageRect(
+      board,
+      Rect.fromLTWH(0, 0, board.width.toDouble(), srcH),
+      Rect.fromLTWH(0, 0, boardW, boardH),
+      Paint()..filterQuality = FilterQuality.medium,
+    );
+    canvas.restore();
     GameText.draw(
       canvas,
       '$score',
-      Offset(18, top),
-      size: 34,
+      Offset(12 + boardW + 8, top),
+      size: 32,
       anchor: TextAnchor.topLeft,
     );
     GameText.draw(
       canvas,
       'BEST ${math.max(data.highScore, score)}',
-      Offset(20, top + 42),
+      Offset(12 + boardW + 10, top + 38),
       size: 12,
       color: const Color(0xCCFFFFFF),
       anchor: TextAnchor.topLeft,
@@ -3470,9 +4375,41 @@ class YeehawGame extends FlameGame {
       _drawImage(
         canvas,
         hat,
-        Rect.fromLTWH(20 + i * 36.0, top + 62, hw, hh),
+        Rect.fromLTWH(20 + i * 36.0, top + 76, hw, hh),
         opacity: i < lives ? 1 : 0.2,
       );
+    }
+
+    for (final hf in hatFlights) {
+      final t = (hf.age / HatFlight.flight).clamp(0.0, 1.0);
+      final pos =
+          Offset.lerp(hf.from, hf.to, t)! -
+          Offset(0, math.sin(t * math.pi) * 70);
+      final chomp = hf.landed
+          ? (hf.age - HatFlight.flight) / HatFlight.chomp
+          : 0.0;
+      final hw = 30.0 * (1 - 0.5 * chomp), hh = hw * hat.height / hat.width;
+      canvas.save();
+      canvas.translate(
+        pos.dx + (hf.landed ? math.sin(hf.age * 80) * 2 : 0),
+        pos.dy,
+      );
+      canvas.rotate(t * 6);
+      _drawImage(
+        canvas,
+        hat,
+        Rect.fromCenter(center: Offset.zero, width: hw, height: hh),
+        opacity: 1 - chomp * 0.8,
+      );
+      if (hf.landed) {
+        // A bite taken out of the brim.
+        canvas.drawCircle(
+          Offset(hw * 0.35, -hh * 0.1),
+          hw * 0.22 * (0.5 + chomp),
+          Paint()..color = const Color(0xFF2A1608),
+        );
+      }
+      canvas.restore();
     }
 
     // Pause button

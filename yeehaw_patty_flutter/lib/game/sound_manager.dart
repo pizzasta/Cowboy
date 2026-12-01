@@ -23,8 +23,11 @@ enum Sfx {
   unplug('sfx_unplug'),
   alvieMeow('sfx_alvie_meow'),
   tipJar('sfx_tip_jar'),
+  casingTink('sfx_casing_tink'),
+  radioClick('sfx_radio_click'),
   westernWhistle('sfx_western_whistle'),
   recordScratch('sfx_record_scratch'),
+  spaFlutes('sfx_spa_flutes'),
   // Low-budget voice acting
   pattyYeehaw('vo_patty_yeehaw'),
   pattyEatMustard('vo_patty_eat_mustard'),
@@ -48,6 +51,7 @@ class SoundManager {
       {}; // base name -> path relative to assets/
   final List<AudioPlayer> _voices = [];
   int _nextVoice = 0;
+  final Map<Sfx, int> _lastPlayed = {};
   AudioPlayer? _music;
   AudioPlayer? _fever;
   bool _musicWanted = false;
@@ -68,6 +72,10 @@ class SoundManager {
     }
     data.addListener(_applyVolumes);
     if (_paths.isEmpty) return; // no sounds bundled yet: stay completely silent
+    // Preload every sound at boot so the first splat never stutters.
+    try {
+      await AudioCache.instance.loadAll(_paths.values.toList());
+    } catch (_) {}
     try {
       for (var i = 0; i < 6; i++) {
         _voices.add(AudioPlayer()..setReleaseMode(ReleaseMode.stop));
@@ -80,6 +88,11 @@ class SoundManager {
   bool has(String file) => _paths.containsKey(file);
 
   void play(Sfx sfx, {double volume = 1.0, double rate = 1.0}) {
+    // Throttle: at most one of each sound every 60ms, so rapid thumb-tapping
+    // can't distort or overrun Android's audio buffer.
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (now - (_lastPlayed[sfx] ?? 0) < 60) return;
+    _lastPlayed[sfx] = now;
     final path = _paths[sfx.file];
     if (path == null || _voices.isEmpty || _data.sfxVolume <= 0) return;
     final player = _voices[_nextVoice % _voices.length];
@@ -134,6 +147,15 @@ class SoundManager {
           await _music!.resume();
         }
       }
+    });
+  }
+
+  /// Back to normal: fever banjo off, main loop at 1.0x speed.
+  void resetMusic() {
+    _feverOn = false;
+    _safely(() async {
+      await _fever?.stop();
+      await _music?.setPlaybackRate(1.0);
     });
   }
 

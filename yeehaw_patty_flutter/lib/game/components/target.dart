@@ -98,6 +98,8 @@ class Target {
   Color? tint;
   double tintAmount = 0;
   double flash = 0; // white hit-flash, decays
+  double freeze = 0; // hit-stop: motion pauses for a few frames
+  double squash = 1; // vertical squash (Double Bacon stomp)
   double z = 0;
 
   // Unplug switch
@@ -134,7 +136,7 @@ class Target {
     var drawAlpha = alpha;
     var dx = x + swirlX, dy = y + swirlY;
     var rot = rotation;
-    var scaleY = 1.0;
+    var scaleY = squash;
     if (dead && deathStyle != null) {
       final t = (deathT / _deathLength).clamp(0.0, 1.0);
       switch (deathStyle!) {
