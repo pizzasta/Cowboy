@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -250,16 +252,81 @@ class GameData extends ChangeNotifier {
     }
   }
 
+  // Daily challenge: stable per installation and local calendar date.
+  static const _dailySeed = 'yp.dailyInstallSeed';
+  static const _dailySpec = 'yp.dailySpecDate';
+  static const _dailyProgress = 'yp.dailyProgress';
+  static const _dailyKind = 'yp.dailyKind';
+  static const _dailyGoal = 'yp.dailyGoal';
+  static const _dailyReward = 'yp.dailyReward';
+
+  void ensureDailyChallenge() {
+    save.refreshDailyChallenge(DateTime.now());
+    if (save.getString(_dailySpec) == save.dailyChallengeDate) return;
+    var seed = save.getInt(_dailySeed);
+    if (seed == 0) {
+      seed = 1 + math.Random.secure().nextInt(0x3fffffff);
+      save.setInt(_dailySeed, seed);
+    }
+    final day = int.parse(save.dailyChallengeDate.replaceAll('-', ''));
+    final rng = math.Random(seed ^ day);
+    final previous = save.getInt(_dailyKind, fallback: -1);
+    var kind = rng.nextInt(5);
+    if (kind == previous) kind = (kind + 1 + rng.nextInt(4)) % 5;
+    final goal = switch (kind) {
+      0 => 20 + rng.nextInt(61),
+      1 => 2 + rng.nextInt(4),
+      2 => 1 + rng.nextInt(4),
+      3 => 3 + rng.nextInt(4),
+      _ => 500 + 100 * rng.nextInt(16),
+    };
+    save.setInt(_dailyKind, kind);
+    save.setInt(_dailyGoal, goal);
+    save.setInt(_dailyReward, 75 + 25 * rng.nextInt(7));
+    save.setInt(_dailyProgress, 0);
+    save.setString(_dailySpec, save.dailyChallengeDate);
+  }
+
+  int get dailyGoal => save.getInt(_dailyGoal);
+  int get dailyProgress => save.getInt(_dailyProgress);
+  int get dailyReward => save.getInt(_dailyReward);
+  bool get dailyClaimed => save.dailyChallengeClaimed;
+  String get dailyDescription => switch (save.getInt(_dailyKind)) {
+    0 => 'Blast $dailyGoal burgers',
+    1 => 'Wipe $dailyGoal ranch globs',
+    2 => 'Complete $dailyGoal runs',
+    3 => 'Reach wave $dailyGoal',
+    _ => 'Score $dailyGoal points in one run',
+  };
+
+  void _advanceDaily(int kind, int amount, {bool best = false}) {
+    ensureDailyChallenge();
+    if (dailyClaimed || save.getInt(_dailyKind) != kind) return;
+    final next = best ? math.max(dailyProgress, amount) : dailyProgress + amount;
+    save.setInt(_dailyProgress, math.min(dailyGoal, next));
+  }
+
+  bool claimDailyReward() {
+    ensureDailyChallenge();
+    if (dailyClaimed || dailyGoal <= 0 || dailyProgress < dailyGoal) return false;
+    save.dailyChallengeClaimed = true;
+    addGold(dailyReward);
+    return true;
+  }
+
   // MARK: Lifetime stats
 
   int stat(Stat s) => _stats[s] ?? 0;
 
   void bump(Stat s, [int by = 1]) {
+    if (s == Stat.burgersBlasted) _advanceDaily(0, by);
+    if (s == Stat.ranchWiped) _advanceDaily(1, by);
     _stats[s] = stat(s) + by;
     _prefs.setInt(_statKey(s), _stats[s]!);
   }
 
   void recordWave(int wave) {
+    _advanceDaily(3, wave, best: true);
     if (wave <= highestWave) return;
     highestWave = wave;
     _prefs.setInt(_kHighestWave, wave);
@@ -267,6 +334,7 @@ class GameData extends ChangeNotifier {
 
   /// Counts a completed run; returns the new total.
   int completeRun() {
+    _advanceDaily(2, 1);
     runsCompleted += 1;
     _prefs.setInt(_kRuns, runsCompleted);
     return runsCompleted;
@@ -455,6 +523,7 @@ class GameData extends ChangeNotifier {
 
   /// Banks a finished run. Returns true on a new high score.
   bool recordRun({required int score, required int gold, int wave = 0}) {
+    _advanceDaily(4, score, best: true);
     save.recordShiftScore(wave > 10 ? 'night' : 'day', score);
     greasyGold += gold < 0 ? 0 : gold;
     _prefs.setInt(_kGold, greasyGold);
