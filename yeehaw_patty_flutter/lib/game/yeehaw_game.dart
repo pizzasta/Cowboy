@@ -14,6 +14,7 @@ import 'package:sensors_plus/sensors_plus.dart';
 export 'alvie_dialogue.dart';
 export 'daily_special.dart';
 export 'interactive_props.dart';
+export 'linda.dart';
 export 'shift_modifiers.dart';
 export 'game_state.dart';
 
@@ -26,6 +27,7 @@ import 'game_data.dart';
 import 'game_state.dart';
 import 'haptics.dart';
 import 'interactive_props.dart';
+import 'linda.dart';
 import 'shift_modifiers.dart';
 import 'sound_manager.dart';
 import 'sprite_loader.dart';
@@ -331,7 +333,7 @@ class YeehawGame extends FlameGame {
       final img = art['encounter_ufo'];
       _drawImage(
         canvas,
-        img,
+        art[_lindaAsset],
         Rect.fromCenter(
           center: c.translate(0, 30),
           width: 110,
@@ -425,118 +427,286 @@ class YeehawGame extends FlameGame {
     }
   }
 
-  // Linda is a harmless, optional background encounter.
-  double _lindaWait = 90;
-  double _lindaX = -100;
-  double _lindaPause = 0;
-  bool _lindaVisible = false;
-  bool _lindaCool = false;
-  int _lindaTaps = 0;
-  Rect get _lindaRect => Rect.fromCenter(
-    center: Offset(_lindaX, horizonY + 24),
-    width: 76,
-    height: 54,
-  );
+  // ------------------------------------------------------------------
+  // Linda from Accounting (rare, harmless secret character; see linda.dart)
+  // ------------------------------------------------------------------
+
+  final LindaEncounter linda = LindaEncounter();
+  double _lindaStep = 0;
+  double _lindaChew = 0;
+  TextPainter? _lindaBubble;
+  String? _lindaBubbleFor;
+
+  /// Linda only roams during real fighting: never in menus, pauses, the
+  /// tutorial or endings (her timer holds there).
+  bool get _lindaAllowed =>
+      _inAction && gameOverCountdown == null && state != GameState.tutorial;
+
+  double get _lindaW => math.min(size.x * 0.17, 80);
+
+  /// Where she stands right now (her tap area follows this).
+  Rect get _lindaRect {
+    final w = _lindaW;
+    final h = art.hasCustom(_lindaAsset)
+        ? w * art[_lindaAsset].height / art[_lindaAsset].width
+        : w * 1.6;
+    final feet = horizonY + (groundY - horizonY) * 0.22 + _lindaFloat;
+    return Rect.fromLTWH(linda.x - w / 2, feet - h, w, h);
+  }
+
+  bool get _lindaFever => feverRemaining > 0;
+  double get _lindaFloat => _lindaFever ? -30 + math.sin(realTime * 2) * 10 : 0;
+
+  String get _lindaAsset => _lindaFever
+      ? 'encounter_linda_fever'
+      : (linda.sunglasses ? 'encounter_linda_sunglasses' : 'encounter_linda');
 
   void _updateLinda(double dt) {
-    if (!_inAction || gameOverCountdown != null) return;
-    if (!_lindaVisible) {
-      _lindaWait -= dt;
-      if (_lindaWait > 0) return;
-      if (!art.hasCustom('encounter_linda')) {
-        _lindaWait = 60; // no cow art yet: Linda stays off screen
-        return;
+    final entered = linda.update(
+      dt,
+      allowed: _lindaAllowed,
+      screenWidth: size.x,
+      bossFight: state == GameState.boss,
+    );
+    if (!linda.visible) return;
+    if (entered) {
+      _lindaFound(
+        'event.linda',
+        'MOO MIND YOUR BUSINESS',
+        'You spotted Linda from Accounting.',
+      );
+      if (linda.sunglasses) {
+        _lindaFound(
+          'event.linda.sunglasses',
+          'WITNESS PROTECTION',
+          'Linda, in disguise. Allegedly.',
+        );
       }
-      _lindaVisible = true;
-      _lindaX = -45;
-      _lindaCool = _rng.nextDouble() < 0.12;
-      _lindaTaps = 0;
-      _lindaPause = 0;
-      return;
+      if (_rng.nextDouble() < 0.3) alvieSay(AlvieMoment.linda, force: true);
     }
-    if (_lindaPause > 0) {
-      _lindaPause -= dt;
-    } else {
-      _lindaX += dt * 34;
+    if (_lindaFever) {
+      _lindaFound(
+        'event.linda.fever',
+        'UDDERLY SUSPICIOUS',
+        'Gravity is optional for Linda.',
+      );
     }
-    if (_lindaX > size.x + 45) {
-      _lindaVisible = false;
-      _lindaWait = 180 + _rng.nextDouble() * 420;
+    if (!_lindaAllowed) return;
+    // Soft hoofsteps and chewing (only with recorded audio: no beeps).
+    if (linda.mode == LindaMode.walk) {
+      _lindaStep -= dt;
+      if (_lindaStep <= 0) {
+        _lindaStep = 0.55;
+        if (sound.hasRecorded(Sfx.hoofstep)) {
+          sound.play(Sfx.hoofstep, volume: 0.25);
+        }
+      }
+    } else if (linda.mode == LindaMode.chew) {
+      _lindaChew -= dt;
+      if (_lindaChew <= 0) {
+        _lindaChew = 1.1;
+        if (sound.hasRecorded(Sfx.chew)) sound.play(Sfx.chew, volume: 0.35);
+      }
     }
+  }
+
+  /// A first-time discovery with its achievement banner.
+  void _lindaFound(String key, String title, String subtitle) {
+    if (!data.save.discover(key)) return;
+    sound.play(Sfx.achievement);
+    haptics.success();
+    _announce('ACHIEVEMENT: $title', subtitle);
   }
 
   bool _tapLinda(Offset p) {
-    if (!_inAction || !_lindaVisible || !_lindaRect.contains(p)) return false;
-    _lindaPause = 1.2;
-    _lindaTaps++;
-    data.save.discover('event.linda');
-    if (_lindaCool) data.save.discover('event.linda.sunglasses');
-    if (feverRemaining > 0) data.save.discover('event.linda.fever');
-    if (_lindaTaps >= 10) {
-      data.save.discover('event.linda.ten_taps');
-      if (data.save.discover('document.supplier_memo')) {
-        _announce('CLASSIFIED MEMO FOUND', 'Linda denies everything.');
-      }
-    }
+    if (!_lindaAllowed || !linda.visible) return false;
+    if (!_lindaRect.inflate(6).contains(p)) return false;
+    if (_targetAt(p) != null) return false; // never blocks a real shot
+    final t = linda.tap();
     haptics.tap();
-    final lines = [
-      'MOO.',
-      'THAT IS CLASSIFIED.',
-      'ASK ACCOUNTING.',
-      'MA\'AM, THAT\'S THE SUPPLIER.',
-    ];
-    popups.add(
-      Popup(
-        lines[(_lindaTaps - 1) % lines.length],
-        _lindaX,
-        horizonY - 12,
-        size: 14,
-      ),
+    sound.play(
+      t.annoyed ? Sfx.lindaMooAnnoyed : Sfx.lindaMoo,
+      volume: 0.8,
+      rate: rand(0.9, 1.1),
     );
-    return true;
+    if (t.tenTaps) {
+      _lindaFound(
+        'event.linda.ten_taps',
+        'BEEF WITH THE SUPPLIER',
+        'Ten taps. Still no answers.',
+      );
+      _leakDocument(); // she cracks, a little
+    }
+    if (t.folder) _leakDocument();
+    return true; // a tap on Linda is never a shot, a miss or a combo break
   }
 
-  // Procedural placeholder, intentionally replaceable with finished sprite art.
-  void _drawLinda(Canvas canvas) {
-    if (!_lindaVisible) return;
-    if (art.hasCustom('encounter_linda')) {
-      // Finished art: drop assets/images/encounter_linda.png in.
-      final img = art['encounter_linda'];
-      final w = 92.0, h = w * img.height / img.width;
-      canvas.save();
-      canvas.translate(_lindaX, horizonY + 50);
-      if (feverRemaining > 0) canvas.rotate(math.pi);
-      _drawImage(canvas, img, Rect.fromLTWH(-w / 2, -h, w, h));
-      canvas.restore();
-      return;
+  /// Linda "accidentally" drops a classified document.
+  void _leakDocument() {
+    final doc = LindaDocument.next(data.save.handbookDiscoveries);
+    if (doc == null || !data.save.discover(doc.key)) return;
+    sound.play(Sfx.documentFound);
+    haptics.success();
+    if (doc == LindaDocument.extraPickles) {
+      _lindaFound(
+        'award.creative_accounting',
+        'CREATIVE ACCOUNTING',
+        doc.title,
+      );
+      _checkOutfits(); // Accounting Accomplice
+    } else {
+      _announce('CLASSIFIED: ${doc.title.toUpperCase()}', doc.blurb);
     }
+  }
+
+  void _drawLinda(Canvas canvas) {
+    if (!linda.visible) return;
+    final r = _lindaRect;
+    final hasArt = art.hasCustom(_lindaAsset);
     canvas.save();
-    canvas.translate(_lindaX, horizonY + 24);
-    if (feverRemaining > 0) canvas.rotate(math.pi);
+    canvas.translate(r.center.dx, r.bottom);
+    var sx = linda.dir < 0 ? -1.0 : 1.0; // art faces right
+    var sy = 1.0;
+    var rot = 0.0;
+    var dy = 0.0;
+    switch (linda.mode) {
+      case LindaMode.walk:
+        dy = -(math.sin(linda.age * 8)).abs() * 3; // waddle bob
+        rot = math.sin(linda.age * 4) * 0.05;
+      case LindaMode.chew:
+        sy = 1 + math.sin(realTime * 14) * 0.015; // jaw working
+        rot = math.sin(realTime * 1.3) * 0.02;
+      case LindaMode.look:
+        // Turns to the player: a little bigger, dead still (or seething).
+        sx *= 1.06;
+        sy = 1.06;
+        if (linda.taps >= LindaEncounter.annoyedFrom) {
+          rot = math.sin(realTime * 40) * 0.03;
+        }
+    }
+    if (_lindaFever) rot = math.sin(realTime * 1.5) * 0.12; // floating
+    canvas.translate(0, dy);
+    canvas.rotate(rot);
+    canvas.scale(sx, sy);
+    if (hasArt) {
+      _drawImage(
+        canvas,
+        art[_lindaAsset],
+        Rect.fromLTWH(-r.width / 2, -r.height, r.width, r.height),
+      );
+    } else {
+      _drawLindaFallback(canvas, r.width);
+    }
+    if (linda.accounting && !linda.folderTaken && !_lindaFever) {
+      // A confidential folder tucked under her arm.
+      final f = Rect.fromLTWH(
+        -r.width * 0.05,
+        -r.height * 0.62,
+        r.width * 0.42,
+        r.height * 0.2,
+      );
+      canvas.save();
+      canvas.translate(f.center.dx, f.center.dy);
+      canvas.rotate(-0.2);
+      final rr = RRect.fromRectAndRadius(
+        Rect.fromCenter(center: Offset.zero, width: f.width, height: f.height),
+        const Radius.circular(2),
+      );
+      canvas.drawRRect(rr, Paint()..color = const Color(0xFFE8C77A));
+      canvas.drawRRect(
+        rr,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5
+          ..color = const Color(0xFF5A3A14),
+      );
+      canvas.drawRect(
+        Rect.fromCenter(
+          center: Offset.zero,
+          width: f.width * 0.8,
+          height: f.height * 0.22,
+        ),
+        Paint()..color = const Color(0xFFB3160F),
+      );
+      canvas.restore();
+    }
+    canvas.restore();
+    if (linda.mode == LindaMode.chew &&
+        !_lindaFever &&
+        (realTime % 1.1) < 0.5) {
+      GameText.draw(
+        canvas,
+        '*chew*',
+        Offset(r.center.dx, r.top - 6),
+        size: 11,
+        font: GameText.deadpan,
+        color: const Color(0xCCFFFFFF),
+      );
+    }
+    _drawLindaBubble(canvas, r);
+  }
+
+  void _drawLindaBubble(Canvas canvas, Rect r) {
+    final line = linda.line;
+    if (line == null) return;
+    if (_lindaBubbleFor != line) {
+      _lindaBubbleFor = line;
+      _lindaBubble = TextPainter(
+        text: TextSpan(
+          text: line,
+          style: const TextStyle(
+            fontFamily: 'Rye',
+            fontSize: 11,
+            color: Color(0xFF2B1A0E),
+          ),
+        ),
+        textAlign: TextAlign.center,
+        textDirection: TextDirection.ltr,
+      )..layout(maxWidth: 150);
+    }
+    final tp = _lindaBubble!;
+    final a = linda.lineT.clamp(0.0, 0.25) / 0.25;
+    final w = tp.width + 14, h = tp.height + 10;
+    final left = (r.center.dx - w / 2).clamp(6.0, size.x - w - 6);
+    final box = Rect.fromLTWH(left, r.top - h - 14, w, h);
+    final paint = Paint()..color = Color.fromRGBO(250, 240, 215, 0.95 * a);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(box, const Radius.circular(8)),
+      paint,
+    );
+    canvas.drawPath(
+      Path()
+        ..moveTo(r.center.dx - 6, box.bottom)
+        ..lineTo(r.center.dx + 6, box.bottom)
+        ..lineTo(r.center.dx, r.top - 2)
+        ..close(),
+      paint,
+    );
+    canvas.saveLayer(
+      box.inflate(2),
+      Paint()..color = Color.fromRGBO(0, 0, 0, a),
+    );
+    tp.paint(canvas, box.topLeft + const Offset(7, 5));
+    canvas.restore();
+  }
+
+  /// Only used if her sprite ever fails to load.
+  void _drawLindaFallback(Canvas canvas, double w) {
+    final s = w / 60;
+    canvas.save();
+    canvas.scale(s);
     final ink = Paint()..color = const Color(0xFF33251E);
     final white = Paint()..color = const Color(0xFFFFEBD2);
-    final pink = Paint()..color = const Color(0xFFE99C91);
-    final hat = Paint()..color = const Color(0xFF9A582A);
-    for (final x in [-20.0, -9.0, 9.0, 20.0]) {
-      canvas.drawRect(Rect.fromLTWH(x, 5, 5, 18), ink);
-    }
-    canvas.drawOval(const Rect.fromLTWH(-32, -17, 55, 32), ink);
-    canvas.drawOval(const Rect.fromLTWH(-30, -15, 51, 28), white);
-    canvas.drawOval(const Rect.fromLTWH(-23, -13, 18, 19), ink);
-    canvas.drawOval(const Rect.fromLTWH(5, -4, 12, 15), ink);
-    canvas.drawOval(const Rect.fromLTWH(12, -22, 26, 27), white);
-    canvas.drawOval(const Rect.fromLTWH(20, -7, 22, 13), pink);
-    canvas.drawCircle(const Offset(24, -13), 3, ink);
-    canvas.drawCircle(const Offset(33, -13), 3, ink);
-    if (_lindaCool) canvas.drawRect(const Rect.fromLTWH(19, -17, 19, 8), ink);
-    canvas.drawOval(const Rect.fromLTWH(10, -26, 32, 7), hat);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        const Rect.fromLTWH(18, -34, 16, 12),
-        const Radius.circular(3),
-      ),
-      hat,
+    canvas.drawOval(const Rect.fromLTWH(-24, -62, 48, 56), ink);
+    canvas.drawOval(const Rect.fromLTWH(-22, -60, 44, 52), white);
+    canvas.drawOval(const Rect.fromLTWH(-14, -82, 28, 24), white);
+    canvas.drawOval(
+      const Rect.fromLTWH(-9, -70, 18, 10),
+      Paint()..color = const Color(0xFFE99C91),
     );
+    for (final x in [-14.0, 8.0]) {
+      canvas.drawRect(Rect.fromLTWH(x, -8, 6, 8), ink);
+    }
     canvas.restore();
   }
 
@@ -810,10 +980,34 @@ class YeehawGame extends FlameGame {
         startRun();
         _beginWave(3);
         intercom.value = null;
-        _lindaWait = 0;
+        linda.wait = 0;
         _rareWait = 1.5;
         _vendingTokens = 1;
         waveClock = 8;
+        return;
+      case 'linda':
+      case 'linda_glasses':
+      case 'linda_folder':
+        startRun();
+        _beginWave(2);
+        intercom.value = null;
+        spawnTimer = 999;
+        linda.wait = 0;
+        linda.update(0.01, allowed: true, screenWidth: size.x);
+        linda
+          ..x = size.x * 0.32
+          ..dir = 1
+          ..sunglasses = demo == 'linda_glasses'
+          ..accounting = demo == 'linda_folder';
+        return;
+      case 'linda_fever':
+        startRun();
+        _beginWave(2);
+        intercom.value = null;
+        linda.wait = 0;
+        linda.update(0.01, allowed: true, screenWidth: size.x);
+        linda.x = size.x * 0.32;
+        _startFever();
         return;
       case 'modifiers':
         data.markTutorialComplete();
@@ -1271,8 +1465,7 @@ class YeehawGame extends FlameGame {
     _rareKind = 0;
     _rareAge = 0;
     _rareWait = 150 + _rng.nextDouble() * 300;
-    _lindaVisible = false;
-    _lindaWait = 90 + _rng.nextDouble() * 360;
+    linda.reset();
     targets.clear();
     debris.clear();
     splats.clear();
@@ -1708,7 +1901,7 @@ class YeehawGame extends FlameGame {
     data.unlockNightShift();
     data.markEndingSeen(which.name);
     if (which == Ending.alvie || alviePetsThisRun >= Tuning.alvieEndingPets) {
-      data.crownAlvie(); // he owns the franchise now
+      data.crownAlvie(); // she owns the franchise now
     }
     if (which == Ending.flawless) {
       _earn(Badge.perfectOrder, announce: false);
@@ -1945,6 +2138,7 @@ class YeehawGame extends FlameGame {
     stains.removeWhere((st) => !st.update(dt));
     propField.update(dt);
     _updateChain(dt);
+    _updateAnnouncements(dt);
     if (_alvieLineT > 0) {
       _alvieLineT -= dt;
       if (_alvieLineT <= 0) alvieSays.value = null;
@@ -3816,7 +4010,7 @@ class YeehawGame extends FlameGame {
     haptics.success();
   }
 
-  /// Alvie says something, if he isn't on cooldown and has a fresh line.
+  /// Alvie says something, if she isn't on cooldown and has a fresh line.
   void alvieSay(AlvieMoment moment, {bool force = false}) {
     final line = alvie.say(
       moment,
@@ -5112,11 +5306,26 @@ class YeehawGame extends FlameGame {
   }
 
   /// A banner in-game, or a toast on the title screen (where banners would hide behind the menu).
+  /// Announcements play one after another instead of stacking.
+  final List<(String, String)> _announceQueue = [];
+  double _announceBusy = 0;
+
+  void _updateAnnouncements(double dt) {
+    if (_announceBusy > 0) _announceBusy -= dt;
+    if (_announceBusy <= 0 && _announceQueue.isNotEmpty) {
+      final (t, sub) = _announceQueue.removeAt(0);
+      _announce(t, sub);
+    }
+  }
+
   void _announce(String title, String subtitle) {
     if (state == GameState.title) {
       toast.value = '$title\n$subtitle';
       _toastTimer = 3;
+    } else if (_announceBusy > 0) {
+      _announceQueue.add((title, subtitle));
     } else {
+      _announceBusy = 2.3;
       banners.add(
         GameBanner(
           title,
@@ -5124,7 +5333,7 @@ class YeehawGame extends FlameGame {
           size: 24,
           color: const Color(0xFFFFCC4D),
           duration: 2,
-          yFraction: 0.62,
+          yFraction: linda.visible ? 0.4 : 0.62, // keep Linda's bubble clear
         ),
       );
     }
@@ -5596,7 +5805,7 @@ class YeehawGame extends FlameGame {
     if (_skyNight > 0.01 && calm > 0.01) _drawNight(canvas, _skyNight * calm);
   }
 
-  /// Alvie owns the franchise (secret ending): a tiny golden crown on his hat.
+  /// Alvie owns the franchise (secret ending): a tiny golden crown on her hat.
   void _drawAlvieCrown(Canvas canvas, double aw, double ah) {
     final cx = -aw / 2 + aw * Tuning.alvieCrownX;
     final base = -ah + ah * Tuning.alvieCrownY;

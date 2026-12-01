@@ -15,13 +15,14 @@ enum AlvieMoment {
   fever,
   unclog,
   propBroken,
+  linda,
 }
 
 /// Alvie the Cat's deadpan running commentary.
 ///
-/// - **Rate-limited:** at most one line every [cooldown] seconds, so he never
+/// - **Rate-limited:** at most one line every [cooldown] seconds, so she never
 ///   talks over the action.
-/// - **No repeats:** he won't reuse any of his last [memory] lines.
+/// - **No repeats:** she won't reuse any of her last [memory] lines.
 /// - **Promotion-aware:** from Wave 8 he wears the MANAGER badge and talks like it.
 class AlvieDialogue {
   AlvieDialogue({this.cooldown = 6, this.memory = 4, math.Random? rng})
@@ -100,6 +101,14 @@ class AlvieDialogue {
       'Finally. Back to work.',
       'Shake it like you mean it.',
     ],
+    AlvieMoment.linda: [
+      "Don't ask Linda about the burgers.",
+      "She's not legally allowed to discuss it.",
+      'Linda knows too much.',
+      'Accounting denied my raise.',
+      "Pretend you didn't see her.",
+      "She's been here longer than management.",
+    ],
     AlvieMoment.propBroken: [
       'That cactus had a family.',
       'Great. Now we are lost.',
@@ -114,7 +123,7 @@ class AlvieDialogue {
     ],
   };
 
-  /// What he says instead once he's been promoted (Wave 8+).
+  /// What she says instead once she's been promoted (Wave 8+).
   static const Map<AlvieMoment, List<String>> managerLines = {
     AlvieMoment.miss: [
       "As your manager, I'm writing that up.",

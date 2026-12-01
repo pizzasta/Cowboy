@@ -29,7 +29,6 @@ Small effects (the code-drawn versions are fine; art is a bonus):
 ## 2. Hidden until you add them: scenery and encounters
 
 These used to be drawn in code. Now they **don't appear at all** until their image is in `assets/images/`; each one switches on by itself when you add the file.
-- **Linda the cow:** needs `encounter_linda.png`.
 - **UFO event:** needs `encounter_ufo.png`.
 - **Vending machine:** needs `encounter_vending.png`. Tokens only drop once the machine exists.
 - **Roadside props:** the pickup, signs, booth and barrels each need their own file.
@@ -42,13 +41,12 @@ These used to be drawn in code. Now they **don't appear at all** until their ima
 | `prop_sign.png` | Weathered wooden sign on a post, **blank board**: the game writes "GAS 99¢" / "COUNTY FAIR" on it. | 600 × 570 |
 | `prop_booth.png` | Small kiosk / ticket booth with a service window; **leave the lower front blank** for "PAY HERE" / "TICKETS". | 400 × 460 |
 | `prop_barrel.png` | Wooden condiment barrel (ketchup label). It explodes. | 300 × 390 |
-| `encounter_linda.png` | Linda from Accounting: a cow in a tiny cowboy hat, side view, walking right. | 400 × 300 |
 | `encounter_ufo.png` | Flying saucer with a green tractor beam, abducting a burger. | 500 × 400 |
 | `encounter_vending.png` | Broken, dented drive-thru vending machine. | 300 × 460 |
 | `bg_gas_station.jpg` | Full backdrop for Waves 4–6. Same framing as `bg_desert_sunset.jpg`: portrait, road vanishing point and horizon in the same place. | 1039 × 2258 |
 | `bg_county_fair.jpg` | Full backdrop for Waves 7–9, same framing. | 1039 × 2258 |
 
-Already have art: cactus (`prop_cactus.png`, from your landscape) and resting tumbleweeds (`hazard_tumbleweed.png`).
+Already have art: Linda (normal, sunglasses and upside-down), cactus (`prop_cactus.png`, from your landscape) and resting tumbleweeds (`hazard_tumbleweed.png`).
 
 ## 3. Optional: outfits
 

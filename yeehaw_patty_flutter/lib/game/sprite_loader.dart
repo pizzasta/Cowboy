@@ -91,6 +91,8 @@ class GameArt {
     'bg_gas_station',
     'bg_county_fair',
     'encounter_linda',
+    'encounter_linda_sunglasses',
+    'encounter_linda_fever',
     'encounter_ufo',
     'encounter_vending',
     // Optional outfit art (falls back to a color treatment)

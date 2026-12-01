@@ -22,7 +22,7 @@ You need the [Flutter SDK](https://docs.flutter.dev/get-started/install) (3.50 o
 cd yeehaw_patty_flutter
 flutter pub get
 flutter run            # pick an iPhone simulator, Android emulator or a plugged-in phone
-flutter test           # 36 tests: every image the code uses is registered, Alvie's dialogue, shift modifiers, props, daily special, outfits, saves + migration, the state machine, endings, burger art hooks, shop, badges, hats and stats
+flutter test           # 48 tests: Linda's timing, taps and saves, every image the code uses is registered, Alvie's dialogue, shift modifiers, props, daily special, outfits, saves + migration, the state machine, endings, burger art hooks, shop, badges, hats and stats
 ```
 
 **Tip:** shaking only works on a real phone. Simulators, emulators and the web build automatically fall back to "TAP THE GUN 4 TIMES".
@@ -77,7 +77,7 @@ Without `key.properties`, release builds fall back to debug keys so `flutter run
 | `lib/main.dart` | App entry. Portrait lock, Back-button handling, auto-pause when backgrounded, and wiring for every overlay. |
 | `lib/game/game_state.dart` | The one `GameState` enum: `boot`, `intro`, `title`, `tutorial`, `playing`, `paused`, `boss`, `gamble`, `victory`, `gameOver`. |
 | `lib/game/yeehaw_game.dart` | The game: the state machine (`_enter`), waves, bosses, tutorial, HIGH NOON, FEVER-DREAM, clogging, ranch, ice cream machine, gamble, endings, Night Shift and the HUD. |
-| `lib/game/alvie_dialogue.dart` | Alvie's lines: rate-limited (one every 6 s), never repeats his last 4, talks like a manager from Wave 8. |
+| `lib/game/alvie_dialogue.dart` | Alvie's lines: rate-limited (one every 6 s), never repeats her last 4, talks like a manager from Wave 8. |
 | `lib/game/shift_modifiers.dart` | The 7 optional house rules, their gold bonuses, and the per-combination high-score key. |
 | `lib/game/interactive_props.dart` | Locations (Drive-Thru, Gas Station, County Fair), their breakable props, chain reactions and hidden collectibles. |
 | `lib/game/daily_special.dart` | Today's Special: one challenge per calendar day. |
@@ -154,7 +154,7 @@ Without `key.properties`, release builds fall back to debug keys so `flutter run
 
 - **The intercom:** at the start of every wave a crackling speaker banner slides in for 2.5 s (it never blocks taps): *"Ma'am, you're holding up the line."* … *"Alvie has betrayed us."* … *"Empty the freezer. Give her everything."*
 - **The sun sets as you fight:** bright High Noon (Waves 1–3), warm Golden Hour (4–6), blood-orange Sunset (7–9), then Night Shift with a glowing neon DRIVE-THRU sign (10+).
-- **Alvie defects:** a glinting gold MANAGER badge from Wave 8. He trembles during bosses, hops and tips his hat in FEVER-DREAM, and dozes off (Zzz) if you stop shooting.
+- **Alvie defects:** a glinting gold MANAGER badge from Wave 8. She trembles during bosses, hops and tips her hat in FEVER-DREAM, and dozes off (Zzz) if you stop shooting.
 
 **Title screen extras**
 - **DAILY SPECIAL:** one challenge per day, different for each player. Some build up over the day (*Blast 40 burgers today*), some must happen in one run (*Side of Sliders: splat 6 mini sliders*). It pays 50–200 Greasy Gold; tap CLAIM once it's done.
@@ -192,7 +192,11 @@ Bonuses multiply, capped at ×5.
 - Gas Station and County Fair reuse the desert backdrop with their own props. Drop in `bg_gas_station.jpg` / `bg_county_fair.jpg` to give them their own backdrops, and `prop_vehicle`, `prop_sign`, `prop_booth`, `prop_barrel` PNGs to replace the painted stand-ins.
 
 **Rare encounters and secrets**
-- **Linda from Accounting:** a cow in a tiny hat who wanders across the horizon now and then. Tap her (she knows things about the supplier).
+- **Linda from Accounting:** a rare, harmless cow who wanders across the horizon (first sighting after 90–450 s of play, then every 180–600 s; rarer during bosses; never in menus, the tutorial or endings).
+  - **What she does:** waddles, stops to chew, turns to glare when tapped, and gets snippier the more you poke her. Tapping her never fires a shot, counts as a miss or breaks a combo, and she never blocks a burger.
+  - **Variants:** sunglasses (rare), upside-down floating during FEVER-DREAM, and a folder under her arm that leaks a classified document.
+  - **Achievements:** Moo Mind Your Business, Witness Protection, Udderly Suspicious, Beef With the Supplier (10 taps), Creative Accounting. The first document also unlocks the Accounting Accomplice outfit.
+  - **Documents:** six of them, all filed in the Employee Handbook.
 - **Rare events:** UFO abduction, Golden Bun (+100 gold), Burger Funeral, Employee Walkout, the Burger Snitch and a burger in Witness Protection.
 - **Broken vending machine:** every 20 burgers earns a token; tap the machine 3 times for a random prize. Tokens are earned only; there are no purchases and no paid random rewards.
 - **Secret Night Shift bosses** (25% of Night Shift bosses): the Burger Cartel (bodyguards first), the Drive-Thru Demon and the FDA Violation (mutates at half health).
@@ -318,6 +322,9 @@ Use `.wav`, `.mp3`, `.m4a`, `.ogg` or `.aac`. Missing files are silently skipped
 | `sfx_foil_rip` | Double Bacon foil ripping |
 | `sfx_box_pop` | A Slider Stampede box popping open |
 | `sfx_prop_hit`, `sfx_glass_break`, `sfx_car_horn`, `sfx_coin` | Shooting the scenery |
+| `sfx_moo`, `sfx_moo_annoyed` | Tapping Linda (annoyed from the 4th tap) |
+| `sfx_chew`, `sfx_hoofstep` | Linda chewing and walking (only played if you add real recordings) |
+| `sfx_document`, `sfx_achievement` | A classified document; an achievement unlocked |
 | `vo_patty_yeehaw`, `vo_patty_eat_mustard` | Patty entering FEVER-DREAM ("YEE-HAW!", "EAT MUSTARD, YOU PATTY!") |
 | `vo_karen_manager`, `vo_karen_unacceptable` | The Angry Customer ("I WANT TO SPEAK TO THE FRONTIER MANAGER!", "THIS IS UNACCEPTABLE!") |
 
@@ -330,7 +337,8 @@ flutter run --dart-define=YP_DEMO=victory
 # also: night, gamble, customer, machine, fever, receipt, stats, alvie, shop_hats, hats, battery, rate,
 #       action, clog, ranch, wave1..wave10, burgers, burger_showcase,
 #       ending_healthy, ending_alvie, ending_flawless, title, daily, secret,
-#       shop_outfits, modifiers, props, encounters   (YP_HOUR=23 previews the night menu)
+#       shop_outfits, modifiers, props, encounters, linda, linda_glasses,
+#       linda_folder, linda_fever   (YP_HOUR=23 previews the night menu)
 ```
 
 It's off in normal builds.

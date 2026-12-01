@@ -325,8 +325,8 @@ class _EmployeeHandbook extends StatelessWidget {
     (
       'Rare encounters',
       'event.linda',
-      'Linda from Accounting',
-      'Do not ask about the supplier.',
+      'Moo Mind Your Business',
+      'You met Linda from Accounting.',
     ),
     (
       'Rare encounters',
@@ -519,8 +519,44 @@ class _EmployeeHandbook extends StatelessWidget {
     (
       'Classified documents',
       'document.supplier_memo',
-      'Supplier Memo',
-      'Linda: Stop putting extra pickles on Order 001.',
+      'Unauthorized Extra Pickles Order',
+      'Linda: stop putting extra pickles on Order 001.',
+    ),
+    (
+      'Classified documents',
+      'document.linda.ranch',
+      'Missing Ranch Investigation',
+      '400 gallons unaccounted for.',
+    ),
+    (
+      'Classified documents',
+      'document.linda.supplier',
+      'Confidential Burger Supplier Agreement',
+      'Patties may become sentient "at their own risk."',
+    ),
+    (
+      'Classified documents',
+      'document.linda.experiments',
+      'Unapproved Patty Experiments',
+      'Batch 8 developed legs.',
+    ),
+    (
+      'Classified documents',
+      'document.linda.complaint',
+      'Employee Complaint Form',
+      'Complainant: Alvie. No raise.',
+    ),
+    (
+      'Classified documents',
+      'document.linda.discrepancy',
+      'Accounting Discrepancy Report',
+      'Pickle budget exceeded by 9,000%.',
+    ),
+    (
+      'Awards',
+      'award.creative_accounting',
+      'Creative Accounting',
+      'Linda dropped a folder. Oops.',
     ),
     (
       'Classified documents',

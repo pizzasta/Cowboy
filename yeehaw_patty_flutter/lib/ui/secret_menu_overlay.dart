@@ -13,7 +13,7 @@ class SecretMenuOverlay extends StatelessWidget {
   static const hints = {
     Ending.justice: 'Clear Wave 10.',
     Ending.healthy: 'Eat your greens. Three helpings. One run.',
-    Ending.alvie: 'He likes chin scratches. Ten of them. Then win.',
+    Ending.alvie: 'She likes chin scratches. Ten of them. Then win.',
     Ending.flawless: "Don't get hit. Don't touch the salad. Win anyway.",
   };
 

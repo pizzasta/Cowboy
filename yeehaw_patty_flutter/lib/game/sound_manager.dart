@@ -38,6 +38,12 @@ enum Sfx {
   glassBreak('sfx_glass_break'),
   carHorn('sfx_car_horn'),
   coin('sfx_coin'),
+  lindaMoo('sfx_moo'),
+  lindaMooAnnoyed('sfx_moo_annoyed'),
+  chew('sfx_chew'),
+  hoofstep('sfx_hoofstep'),
+  documentFound('sfx_document'),
+  achievement('sfx_achievement'),
   // Low-budget voice acting
   pattyYeehaw('vo_patty_yeehaw'),
   pattyEatMustard('vo_patty_eat_mustard'),
@@ -104,6 +110,9 @@ class SoundManager {
       _voices.clear();
     }
   }
+
+  /// True only for a real recorded file (not the synthesized fallback).
+  bool hasRecorded(Sfx sfx) => _paths.containsKey(sfx.file);
 
   bool has(String file) =>
       _paths.containsKey(file) || _generated.containsKey(file);

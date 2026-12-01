@@ -70,7 +70,7 @@ class EndingScript {
         'The Drive-Thru\nsurrendered.',
         'Corporate tried to send\na new manager.',
         'Alvie locked the doors\nfrom the inside.',
-        'He owns the franchise now.\nBurgers are free.',
+        'She owns the franchise now.\nBurgers are free.',
       ],
       image: 'assets/images/ending_alvie.jpg',
       stamp: "ALVIE'S\nDRIVE-THRU",
