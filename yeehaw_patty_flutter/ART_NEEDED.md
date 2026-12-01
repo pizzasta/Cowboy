@@ -50,6 +50,8 @@ Already have art: Linda (normal, sunglasses and upside-down), cactus (`prop_cact
 
 ## 3. Optional: outfits
 
+**Done:** Lettuce Traitor, Accounting Accomplice, Golden Hour Duster. Full-body art works fine: it's cropped to the waist-up game framing, and both poses are scaled to match.
+
 Each outfit currently tints Patty. For real clothes, supply both poses at the same size and pose as `patty_idle.png` / `patty_shoot.png` (538 × 653):
 
 | Outfit | Files |
@@ -60,9 +62,6 @@ Each outfit currently tints Patty. For real clothes, supply both poses at the sa
 | Night Shift Deputy | `patty_idle_night.png`, `patty_shoot_night.png` |
 | Ketchup-Stained Apron | `patty_idle_ketchupApron.png`, `patty_shoot_ketchupApron.png` |
 | Corporate Cowgirl | `patty_idle_manager.png`, `patty_shoot_manager.png` |
-| Lettuce Traitor | `patty_idle_salad.png`, `patty_shoot_salad.png` |
-| Accounting Accomplice | `patty_idle_accounting.png`, `patty_shoot_accounting.png` |
-| Golden Hour Duster | `patty_idle_goldenHour.png`, `patty_shoot_goldenHour.png` |
 
 ## 4. Only if you want these effects later
 

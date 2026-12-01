@@ -975,6 +975,17 @@ class YeehawGame extends FlameGame {
     switch (demo) {
       case 'title':
         return;
+      case 'outfit_goldenHour':
+      case 'outfit_accounting':
+      case 'outfit_salad':
+        final o = Outfit.values.firstWhere((o) => demo == 'outfit_${o.id}');
+        data.unlockOutfit(o);
+        data.equipOutfit(o);
+        startRun();
+        _beginWave(2);
+        intercom.value = null;
+        _demoAutoFire = true;
+        return;
       case 'encounters':
         // ChatGPT's encounters, forced on: Linda, a rare event, the vending machine.
         startRun();
@@ -6029,12 +6040,20 @@ class YeehawGame extends FlameGame {
     _drawImage(
       canvas,
       img,
-      Rect.fromLTWH(-pw / 2, -ph, pw, ph),
+      // Outfit art keeps its own width (arms and guns spread wider).
+      dressed
+          ? Rect.fromLTWH(
+              -ph * img.width / img.height / 2,
+              -ph,
+              ph * img.width / img.height,
+              ph,
+            )
+          : Rect.fromLTWH(-pw / 2, -ph, pw, ph),
       tint: frozen > 0
           ? const Color(0xFFA6D9FF)
           : (dressed ? null : outfit.tint),
     );
-    final hat = data.equippedHat;
+    final hat = dressed ? null : data.equippedHat; // outfits bring their own
     if (hat != null) {
       final img = art[hat.asset];
       final hx = -pw / 2 + pw * Tuning.hatCenterX;
