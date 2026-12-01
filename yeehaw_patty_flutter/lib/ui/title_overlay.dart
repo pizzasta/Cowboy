@@ -90,6 +90,11 @@ class _TitleOverlayState extends State<TitleOverlay> {
                         'PULL UP TO\nTHE WINDOW',
                         onTap: game.startRun,
                       ),
+                      if (data.hasUnlockedNightShift) ...[
+                        const SizedBox(height: 10),
+                        WoodButton('SHIFT: ${YeehawGame.shiftNames[game.selectedShift]}',
+                          onTap: () => setState(game.cycleShift)),
+                      ],
                       const SizedBox(height: 14),
                       WoodButton(
                         'WEAPON SHOP',
