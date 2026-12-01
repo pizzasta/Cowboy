@@ -8,19 +8,15 @@ Everything below already works in the game today. Where art is missing, the game
 - facing the camera unless noted;
 - the painted cartoon style of the existing art (`burger_taunt.png`, `sidekick_alvie.png`).
 
-## 1. Needed: shown in the game today as code-drawn stand-ins
+## 1. Gameplay art
 
-| File | What it is | Suggested size |
-|---|---|---|
-| `weapon_golden_spatula.png` | The Golden Spatula weapon (shop icon). Gold, gleaming, a bit ridiculous. | 512 × 512 |
-| `event_ice_cream_machine.png` | Broken soft-serve machine that drops in mid-wave. Sparking, leaking, angry. | 600 × 800 |
-| `unplug_switch.png` | Big red UNPLUG wall switch / plug you tap 5 times. | 256 × 256 |
-| `thrown_ice_cream.png` | A soft-serve glob the machine hurls at you. | 256 × 256 |
-| `thrown_bolt.png` | A loose bolt/nut the machine spits out. | 128 × 128 |
-| `splat_ranch_lens.png` | Ranch dressing splattered on the camera lens: white, drippy, semi-transparent edges. | 512 × 512 |
-| `drive_thru_speaker.png` | The crackly drive-thru speaker post (Supersize gamble screen). | 512 × 768 |
-| `badge_ketchup_shaker.png` | Badge: Certified Ketchup Shaker. Round medal like the other badges. | 360 × 360 |
-| `badge_cat_petter.png` | Secret badge: Certified Cat Petter (Alvie in sunglasses). Round medal. | 360 × 360 |
+**Done (installed):**
+- Golden Spatula;
+- the ice cream machine, UNPLUG switch and thrown ice cream;
+- ranch on the lens and the drive-thru speaker;
+- the Ketchup Shaker and Cat Petter badges.
+
+**Still needed:** `thrown_bolt.png`, a loose bolt the machine spits out (128 × 128). A small gray stand-in is drawn until then.
 
 Small effects (the code-drawn versions are fine; art is a bonus):
 
