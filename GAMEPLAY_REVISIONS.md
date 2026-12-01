@@ -21,3 +21,23 @@ Claude owns the three endings; do not replace ending logic or existing save keys
 - Coordinate ending rewards, 0/3 counter and Franchise Wars New Game+ with Claude after ending branch merges.
 ## Acceptance
 Build iOS 16+ simulator with Xcode 26; test on physical iPhone, including motion accessibility fallback, pause/resume, save migration, performance, enemy hitboxes and all ending paths. No network or third-party dependencies. Prototype is not a verified build.
+
+## Additional 10/10 design backlog (not implemented)
+- Receipt of Shame: shareable native receipt with burgers destroyed, misses, pickles disrespected, complaints, fictional emotional damage, gold, termination reason and decorative barcode.
+- Rare events: UFO Abduction, Burger Funeral, The Snitch, Employee Walkout, Food Fight, Golden Bun (500 gold, balance in testing), The Intern, Witness Protection. Telegraph effects and avoid unfair unavoidable damage.
+- Secret bosses: Burger Cartel (bodyguards), Drive-Thru Demon (orders and receipt attacks), FDA Violation (damage-triggered mutation phases).
+- Alvie contextual dialogue: misses, kill streaks, rare enemies, expensive purchases, near-death and occasional emergency power-ups. Rate-limit dialogue and avoid repetition.
+- Broken Vending Machine: gameplay-earned tokens only, random cosmetic rewards, collectibles or temporary bonuses; no real-money or paid random rewards.
+- Shift modifiers: Black Friday (double spawns), Understaffed (one life), Budget Cuts (starter weapon), Extra Greasy (faster enemies), No Refunds (no healing), Employee Appreciation Day (double gold), OSHA Nightmare (environment hazards). Balance rewards and track scores separately where needed.
+- Interactive environments: shoot cacti, windows, signs, tumbleweeds, condiment barrels and abandoned vehicles for hidden coins, chain reactions and collectibles.
+- Corporate conspiracy collectibles: confidential memos, failed experiments, complaints, ingredient lists, missing employee posters and classified pickle research. Coordinate lore with Claude's endings; do not modify ending logic.
+- Never-Ending Shift: unlock after story completion; endless escalating waves, randomized bosses and separate personal high scores.
+- Original or appropriately licensed audio: ketchup shots, foil ripping, pickle squeaks, cash register crits, order bell boss cue, distorted drive-thru announcements, Western music and fast-food jingles.
+- Accessibility: adjustable screen shake, reduced flashing, independent sound/music controls, tap alternative to physical shaking; persist preferences.
+### Suggested priority
+1. Receipt of Shame and native sharing.
+2. Rare events.
+3. Alvie dialogue.
+4. Shift modifiers.
+5. Interactive environments.
+Keep all features offline and compatible with portrait iOS 16+. Validate core gameplay before expanding scope; preserve existing saves and coordinate with the endings branch.
