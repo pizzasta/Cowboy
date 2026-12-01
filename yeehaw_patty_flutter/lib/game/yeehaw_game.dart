@@ -173,6 +173,22 @@ class YeehawGame extends FlameGame {
     final r = _vendingRect.shift(
       Offset(math.sin(realTime * 80) * _vendingJiggle * 12, 0),
     );
+    if (art.hasCustom('encounter_vending')) {
+      _drawImage(canvas, art['encounter_vending'], r);
+      final tag = TextPainter(
+        text: TextSpan(
+          text: 'TAP 3x • $_vendingTokens',
+          style: const TextStyle(
+            color: Color(0xFFFFE6B0),
+            fontSize: 11,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tag.paint(canvas, Offset(r.right - tag.width, r.top - 16));
+      return;
+    }
     final ink = Paint()..color = const Color(0xFF30241E);
     canvas.drawRRect(RRect.fromRectAndRadius(r, const Radius.circular(5)), ink);
     canvas.drawRRect(
@@ -309,7 +325,18 @@ class YeehawGame extends FlameGame {
     if (_rareKind == 0) return;
     final c = _rareCenter;
     final gold = Paint()..color = const Color(0xFFFFCC4D);
-    if (_rareKind == 1) {
+    if (_rareKind == 1 && art.hasCustom('encounter_ufo')) {
+      final img = art['encounter_ufo'];
+      _drawImage(
+        canvas,
+        img,
+        Rect.fromCenter(
+          center: c.translate(0, 30),
+          width: 110,
+          height: 110 * img.height / img.width,
+        ),
+      );
+    } else if (_rareKind == 1) {
       final beam = Path()
         ..moveTo(c.dx - 10, c.dy)
         ..lineTo(c.dx - 38, c.dy + 85)
@@ -466,6 +493,17 @@ class YeehawGame extends FlameGame {
   // Procedural placeholder, intentionally replaceable with finished sprite art.
   void _drawLinda(Canvas canvas) {
     if (!_lindaVisible) return;
+    if (art.hasCustom('encounter_linda')) {
+      // Finished art: drop assets/images/encounter_linda.png in.
+      final img = art['encounter_linda'];
+      final w = 92.0, h = w * img.height / img.width;
+      canvas.save();
+      canvas.translate(_lindaX, horizonY + 50);
+      if (feverRemaining > 0) canvas.rotate(math.pi);
+      _drawImage(canvas, img, Rect.fromLTWH(-w / 2, -h, w, h));
+      canvas.restore();
+      return;
+    }
     canvas.save();
     canvas.translate(_lindaX, horizonY + 24);
     if (feverRemaining > 0) canvas.rotate(math.pi);

@@ -90,6 +90,9 @@ class GameArt {
     'prop_booth',
     'bg_gas_station',
     'bg_county_fair',
+    'encounter_linda',
+    'encounter_ufo',
+    'encounter_vending',
     // Optional outfit art (falls back to a color treatment)
     'patty_idle_ranch',
     'patty_shoot_ranch',
@@ -150,6 +153,7 @@ class GameArt {
           name.startsWith('patty_shoot_') ||
           name.startsWith('prop_') ||
           name == 'bg_gas_station' ||
+          name.startsWith('encounter_') ||
           name == 'bg_county_fair') {
         continue; // optional outfit art: no placeholder, Patty is tinted instead
       }

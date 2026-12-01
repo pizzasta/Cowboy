@@ -22,7 +22,7 @@ You need the [Flutter SDK](https://docs.flutter.dev/get-started/install) (3.50 o
 cd yeehaw_patty_flutter
 flutter pub get
 flutter run            # pick an iPhone simulator, Android emulator or a plugged-in phone
-flutter test           # 35 tests: Alvie's dialogue, shift modifiers, props, daily special, outfits, saves + migration, the state machine, endings, burger art hooks, shop, badges, hats and stats
+flutter test           # 36 tests: every image the code uses is registered, Alvie's dialogue, shift modifiers, props, daily special, outfits, saves + migration, the state machine, endings, burger art hooks, shop, badges, hats and stats
 ```
 
 **Tip:** shaking only works on a real phone. Simulators, emulators and the web build automatically fall back to "TAP THE GUN 4 TIMES".
@@ -157,12 +157,12 @@ Without `key.properties`, release builds fall back to debug keys so `flutter run
 - **Alvie defects:** a glinting gold MANAGER badge from Wave 8. He trembles during bosses, hops and tips his hat in FEVER-DREAM, and dozes off (Zzz) if you stop shooting.
 
 **Title screen extras**
-- **DAILY SPECIAL:** one small challenge per day (e.g. *Side of Sliders: splat 6 mini sliders in one run*), +25 Greasy Gold once, paid the moment you do it.
+- **DAILY SPECIAL:** one challenge per day, different for each player. Some build up over the day (*Blast 40 burgers today*), some must happen in one run (*Side of Sliders: splat 6 mini sliders*). It pays 50–200 Greasy Gold; tap CLAIM once it's done.
 - **Secret Menu:** tap the logo 5 times. Found endings (with replay), cryptic hints for the rest, Alvie's crown, the Perfect Order badge and your roadside collectibles.
 - **Time of day:** 10 PM–4 AM the menu gets a Night Shift wash and line; 5–10 AM it reminds you breakfast ends at 10:30. Tips rotate every few seconds.
-- **Outfits** (shop tab, free): Sepia Sheriff (Wave 5), Night Shift Hi-Vis (beat Wave 10), Ketchup-Stained Apron (500 burgers), Golden Hour Duster (Perfect Order). Without outfit art they're a color treatment on Patty; drop in `patty_idle_<outfit>.png` and `patty_shoot_<outfit>.png` for real clothes.
+- **Outfits** (shop tab, free, 10 total): Ranch Hand (100 burgers), Sepia Sheriff (Wave 5), Wanted Outlaw (Wave 7), Night Shift Deputy (beat Wave 10), Ketchup-Stained Apron (500 burgers), Corporate Cowgirl (Employee of the Month), Lettuce Traitor (Healthy Choices ending), Accounting Accomplice (Linda's memo) and Golden Hour Duster (catch the Golden Bun). They're color treatments until outfit art exists (see ART_NEEDED.md).
 
-**Alvie talks**
+**Alvie talks** (one speech bubble for all of it)
 - A speech bubble over his rocking chair for misses, 5/10/20/30 streaks, rare enemies (Ghost Pepper, 99¢ Special, Slider box), boss waves, chain reactions, being petted, and big shop purchases (120+ Gold).
 - At one hat left he says something supportive-ish, and once a run (50%) digs a **spare hat** out from under the fryer. That's the only healing in the game, and No Refunds turns it off.
 - From Wave 8 he wears the MANAGER badge and "writes you up" instead.
@@ -190,6 +190,15 @@ Bonuses multiply, capped at ×5.
 - Everything hides a little Greasy Gold. Barrels and the pickup explode in a condiment fireball that splats nearby burgers and sets off other barrels: **CHAIN REACTION!**
 - Six hidden **collectibles** (two per location, e.g. the 1987 Gas Coupon and the Blue Ribbon for pickles) turn up in broken props. They're tracked on the Secret Menu.
 - Gas Station and County Fair reuse the desert backdrop with their own props. Drop in `bg_gas_station.jpg` / `bg_county_fair.jpg` to give them their own backdrops, and `prop_vehicle`, `prop_sign`, `prop_booth`, `prop_barrel` PNGs to replace the painted stand-ins.
+
+**Rare encounters and secrets**
+- **Linda from Accounting:** a cow in a tiny hat who wanders across the horizon now and then. Tap her (she knows things about the supplier).
+- **Rare events:** UFO abduction, Golden Bun (+100 gold), Burger Funeral, Employee Walkout, the Burger Snitch and a burger in Witness Protection.
+- **Broken vending machine:** every 20 burgers earns a token; tap the machine 3 times for a random prize. Tokens are earned only; there are no purchases and no paid random rewards.
+- **Secret Night Shift bosses** (25% of Night Shift bosses): the Burger Cartel (bodyguards first), the Drive-Thru Demon and the FDA Violation (mutates at half health).
+- **Alvie's tip jar** (sometimes at a 10-streak) and an **Employee of the Month** award (+250 gold) for the Flawless Order.
+- **Employee Handbook** (STATS → EMPLOYEE HANDBOOK): every enemy, encounter, secret boss, classified document, piece of property damage, collectible, ending and shift record you've found.
+- **Sound:** with no audio files, the game now plays original synthesized Western music and effects. Any real file you add replaces them.
 
 **Juice:** hit-stop and white hit-flashes, topping bursts, decaying screen shake, Patty's recoil and aim tilt, brass shell casings that *tink* off the dirt, ketchup splats that grow with trigger pressure, drooping mustard arcs, the spatula's CLANG, condiment stains that slide down the scenery for 10 s, tumbleweeds that shatter into twigs, wind-blown litter, a wanted-board scoreboard that rattles dust when you're hit, and lost hats that fly to the HUD, get bitten and crumble.
 
@@ -262,8 +271,8 @@ Each one plays its own title cards, then slowly pans across its illustration bef
 |---|---|---|
 | Rusty Six-Shooter | Free | Jams if you get greedy |
 | The Ketchup Cannon | 50 Gold | Massive splatters |
-| Mustard Repeater | 120 Gold | Fastest fire rate |
-| The Golden Spatula | 250 Gold | CLANG knockback, and it never clogs |
+| Mustard Repeater | 180 Gold | Fastest fire rate |
+| The Golden Spatula | 400 Gold | CLANG knockback, and it never clogs |
 
 ## Art: `assets/images/`
 
@@ -279,7 +288,7 @@ Endings: `ending_healthy.jpg`, `ending_alvie.jpg`, `ending_flawless.jpg`, `badge
 
 Polish-pack art: `hat_paper_crown`, `hat_tin_foil`, `hat_lettuce_wig` (drawn on Patty), `hat_icon_*` (shop portraits), `alvie_polaroid`, `alvie_peek`.
 
-**Still placeholders** (send art and they swap in): `fx_foil`, `fx_twig`, `fx_casing`, `badge_cat_petter`, `weapon_golden_spatula`, `event_ice_cream_machine`, `unplug_switch`, `splat_ranch_lens`, `thrown_ice_cream`, `thrown_bolt`, `drive_thru_speaker`, `badge_ketchup_shaker`.
+**Still needed:** see [`ART_NEEDED.md`](ART_NEEDED.md) for every missing image, with exact filenames, sizes and descriptions.
 
 ## Sound and voice: `assets/audio/`
 
@@ -321,7 +330,7 @@ flutter run --dart-define=YP_DEMO=victory
 # also: night, gamble, customer, machine, fever, receipt, stats, alvie, shop_hats, hats, battery, rate,
 #       action, clog, ranch, wave1..wave10, burgers, burger_showcase,
 #       ending_healthy, ending_alvie, ending_flawless, title, daily, secret,
-#       shop_outfits, modifiers, props   (YP_HOUR=23 previews the night menu)
+#       shop_outfits, modifiers, props, encounters   (YP_HOUR=23 previews the night menu)
 ```
 
 It's off in normal builds.

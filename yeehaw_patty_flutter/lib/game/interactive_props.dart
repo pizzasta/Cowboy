@@ -320,6 +320,25 @@ class PropField {
         _image(canvas, tumbleweed, dst, paint);
       } else if (custom != null) {
         _image(canvas, custom, dst, paint);
+        // One blank sign / booth image serves every location: write the label.
+        final label = p.spec.label;
+        if (label != null) {
+          final tp = _label(label, 18, const Color(0xFFF0DBAD));
+          final area = p.kind == PropKind.sign
+              ? Rect.fromLTWH(dst.left, dst.top, dst.width, dst.height * 0.42)
+              : Rect.fromLTWH(
+                  dst.left,
+                  dst.bottom - dst.height * 0.32,
+                  dst.width,
+                  dst.height * 0.2,
+                );
+          final s = math.min(1.0, area.width * 0.8 / tp.width);
+          canvas.save();
+          canvas.translate(area.center.dx, area.center.dy);
+          canvas.scale(s);
+          tp.paint(canvas, Offset(-tp.width / 2, -tp.height / 2));
+          canvas.restore();
+        }
       } else {
         _drawPlaceholder(canvas, p, dst, alpha, time);
       }
