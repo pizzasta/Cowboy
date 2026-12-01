@@ -16,6 +16,7 @@ class WeaponShopOverlay extends StatefulWidget {
 
 class _WeaponShopOverlayState extends State<WeaponShopOverlay> {
   Weapon? _broke;
+  bool _hatsTab = false;
 
   void _buy(Weapon weapon) {
     final data = widget.game.data;
@@ -42,13 +43,15 @@ class _WeaponShopOverlayState extends State<WeaponShopOverlay> {
     return OverlayScaffold(
       dim: 0.8,
       child: WoodPanel(
-        title: 'WEAPON SHOP',
+        title: _hatsTab ? 'HATS & COSMETICS' : 'WEAPON SHOP',
         child: ListenableBuilder(
           listenable: data,
           builder: (context, _) => Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const ArtImage('gold_sacks', height: 60),
+              _tabs(),
+              const SizedBox(height: 12),
+              if (!_hatsTab) const ArtImage('gold_sacks', height: 60),
               const SizedBox(height: 6),
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -62,9 +65,20 @@ class _WeaponShopOverlayState extends State<WeaponShopOverlay> {
                 ],
               ),
               const SizedBox(height: 12),
-              for (final weapon in Weapon.values) _row(data, weapon),
+              if (_hatsTab) ...[
+                Text(
+                  '(100% FREE! Earned by doing dumb things.)',
+                  style: YP.body(12, color: YP.gold),
+                ),
+                const SizedBox(height: 10),
+                _hatRow(data, null),
+                for (final hat in Hat.values) _hatRow(data, hat),
+              ] else
+                for (final weapon in Weapon.values) _row(data, weapon),
               Text(
-                'All sales final. Like your life choices.',
+                _hatsTab
+                    ? 'Zero pay-to-win. Maximum dignity loss.'
+                    : 'All sales final. Like your life choices.',
                 style: YP.body(12, color: YP.parchment.withValues(alpha: 0.7)),
               ),
               const SizedBox(height: 12),
@@ -153,6 +167,120 @@ class _WeaponShopOverlayState extends State<WeaponShopOverlay> {
           ),
           const SizedBox(width: 6),
           action,
+        ],
+      ),
+    );
+  }
+
+  Widget _tabs() {
+    Widget tab(String label, bool selected, VoidCallback onTap) => Expanded(
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          decoration: BoxDecoration(
+            color: selected ? YP.gold : Colors.black26,
+            borderRadius: BorderRadius.circular(6),
+            border: Border.all(color: YP.woodDark, width: 2),
+          ),
+          child: Text(
+            label,
+            textAlign: TextAlign.center,
+            style: YP
+                .title(15, color: selected ? YP.ink : YP.parchment)
+                .copyWith(shadows: selected ? [] : null),
+          ),
+        ),
+      ),
+    );
+    return Row(
+      children: [
+        tab('WEAPONS', !_hatsTab, () => setState(() => _hatsTab = false)),
+        const SizedBox(width: 8),
+        tab('HATS', _hatsTab, () => setState(() => _hatsTab = true)),
+      ],
+    );
+  }
+
+  /// [hat] == null is Patty's classic cowboy hat (always available).
+  Widget _hatRow(GameData data, Hat? hat) {
+    final unlocked = hat == null || data.unlockedHats.contains(hat);
+    final equipped = data.equippedHat == hat;
+    final Widget action;
+    if (equipped) {
+      action = Text(
+        'EQUIPPED',
+        style: YP
+            .title(12, color: const Color(0xFF3E7A1E))
+            .copyWith(shadows: []),
+      );
+    } else if (unlocked) {
+      action = _pill('EQUIP', YP.woodLight, () {
+        data.equipHat(hat);
+        widget.game.haptics.tap();
+      });
+    } else {
+      action = const Icon(Icons.lock, color: Color(0xFF6B6B6B), size: 30);
+    }
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [YP.parchment, YP.parchmentDark],
+        ),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: equipped ? YP.gold : YP.woodDark,
+          width: equipped ? 3 : 2,
+        ),
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 64,
+            height: 64,
+            child: hat == null
+                ? const ArtImage('title_patty', fit: BoxFit.cover)
+                : Opacity(
+                    opacity: unlocked ? 1 : 0.55,
+                    child: ArtImage(hat.icon),
+                  ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  (hat?.title ?? 'Classic Cowboy Hat').toUpperCase(),
+                  style: YP.title(14, color: YP.ink).copyWith(shadows: []),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  hat?.requirement ??
+                      'The original. Smells like gunpowder and fries.',
+                  style: YP.body(11, color: YP.ink),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 6),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              action,
+              const SizedBox(height: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: YP.woodDark,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text('0 GOLD', style: YP.title(11, color: YP.gold)),
+              ),
+            ],
+          ),
         ],
       ),
     );

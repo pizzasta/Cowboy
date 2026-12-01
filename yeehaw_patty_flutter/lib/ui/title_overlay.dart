@@ -96,9 +96,21 @@ class _TitleOverlayState extends State<TitleOverlay> {
                         onTap: () => game.openOverlay(YeehawGame.ovShop),
                       ),
                       const SizedBox(height: 10),
-                      WoodButton(
-                        'BADGES',
-                        onTap: () => game.openOverlay(YeehawGame.ovBadges),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          WoodButton(
+                            'BADGES',
+                            width: 128,
+                            onTap: () => game.openOverlay(YeehawGame.ovBadges),
+                          ),
+                          const SizedBox(width: 10),
+                          WoodButton(
+                            'STATS',
+                            width: 128,
+                            onTap: () => game.openOverlay(YeehawGame.ovStats),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 10),
                       WoodButton(
@@ -110,6 +122,40 @@ class _TitleOverlayState extends State<TitleOverlay> {
                   ),
                 ),
               ),
+            ),
+          ),
+        ),
+        // Secrets and hat unlocks announced on the menu (game banners would hide behind it)
+        Positioned(
+          left: 16,
+          right: 16,
+          top: MediaQuery.paddingOf(context).top + 8,
+          child: ValueListenableBuilder<String?>(
+            valueListenable: game.toast,
+            builder: (context, message, _) => AnimatedSwitcher(
+              duration: const Duration(milliseconds: 250),
+              child: message == null
+                  ? const SizedBox.shrink()
+                  : Container(
+                      key: ValueKey(message),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xF22A1A05),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: YP.gold, width: 2),
+                        boxShadow: const [
+                          BoxShadow(color: Color(0x88FFCC4D), blurRadius: 18),
+                        ],
+                      ),
+                      child: Text(
+                        message,
+                        textAlign: TextAlign.center,
+                        style: YP.title(15, color: YP.gold),
+                      ),
+                    ),
             ),
           ),
         ),

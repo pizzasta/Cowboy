@@ -142,12 +142,56 @@ enum Badge {
     'Certified Ketchup Shaker',
     'Unclog a weapon by physically shaking your phone.',
     'badge_ketchup_shaker',
+  ),
+  catPetter(
+    'Certified Cat Petter',
+    'A secret. Alvie knows what you did.',
+    'badge_cat_petter',
   );
 
   const Badge(this.title, this.requirement, this.asset);
   final String title;
   final String requirement;
   final String asset;
+}
+
+/// 100% free cosmetic hats, earned by doing dumb things. Zero pay-to-win.
+enum Hat {
+  paperCrown(
+    'Paper Fast-Food Crown',
+    'Survive 3 waves without shooting a salad.',
+    'hat_paper_crown',
+    'hat_icon_paper_crown',
+  ),
+  tinFoil(
+    'Tin Foil Hat',
+    'Survive a Hot Sauce Hallucination without taking damage.',
+    'hat_tin_foil',
+    'hat_icon_tin_foil',
+  ),
+  lettuceWig(
+    'Soggy Lettuce Wig',
+    'The Badge of Shame: shoot 5 salads total.',
+    'hat_lettuce_wig',
+    'hat_icon_lettuce_wig',
+  );
+
+  const Hat(this.title, this.requirement, this.asset, this.icon);
+  final String title;
+  final String requirement;
+  final String asset; // drawn on Patty
+  final String icon; // shop portrait
+}
+
+/// Absurd lifetime stats for the Employee of the Month wall.
+enum Stat {
+  burgersBlasted('Burgers Blasted'),
+  saladsShot('Salads Disrespected'),
+  bottlesShaken('Public Phone Shakes'),
+  ranchWiped('Ranch Globs Wiped');
+
+  const Stat(this.label);
+  final String label;
 }
 
 /// Everything saved on the device, via SharedPreferences. 100% offline.
@@ -174,6 +218,79 @@ class GameData extends ChangeNotifier {
     hasSeenIntro = _prefs.getBool(_kSeenIntro) ?? false;
     hasCompletedTutorial = _prefs.getBool(_kTutorial) ?? false;
     hasUnlockedNightShift = _prefs.getBool(_kNightShift) ?? false;
+    final hatNames = _prefs.getStringList(_kHats) ?? const <String>[];
+    unlockedHats = Hat.values.where((h) => hatNames.contains(h.name)).toSet();
+    final hatName = _prefs.getString(_kEquippedHat);
+    equippedHat = Hat.values
+        .where((h) => h.name == hatName && unlockedHats.contains(h))
+        .firstOrNull;
+    highestWave = _prefs.getInt(_kHighestWave) ?? 0;
+    runsCompleted = _prefs.getInt(_kRuns) ?? 0;
+    ratePromptDone = _prefs.getBool(_kRatePrompt) ?? false;
+    catPetRewarded = _prefs.getBool(_kCatPet) ?? false;
+    for (final s in Stat.values) {
+      _stats[s] = _prefs.getInt(_statKey(s)) ?? 0;
+    }
+  }
+
+  // MARK: Lifetime stats
+
+  int stat(Stat s) => _stats[s] ?? 0;
+
+  void bump(Stat s, [int by = 1]) {
+    _stats[s] = stat(s) + by;
+    _prefs.setInt(_statKey(s), _stats[s]!);
+  }
+
+  void recordWave(int wave) {
+    if (wave <= highestWave) return;
+    highestWave = wave;
+    _prefs.setInt(_kHighestWave, wave);
+  }
+
+  /// Counts a completed run; returns the new total.
+  int completeRun() {
+    runsCompleted += 1;
+    _prefs.setInt(_kRuns, runsCompleted);
+    return runsCompleted;
+  }
+
+  void markRatePromptDone() {
+    ratePromptDone = true;
+    _prefs.setBool(_kRatePrompt, true);
+  }
+
+  void markCatPetRewarded() {
+    catPetRewarded = true;
+    _prefs.setBool(_kCatPet, true);
+  }
+
+  void addGold(int amount) {
+    greasyGold += amount;
+    _prefs.setInt(_kGold, greasyGold);
+    notifyListeners();
+  }
+
+  // MARK: Hats
+
+  bool unlockHat(Hat hat) {
+    if (unlockedHats.contains(hat)) return false;
+    unlockedHats.add(hat);
+    _prefs.setStringList(_kHats, unlockedHats.map((h) => h.name).toList());
+    notifyListeners();
+    return true;
+  }
+
+  /// Equip a hat, or `null` for Patty's classic cowboy hat.
+  void equipHat(Hat? hat) {
+    if (hat != null && !unlockedHats.contains(hat)) return;
+    equippedHat = hat;
+    if (hat == null) {
+      _prefs.remove(_kEquippedHat);
+    } else {
+      _prefs.setString(_kEquippedHat, hat.name);
+    }
+    notifyListeners();
   }
 
   static Future<GameData> load() async =>
@@ -193,6 +310,13 @@ class GameData extends ChangeNotifier {
   static const _kSeenIntro = 'yp.hasSeenIntro';
   static const _kTutorial = 'yp.hasCompletedTutorial';
   static const _kNightShift = 'yp.hasUnlockedNightShift';
+  static const _kHats = 'yp.unlockedHats';
+  static const _kEquippedHat = 'yp.equippedHat';
+  static const _kHighestWave = 'yp.highestWave';
+  static const _kRuns = 'yp.runsCompleted';
+  static const _kRatePrompt = 'yp.ratePromptDone';
+  static const _kCatPet = 'yp.catPetRewarded';
+  static String _statKey(Stat s) => 'yp.stat.${s.name}';
 
   late int highScore;
   late int greasyGold;
@@ -202,6 +326,13 @@ class GameData extends ChangeNotifier {
   late bool hasSeenIntro;
   late bool hasCompletedTutorial;
   late bool hasUnlockedNightShift;
+  late Set<Hat> unlockedHats;
+  Hat? equippedHat;
+  late int highestWave;
+  late int runsCompleted;
+  late bool ratePromptDone;
+  late bool catPetRewarded;
+  final Map<Stat, int> _stats = {};
 
   late double _musicVolume;
   late double _sfxVolume;

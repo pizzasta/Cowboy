@@ -61,6 +61,15 @@ class GameArt {
     'badge_ketchup_shaker',
     'drive_thru_speaker',
     'soft_dot',
+    'hat_paper_crown',
+    'hat_tin_foil',
+    'hat_lettuce_wig',
+    'hat_icon_paper_crown',
+    'hat_icon_tin_foil',
+    'hat_icon_lettuce_wig',
+    'alvie_polaroid',
+    'alvie_peek',
+    'badge_cat_petter',
   ];
 
   final Map<String, ui.Image> _images = {};
@@ -240,6 +249,17 @@ class Placeholders {
           _label(c, s, '🥫', 44, dy: -10);
           _label(c, s, 'SHAKER', 15, dy: 34, color: const Color(0xFFFFF0D0));
         });
+      case 'badge_cat_petter':
+        return _render(180, 180, (c, s) {
+          _star(c, const Offset(90, 90), 86, 44, const Color(0xFFD9A83A));
+          c.drawCircle(
+            const Offset(90, 90),
+            46,
+            Paint()..color = const Color(0xFF3A2A1A),
+          );
+          _label(c, s, '😎', 44, dy: -10);
+          _label(c, s, 'PETTER', 15, dy: 34, color: const Color(0xFFFFF0D0));
+        });
       default:
         return _render(200, 170, (c, s) => _labeled(c, s, name));
     }
@@ -326,6 +346,14 @@ class Placeholders {
     'badge_no_salads': ('🥗', Color(0xFFD9A83A)),
     'badge_burger_brawler': ('🍔', Color(0xFFD9A83A)),
     'badge_manager': ('📛', Color(0xFFD9A83A)),
+    'hat_paper_crown': ('👑', Color(0x00000000)),
+    'hat_tin_foil': ('🎩', Color(0x00000000)),
+    'hat_lettuce_wig': ('🥬', Color(0x00000000)),
+    'hat_icon_paper_crown': ('👑', Color(0xFFD9A83A)),
+    'hat_icon_tin_foil': ('🎩', Color(0xFF9AA0A8)),
+    'hat_icon_lettuce_wig': ('🥬', Color(0xFF4AA02A)),
+    'alvie_polaroid': ('🐈', Color(0xFFEDE6D6)),
+    'alvie_peek': ('🐈', Color(0xFF7A5A3A)),
   };
 
   /// Generic labeled placeholder: rounded tile + emoji + asset name.

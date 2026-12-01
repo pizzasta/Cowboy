@@ -12,6 +12,8 @@ import 'ui/pause_overlay.dart';
 import 'ui/settings_overlay.dart';
 import 'ui/theme.dart';
 import 'ui/title_overlay.dart';
+import 'ui/rate_prompt_overlay.dart';
+import 'ui/stats_overlay.dart';
 import 'ui/victory_ending_overlay.dart';
 import 'ui/weapon_shop_overlay.dart';
 
@@ -104,6 +106,8 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
               YeehawGame.ovBadges: (_, g) => BadgesOverlay(game: g),
               YeehawGame.ovSettings: (_, g) => SettingsOverlay(game: g),
               YeehawGame.ovVictory: (_, g) => VictoryEndingOverlay(game: g),
+              YeehawGame.ovStats: (_, g) => StatsOverlay(game: g),
+              YeehawGame.ovRate: (_, g) => RatePromptOverlay(game: g),
             },
           ),
         ),

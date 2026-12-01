@@ -10,7 +10,7 @@
 These are real screenshots of this code running, captured from the web build.
 
 - **Flutter 3.50 + Flame 1.38**, in Dart.
-- **Packages:** `sensors_plus` for shaking, `shared_preferences` for saves, `audioplayers` for sound, and `share_plus` for the Death Receipt share sheet.
+- **Packages:** `sensors_plus` for shaking, `shared_preferences` for saves, `audioplayers` for sound, `share_plus` for the Death Receipt share sheet, `battery_plus` for the Low Battery Outlaw buff, and `in_app_review` for the official store review dialog.
 - **Fully offline:** no servers, no ads, no tracking.
 - **Portrait only**, for one-handed thumb play.
 
@@ -22,7 +22,7 @@ You need the [Flutter SDK](https://docs.flutter.dev/get-started/install) (3.50 o
 cd yeehaw_patty_flutter
 flutter pub get
 flutter run            # pick an iPhone simulator, Android emulator or a plugged-in phone
-flutter test           # 6 tests: save data, the shop, badges, and booting to the title screen
+flutter test           # 8 tests: save data, the shop, badges, hats, stats, run counting, and booting to the title screen
 ```
 
 **Tip:** shaking only works on a real phone. Simulators, emulators and the web build automatically fall back to "TAP THE GUN 4 TIMES".
@@ -133,7 +133,33 @@ Without `key.properties`, release builds fall back to debug keys so `flutter run
 - **CASH OUT** banks the run and returns to the title screen.
 - **Replay:** "Replay Ending" appears in Settings once you've unlocked it.
 
-**Badges:** No Salads Allowed, Burger Brawler, Manager's Badge and Certified Ketchup Shaker.
+**Badges:** No Salads Allowed, Burger Brawler, Manager's Badge, Certified Ketchup Shaker, and a secret one.
+
+**5-star polish pack**
+
+<p align="center">
+  <img src="docs/hats.png" width="180" alt="Hats & Cosmetics">
+  <img src="docs/stats_wall.png" width="180" alt="Employee of the Month stats wall">
+  <img src="docs/low_battery.png" width="180" alt="Low Battery Outlaw">
+  <img src="docs/rate_prompt.png" width="180" alt="Drive-Thru iPad rate prompt">
+</p>
+
+- **Low Battery Outlaw:** if the phone's real battery is at or below 15% when a run starts, a golden banner announces 1.5× Greasy Gold for the run.
+- **Petting Alvie:** tap Alvie on the title screen or mid-run (taps on her pet her, they don't fire). She meows, hops and tips her hat. **10 rapid taps** give her tiny sunglasses and flash "EMPLOYEE OF THE MONTH". The first time, you also get the secret **Certified Cat Petter** badge and 10 free Greasy Gold.
+- **Hats & Cosmetics (100% free):** a **HATS** tab in the shop. Hats are drawn on Patty in-game, and all of them cost 0 Gold.
+
+  | Hat | How to unlock |
+  |---|---|
+  | Paper Fast-Food Crown | Survive 3 waves without shooting a salad |
+  | Tin Foil Hat | Survive a Hot Sauce Hallucination without losing a hat |
+  | Soggy Lettuce Wig | Shoot 5 salads total (the badge of shame) |
+
+- **Employee of the Month stats wall:** **STATS** on the title screen opens a crooked corkboard with Alvie's Polaroid. It tracks lifetime Burgers Blasted, Salads Disrespected, Public Phone Shakes, Ranch Globs Wiped, Highest Wave and High Score.
+- **Drive-Thru iPad rate prompt:** after your 4th completed run, a POS tablet swivels in: *"It's just gonna ask you a quick question..."*
+  - **5 STARS (Feed Alvie)** opens the official App Store / Google Play review dialog.
+  - **NO TIP** gets "Alvie will remember this."
+
+  It shows only once. Per store rules, rating gives no in-game reward.
 
 **Weapon shop:**
 
@@ -152,7 +178,9 @@ Main art: `bg_desert_sunset`, `bg_fever`, `patty_idle`, `patty_shoot`, `title_pa
 
 Weapons and effects: `weapon_ketchup_cannon`, `weapon_mustard_repeater`, `splat_ketchup`, `splat_mustard`, `flying_pickle`, `flying_lettuce`, `flying_cheese`, `thrown_receipt`, `thrown_bag`, `thrown_ranch_cup`, `thrown_fries`, `badge_no_salads`, `badge_burger_brawler`, `badge_manager`.
 
-**Still placeholders** (send art and they swap in): `weapon_golden_spatula`, `event_ice_cream_machine`, `unplug_switch`, `splat_ranch_lens`, `thrown_ice_cream`, `thrown_bolt`, `drive_thru_speaker`, `badge_ketchup_shaker`.
+Polish-pack art: `hat_paper_crown`, `hat_tin_foil`, `hat_lettuce_wig` (drawn on Patty), `hat_icon_*` (shop portraits), `alvie_polaroid`, `alvie_peek`.
+
+**Still placeholders** (send art and they swap in): `badge_cat_petter`, `weapon_golden_spatula`, `event_ice_cream_machine`, `unplug_switch`, `splat_ranch_lens`, `thrown_ice_cream`, `thrown_bolt`, `drive_thru_speaker`, `badge_ketchup_shaker`.
 
 ## Sound and voice: `assets/audio/`
 
@@ -173,7 +201,8 @@ Use `.wav`, `.mp3`, `.m4a`, `.ogg` or `.aac`. Missing files are silently skipped
 | `sfx_speaker_crackle`, `sfx_speaker_sigh` | The drive-thru speaker |
 | `sfx_receipt_print` | The death receipt |
 | `sfx_western_whistle`, `sfx_record_scratch` | The Wave 10 ending |
-| `sfx_alvie_meow` | Tiny garbled cowboy meow for weapon unlocks and badges |
+| `sfx_alvie_meow` | Tiny garbled cowboy meow when you pet Alvie, unlock a weapon or hat, or earn a badge |
+| `sfx_tip_jar` | Alvie becomes Employee of the Month |
 | `vo_patty_yeehaw`, `vo_patty_eat_mustard` | Patty entering FEVER-DREAM ("YEE-HAW!", "EAT MUSTARD, YOU PATTY!") |
 | `vo_karen_manager`, `vo_karen_unacceptable` | The Angry Customer ("I WANT TO SPEAK TO THE FRONTIER MANAGER!", "THIS IS UNACCEPTABLE!") |
 
@@ -182,7 +211,8 @@ Use `.wav`, `.mp3`, `.m4a`, `.ogg` or `.aac`. Missing files are silently skipped
 This jumps straight to any scene:
 
 ```bash
-flutter run --dart-define=YP_DEMO=victory     # also: night, gamble, customer, machine, fever, receipt
+flutter run --dart-define=YP_DEMO=victory
+# also: night, gamble, customer, machine, fever, receipt, stats, alvie, shop_hats, hats, battery, rate
 ```
 
 It's off in normal builds.

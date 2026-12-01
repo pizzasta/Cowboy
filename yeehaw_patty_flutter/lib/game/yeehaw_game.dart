@@ -5,6 +5,8 @@ import 'dart:ui' as ui;
 import 'package:flame/game.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter/services.dart';
+import 'package:battery_plus/battery_plus.dart';
+import 'package:flutter/foundation.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 
 import 'components/effects.dart';
@@ -87,6 +89,22 @@ class YeehawGame extends FlameGame {
   static const ovGamble = 'gamble';
   static const ovReceipt = 'receipt';
   static const ovVictory = 'victory';
+  static const ovStats = 'stats';
+  static const ovRate = 'rate';
+
+  // 5-star polish pack
+  bool lowBatteryOutlaw = false;
+  double _goldAccum = 0;
+  int _alviePets = 0;
+  double _lastAlviePet = -10;
+  double _alvieBounce = 0;
+  bool alvieCool = false; // tiny sunglasses
+  int _livesAtFeverStart = 0;
+  double? _ratePromptIn;
+
+  /// Short messages for the title screen (where game banners would be hidden behind the menu).
+  final ValueNotifier<String?> toast = ValueNotifier<String?>(null);
+  double _toastTimer = 0;
 
   /// The wave whose boss ends the story ("Justice Was Served").
   static const finalWave = 10;
@@ -242,6 +260,30 @@ class YeehawGame extends FlameGame {
     data.markIntroSeen();
     data.markTutorialComplete();
     overlays.remove(ovIntro);
+    switch (demo) {
+      case 'stats':
+        data.bump(Stat.burgersBlasted, 14204);
+        data.bump(Stat.saladsShot, 83);
+        data.bump(Stat.bottlesShaken, 1942);
+        data.bump(Stat.ranchWiped, 308);
+        data.recordWave(17);
+        data.recordRun(score: 124300, gold: 0);
+        overlays.add(ovStats);
+        return;
+      case 'alvie':
+        overlays.add(ovTitle);
+        for (var i = 0; i < Tuning.alviePetsForSecret; i++) {
+          _petAlvie();
+        }
+        return;
+      case 'shop_hats':
+        for (final h in Hat.values) {
+          data.unlockHat(h);
+        }
+        data.equipHat(Hat.paperCrown);
+        overlays.add(ovShop);
+        return;
+    }
     startRun();
     switch (demo) {
       case 'victory':
@@ -262,6 +304,30 @@ class YeehawGame extends FlameGame {
         _startIceCreamMachine();
       case 'fever':
         _startFever();
+      case 'hats':
+        data.unlockHat(Hat.paperCrown);
+        data.equipHat(Hat.paperCrown);
+        _unlockHat(Hat.tinFoil);
+      case 'battery':
+        lowBatteryOutlaw = true;
+        banners.add(
+          GameBanner(
+            '⚡ LOW BATTERY OUTLAW! ⚡',
+            subtitle: '(Battery at 12%) 1.5x GREASY GOLD ACTIVE!',
+            size: 24,
+            color: const Color(0xFFFFCC4D),
+            duration: 30,
+            yFraction: 0.24,
+            band: const Color(0xFF2A1A05),
+          ),
+        );
+      case 'rate':
+        score = 310;
+        lastDeathCause = DeathCause.classic;
+        for (var i = 0; i < Tuning.ratePromptAfterRuns - 1; i++) {
+          data.completeRun();
+        }
+        _finishGameOver();
       case 'receipt':
         wave = 4;
         score = 635;
@@ -367,6 +433,9 @@ class YeehawGame extends FlameGame {
     _stopShakeSensor();
     score = 0;
     goldEarned = 0;
+    _goldAccum = 0;
+    _ratePromptIn = null;
+    _checkBattery();
     lives = Tuning.startingLives;
     streak = 0;
     wave = 0;
@@ -465,7 +534,7 @@ class YeehawGame extends FlameGame {
 
   /// Android Back button. Returns true if the game handled it.
   bool handleBack() {
-    for (final o in [ovShop, ovSettings, ovBadges]) {
+    for (final o in [ovRate, ovShop, ovSettings, ovBadges, ovStats]) {
       if (overlays.isActive(o)) {
         closeOverlay(o);
         return true;
@@ -501,6 +570,7 @@ class YeehawGame extends FlameGame {
 
   void _beginWave(int n, {String? subtitle}) {
     wave = n;
+    data.recordWave(n);
     waveClock = 0;
     wavePart = WavePart.regular;
     spawnTimer = 1.0;
@@ -602,6 +672,7 @@ class YeehawGame extends FlameGame {
   /// CASH OUT: bank the run and ride home to the title screen.
   void cashOut() {
     data.recordRun(score: score, gold: goldEarned);
+    data.completeRun();
     sound.startMusic();
     quitToMenu();
   }
@@ -620,6 +691,9 @@ class YeehawGame extends FlameGame {
   }
 
   void _waveCleared() {
+    if (!shotASalad && wave >= Tuning.paperCrownWaves) {
+      _unlockHat(Hat.paperCrown);
+    }
     wavePart = WavePart.cleared;
     _partTimer = 1.8;
     supersized = false;
@@ -767,6 +841,11 @@ class YeehawGame extends FlameGame {
     for (final d in dust) {
       d.update(dt, screen);
     }
+    if (_alvieBounce > 0) _alvieBounce = math.max(0, _alvieBounce - dt * 4);
+    if (_toastTimer > 0) {
+      _toastTimer -= dt;
+      if (_toastTimer <= 0) toast.value = null;
+    }
 
     final frozenPhase =
         phase == GamePhase.paused ||
@@ -811,6 +890,15 @@ class YeehawGame extends FlameGame {
       return;
     }
     if (phase == GamePhase.gameOver) {
+      if (_ratePromptIn != null) {
+        _ratePromptIn = _ratePromptIn! - dt;
+        if (_ratePromptIn! <= 0) {
+          _ratePromptIn = null;
+          if (overlays.isActive(ovReceipt) && !data.ratePromptDone) {
+            overlays.add(ovRate);
+          }
+        }
+      }
       deathPan += (60 - deathPan) * math.min(1, dt * 2);
       return;
     }
@@ -830,7 +918,13 @@ class YeehawGame extends FlameGame {
     }
     if (isFever) {
       feverRemaining -= dt;
-      if (feverRemaining <= 0) _endFever();
+      if (feverRemaining <= 0) {
+        _endFever();
+        // Survived the whole hallucination without losing a hat
+        if (lives == _livesAtFeverStart && gameOverCountdown == null) {
+          _unlockHat(Hat.tinFoil);
+        }
+      }
     }
 
     if (phase == GamePhase.tutorial) {
@@ -1236,6 +1330,10 @@ class YeehawGame extends FlameGame {
   // ------------------------------------------------------------------
 
   void pointerDown(Offset p) {
+    if (_alvieRect.contains(p) && _canPetAlvie) {
+      _petAlvie();
+      return;
+    }
     if (phase != GamePhase.playing && phase != GamePhase.tutorial) return;
     final pause = Offset(size.x - 36, _hudTop + 20);
     if ((p - pause).distance < 34) {
@@ -1260,7 +1358,11 @@ class YeehawGame extends FlameGame {
       if (g.opacity > 0.08 && g.contains(p)) {
         g.opacity -= distance / (g.size * Tuning.ranchScrubEffort);
         scrubbed = true;
-        if (g.opacity <= 0.1) haptics.tap();
+        if (g.opacity <= 0.1 && !g.wiped) {
+          g.wiped = true;
+          data.bump(Stat.ranchWiped);
+          haptics.tap();
+        }
       }
     }
     if (!scrubbed) return;
@@ -1460,6 +1562,9 @@ class YeehawGame extends FlameGame {
     final points = reward.$1 * multiplier;
     _addScore(points, reward.$2, Offset(t.x, t.y));
     _record(t.kind, points);
+    if (t.kind == TargetKind.classic || t.kind == TargetKind.doubleBacon) {
+      data.bump(Stat.burgersBlasted);
+    }
     streak += 1;
     _explode(t.kind, Offset(t.x, t.y));
     _weaponSplat(p, 1);
@@ -1520,6 +1625,10 @@ class YeehawGame extends FlameGame {
     t.kill(DeathStyle.wilt);
     shotASalad = true;
     saladsShot += 1;
+    data.bump(Stat.saladsShot);
+    if (data.stat(Stat.saladsShot) >= Tuning.lettuceWigSalads) {
+      _unlockHat(Hat.lettuceWig);
+    }
     streak = 0;
     highNoonRemaining = 0;
     sound.play(Sfx.saladFail);
@@ -1589,8 +1698,12 @@ class YeehawGame extends FlameGame {
 
   void _addScore(int points, int gold, Offset at) {
     score += points;
-    goldEarned +=
-        gold * (supersized ? Tuning.supersizeGold : 1) * (nightShift ? 2 : 1);
+    _goldAccum +=
+        gold *
+        (supersized ? Tuning.supersizeGold : 1) *
+        (nightShift ? 2 : 1) *
+        (lowBatteryOutlaw ? Tuning.lowBatteryGold : 1);
+    goldEarned = _goldAccum.floor();
     final m = multiplier;
     popups.add(
       Popup(
@@ -1671,6 +1784,10 @@ class YeehawGame extends FlameGame {
     );
     sound.play(Sfx.receiptPrint);
     overlays.add(ovReceipt);
+    final runs = data.completeRun();
+    if (runs >= Tuning.ratePromptAfterRuns && !data.ratePromptDone) {
+      _ratePromptIn = 2.6;
+    }
   }
 
   String _epitaph() {
@@ -1880,6 +1997,7 @@ class YeehawGame extends FlameGame {
     highNoonRemaining = 0;
     streak = 0;
     if (!wasFever) {
+      _livesAtFeverStart = lives;
       for (final t in targets) {
         _applyLook(t);
       }
@@ -1983,6 +2101,7 @@ class YeehawGame extends FlameGame {
     final points = reward.$1 * multiplier;
     _addScore(points, reward.$2, Offset(t.x, t.y));
     _record(TargetKind.boss, points);
+    data.bump(Stat.burgersBlasted);
     streak += 3;
     _explode(TargetKind.boss, Offset(t.x, t.y));
     for (var i = 0; i < 3; i++) {
@@ -2370,6 +2489,7 @@ class YeehawGame extends FlameGame {
     unclogProgress += amount;
     if (byShake) {
       _unclogByShake = true;
+      data.bump(Stat.bottlesShaken);
       sound.play(Sfx.bottleShake, rate: rand(0.8, 1.3));
       haptics.wetThud();
       _shake(5);
@@ -2664,6 +2784,119 @@ class YeehawGame extends FlameGame {
   // ------------------------------------------------------------------
   // Badges
   // ------------------------------------------------------------------
+
+  // ------------------------------------------------------------------
+  // 5-star polish pack
+  // ------------------------------------------------------------------
+
+  /// LOW BATTERY OUTLAW: real battery at or under 15% pays 1.5x Greasy Gold this run.
+  void _checkBattery() {
+    lowBatteryOutlaw = false;
+    Battery().batteryLevel
+        .then((level) {
+          if (level > 0 &&
+              level <= Tuning.lowBatteryPercent &&
+              (phase == GamePhase.playing || phase == GamePhase.tutorial)) {
+            lowBatteryOutlaw = true;
+            banners.add(
+              GameBanner(
+                '⚡ LOW BATTERY OUTLAW! ⚡',
+                subtitle: '(Battery at $level%) 1.5x GREASY GOLD ACTIVE!',
+                size: 24,
+                color: const Color(0xFFFFCC4D),
+                duration: 2.2,
+                yFraction: 0.24,
+                band: const Color(0xFF2A1A05),
+              ),
+            );
+            haptics.success();
+          }
+        })
+        .catchError((Object _) {}); // no battery info (web/simulator): no buff
+  }
+
+  Rect get _alvieRect {
+    final alvie = art['sidekick_alvie'];
+    final aw = math.min(size.x * 0.26, 140.0);
+    final ah = aw * alvie.height / alvie.width;
+    final feet = size.y - safeArea.bottom - 4;
+    return Rect.fromLTWH(aw * 0.45 - aw / 2, feet - ah, aw, ah);
+  }
+
+  bool get _canPetAlvie {
+    if (phase == GamePhase.menu) {
+      return overlays.isActive(ovTitle) &&
+          ![
+            ovShop,
+            ovSettings,
+            ovBadges,
+            ovStats,
+            ovIntro,
+          ].any(overlays.isActive);
+    }
+    return (phase == GamePhase.playing || phase == GamePhase.tutorial) &&
+        gameOverCountdown == null;
+  }
+
+  void _petAlvie() {
+    _alvieBounce = 1;
+    sound.play(Sfx.alvieMeow, rate: rand(0.9, 1.25));
+    haptics.tap();
+    _alviePets = realTime - _lastAlviePet < 0.7 ? _alviePets + 1 : 1;
+    _lastAlviePet = realTime;
+    final r = _alvieRect;
+    popups.add(
+      Popup(
+        _alviePets.isOdd ? '*mrrow*' : '*tips hat*',
+        r.center.dx + 10,
+        r.top - 6,
+        size: 13,
+        font: GameText.deadpan,
+      ),
+    );
+    if (_alviePets < Tuning.alviePetsForSecret) return;
+    _alviePets = 0;
+    alvieCool = true;
+    sound.play(Sfx.tipJar);
+    var message = 'ALVIE IS NOW WEARING SUNGLASSES.';
+    if (!data.catPetRewarded) {
+      data.markCatPetRewarded();
+      data.addGold(Tuning.alvieSecretGold);
+      _earn(Badge.catPetter, announce: false);
+      message =
+          '+${Tuning.alvieSecretGold} GREASY GOLD · BADGE: CERTIFIED CAT PETTER';
+    }
+    _announce('EMPLOYEE OF THE MONTH', message);
+    haptics.success();
+  }
+
+  void _unlockHat(Hat hat) {
+    if (!data.unlockHat(hat)) return;
+    sound.play(Sfx.alvieMeow);
+    _announce(
+      'HAT UNLOCKED: ${hat.title.toUpperCase()}',
+      'Equip it in the shop. 100% free.',
+    );
+  }
+
+  /// A banner in-game, or a toast on the title screen (where banners would hide behind the menu).
+  void _announce(String title, String subtitle) {
+    if (phase == GamePhase.menu) {
+      toast.value = '$title\n$subtitle';
+      _toastTimer = 3;
+    } else {
+      banners.add(
+        GameBanner(
+          title,
+          subtitle: subtitle,
+          size: 24,
+          color: const Color(0xFFFFCC4D),
+          duration: 2,
+          yFraction: 0.62,
+        ),
+      );
+    }
+  }
 
   void _earn(Badge badge, {bool announce = true}) {
     if (!data.unlockBadge(badge)) return;
@@ -3098,8 +3331,34 @@ class YeehawGame extends FlameGame {
     final ah = aw * alvie.height / alvie.width;
     canvas.save();
     canvas.translate(aw * 0.45, feet);
-    canvas.rotate(math.sin(realTime * 3.4) * 0.06);
+    canvas.rotate(math.sin(realTime * 3.4) * 0.06 - _alvieBounce * 0.12);
+    final hop = math.sin(_alvieBounce * math.pi) * 10;
+    canvas.translate(0, -hop);
+    canvas.scale(1 + _alvieBounce * 0.05, 1 - _alvieBounce * 0.05);
     _drawImage(canvas, alvie, Rect.fromLTWH(-aw / 2, -ah, aw, ah));
+    if (alvieCool) {
+      // Tiny sunglasses. Employee of the Month.
+      final shades = Paint()..color = const Color(0xF0101010);
+      final eyeY = -ah + ah * Tuning.alvieEyesY;
+      for (final ex in [Tuning.alvieLeftEyeX, Tuning.alvieRightEyeX]) {
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromCenter(
+              center: Offset(-aw / 2 + aw * ex, eyeY),
+              width: aw * 0.15,
+              height: aw * 0.09,
+            ),
+            const Radius.circular(4),
+          ),
+          shades,
+        );
+      }
+      canvas.drawLine(
+        Offset(-aw / 2 + aw * Tuning.alvieLeftEyeX, eyeY),
+        Offset(-aw / 2 + aw * Tuning.alvieRightEyeX, eyeY),
+        shades..strokeWidth = 2,
+      );
+    }
     canvas.restore();
     // The pony waits patiently with the order, bottom-right.
     final pony = art['mount_pony'];
@@ -3138,6 +3397,23 @@ class YeehawGame extends FlameGame {
       Rect.fromLTWH(-pw / 2, -ph, pw, ph),
       tint: frozen > 0 ? const Color(0xFFA6D9FF) : null,
     );
+    final hat = data.equippedHat;
+    if (hat != null) {
+      final img = art[hat.asset];
+      final hx = -pw / 2 + pw * Tuning.hatCenterX;
+      final hatTop = -ph + ph * Tuning.hatTopY;
+      final (width, lift) = switch (hat) {
+        Hat.paperCrown => (pw * 0.30, 0.75), // perched on top of her cowboy hat
+        Hat.tinFoil => (pw * 0.30, 0.55), // pointy foil over the hat
+        Hat.lettuceWig => (pw * 0.50, -0.35), // draped over her hair
+      };
+      final hh = width * img.height / img.width;
+      _drawImage(
+        canvas,
+        img,
+        Rect.fromLTWH(hx - width / 2, hatTop - hh * lift, width, hh),
+      );
+    }
     canvas.restore();
   }
 
@@ -3262,6 +3538,9 @@ class YeehawGame extends FlameGame {
     } else if (nightShift) {
       status = 'NIGHT SHIFT · 2X GREASY GOLD';
       statusColor = const Color(0xFF9FC2FF);
+    } else if (lowBatteryOutlaw) {
+      status = '⚡ LOW BATTERY OUTLAW · 1.5X GOLD';
+      statusColor = const Color(0xFFFFCC4D);
     }
     if (status != null) {
       GameText.draw(

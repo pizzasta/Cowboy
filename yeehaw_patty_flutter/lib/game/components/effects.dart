@@ -294,6 +294,7 @@ class RanchGlob {
   final double x, y, size, rotation;
   double opacity = 0.97;
   double age = 0;
+  bool wiped = false;
   bool contains(Offset p) => (p - Offset(x, y)).distance < size * 0.42;
 }
 

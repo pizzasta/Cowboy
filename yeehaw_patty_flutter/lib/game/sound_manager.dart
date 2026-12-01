@@ -22,6 +22,7 @@ enum Sfx {
   freeze('sfx_freeze'),
   unplug('sfx_unplug'),
   alvieMeow('sfx_alvie_meow'),
+  tipJar('sfx_tip_jar'),
   westernWhistle('sfx_western_whistle'),
   recordScratch('sfx_record_scratch'),
   // Low-budget voice acting

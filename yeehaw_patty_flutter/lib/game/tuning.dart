@@ -68,4 +68,22 @@ class Tuning {
 
   // Achievements
   static const int noSaladsBadgeScore = 300;
+
+  // 5-star polish pack
+  static const int lowBatteryPercent = 15;
+  static const double lowBatteryGold = 1.5;
+  static const int alviePetsForSecret = 10;
+  static const int alvieSecretGold = 10;
+  static const int ratePromptAfterRuns = 4;
+  static const int lettuceWigSalads = 5;
+  static const int paperCrownWaves = 3;
+
+  /// Where hats sit on Patty: the top of her cowboy hat, as fractions of her sprite.
+  static const double hatCenterX = 0.5; // 0 = left edge, 1 = right edge
+  static const double hatTopY = 0.07; // 0 = top of sprite
+
+  /// Alvie's eyes inside sidekick_alvie (for the secret sunglasses), as fractions of the sprite.
+  static const double alvieLeftEyeX = 0.30;
+  static const double alvieRightEyeX = 0.45;
+  static const double alvieEyesY = 0.16;
 }

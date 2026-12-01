@@ -40,6 +40,33 @@ void main() {
       expect(data.unlockBadge(Badge.burgerBrawler), isFalse);
     });
 
+    test('hats unlock for free and equip, lifetime stats persist', () async {
+      final data = await GameData.load();
+      data.equipHat(Hat.tinFoil); // locked: ignored
+      expect(data.equippedHat, isNull);
+      expect(data.unlockHat(Hat.tinFoil), isTrue);
+      expect(data.unlockHat(Hat.tinFoil), isFalse);
+      data.equipHat(Hat.tinFoil);
+      data.bump(Stat.saladsShot, 5);
+      data.recordWave(7);
+      data.recordWave(3);
+      final reloaded = await GameData.load();
+      expect(reloaded.equippedHat, Hat.tinFoil);
+      expect(reloaded.stat(Stat.saladsShot), 5);
+      expect(reloaded.highestWave, 7);
+    });
+
+    test('runs are counted for the once-only rate prompt', () async {
+      final data = await GameData.load();
+      for (var i = 0; i < 3; i++) {
+        data.completeRun();
+      }
+      expect(data.completeRun(), 4);
+      expect(data.ratePromptDone, isFalse);
+      data.markRatePromptDone();
+      expect((await GameData.load()).ratePromptDone, isTrue);
+    });
+
     test('the Golden Spatula never clogs; condiment guns do', () {
       expect(Weapon.goldenSpatula.canClog, isFalse);
       expect(Weapon.ketchupCannon.canClog, isTrue);
