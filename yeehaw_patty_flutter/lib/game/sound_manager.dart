@@ -352,6 +352,7 @@ class SoundManager {
       if (_loadedTrack == file && _music?.state == PlayerState.playing) return;
       await _cancelFade();
       if (_suspended || _musicHeld || _feverOn) return;
+      if (file != (_paths.containsKey(_track) ? _track : musicFile)) return;
       final generation = _fadeGeneration;
       final old = _music;
       if (old == null || old.state != PlayerState.playing || _loadedTrack == file) {
@@ -459,8 +460,12 @@ class SoundManager {
       if (_feverOn && _fever != null) {
         await _fever!.resume();
       } else if (_music != null) {
-        await _music!.setVolume(_musicGain);
-        await _music!.resume();
+        if (_loadedTrack != (_paths.containsKey(_track) ? _track : musicFile) || _music!.state == PlayerState.stopped) {
+          startMusic();
+        } else {
+          await _music!.setVolume(_musicGain);
+          await _music!.resume();
+        }
       } else {
         startMusic();
       }
