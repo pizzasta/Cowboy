@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yeehaw_patty/game/game_data.dart';
 import 'package:yeehaw_patty/game/sound_manager.dart';
+import 'package:yeehaw_patty/game/tuning.dart';
 import 'package:yeehaw_patty/game/yeehaw_game.dart';
 import 'package:yeehaw_patty/ui/victory_ending_overlay.dart';
 
@@ -316,5 +317,32 @@ void main() {
     expect(endingShakeAmplitude(0, screenShake: 0, calm: false), 0);
     expect(endingShakeAmplitude(0, screenShake: 1, calm: true), 0);
     expect(endingShakeAmplitude(1, screenShake: 1, calm: false), 0);
+  });
+
+  testWidgets('store review: system sheet only, asked once, never gated', (
+    tester,
+  ) async {
+    var asked = 0;
+    final original = YeehawGame.storeReview;
+    YeehawGame.storeReview = () async => asked++;
+    addTearDown(() => YeehawGame.storeReview = original);
+    final g = await boot(
+      tester,
+      prefs: {'yp.runsCompleted': Tuning.ratePromptAfterRuns - 1},
+    );
+    g.overlays.addEntry(YeehawGame.ovReceipt, (_, _) => const SizedBox());
+    for (var run = 0; run < 3; run++) {
+      g.startRun();
+      for (var i = 0; i < 30 * 400 && g.state != GameState.gameOver; i++) {
+        g.update(1 / 30);
+      }
+      for (var i = 0; i < 30 * 5; i++) {
+        g.update(1 / 30);
+      }
+      // No custom pre-prompt ever appears.
+      expect(g.overlays.isActive(YeehawGame.ovRate), isFalse);
+    }
+    expect(asked, 1);
+    expect(g.data.ratePromptDone, isTrue);
   });
 }
