@@ -300,14 +300,33 @@ class _ReceiptPaper extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 _rule,
-                // Everything else, quietly, on one line.
+                if (run.isNewHighScore) ...[
+                  Semantics(
+                    liveRegion: true,
+                    child: Center(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          border: Border.all(color: _fatal, width: 2),
+                          borderRadius: BorderRadius.circular(3),
+                        ),
+                        child: Text(
+                          'NEW PERSONAL BEST',
+                          textAlign: TextAlign.center,
+                          style: _mono(15, color: _fatal),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
                 _center(
-                  run.isNewHighScore
-                      ? 'WAVE ${run.wave}  ·  \$${run.score}  ·  NEW HIGH SCORE'
-                      : 'WAVE ${run.wave}  ·  \$${run.score}  ·  +${run.gold} GOLD',
-                  11,
-                  color: run.isNewHighScore ? _fatal : _ink,
+                  'WAVE ${run.wave}  ·  SCORE ${run.score}',
+                  12,
                 ),
+                _center('+ ${run.gold} GREASY GOLD', 11),
                 const SizedBox(height: 10),
                 SizedBox(
                   height: 40,
