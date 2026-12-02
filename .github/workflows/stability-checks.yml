@@ -1,7 +1,7 @@
 name: Stability and web checks
 on:
   push:
-    branches: [stability-polish]
+    branches: [main]
   pull_request:
   workflow_dispatch:
 permissions:

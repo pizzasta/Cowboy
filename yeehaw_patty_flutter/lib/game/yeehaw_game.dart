@@ -3086,6 +3086,23 @@ class YeehawGame extends FlameGame {
     _enter(GameState.victory);
   }
 
+  /// Tests only: parks a salad on screen and returns where it is, so a test
+  /// can tap it through the real input path (pointerDown -> shot -> rules).
+  @visibleForTesting
+  Offset debugPlaceSalad() {
+    final t = _makeTarget(
+      TargetKind.salad,
+      'hazard_soggy_salad',
+      size.x * 0.27,
+      motion: Motion.fixed,
+    )..baseY = size.y * 0.45;
+    t
+      ..x = size.x * 0.3
+      ..y = t.baseY;
+    targets.add(t);
+    return Offset(t.x, t.y);
+  }
+
   /// After the spa flutes: print the (traitorous) Death Receipt.
   void finishHealthyEnding() => _finishGameOver();
 
@@ -5230,7 +5247,11 @@ class YeehawGame extends FlameGame {
       // Aim at what's drawn: include the knock-back spring and taunt hop.
       final delta =
           Offset(t.x + t.swirlX + t.knock.value, t.y + t.swirlY - t.hopY) - p;
-      final r = t.radius + Tuning.touchSlop;
+      // The customer gets no forgiveness margin: only a tap on her counts,
+      // so a near-miss aimed at a burger never costs a hat.
+      final r = t.kind == TargetKind.customer
+          ? t.radius * 0.85
+          : t.radius + Tuning.touchSlop;
       if (delta.distanceSquared > r * r) continue;
       final d = delta.distance;
       // Prefer direct contact over a nearby target's forgiveness margin.
@@ -6442,6 +6463,12 @@ class YeehawGame extends FlameGame {
     t.kill(DeathStyle.fade);
     _explode(TargetKind.debris, Offset(t.x, t.y), intensity: 0.6);
     if (t.lookAsset == 'thrown_ice_cream') {
+      // Freezes never chain: right after a thaw you get a fair window to
+      // shoot back (the bot runs showed back-to-back freezes as a lockout).
+      if (realTime < _freezeImmuneUntil) {
+        popups.add(_obtainPopup('COLD.', size.x / 2, groundY - 60, size: 16));
+        return;
+      }
       _freezeWeapon('BRAIN FREEZE.');
       return;
     }
@@ -6897,8 +6924,10 @@ class YeehawGame extends FlameGame {
     haptics.success();
   }
 
+  double _freezeImmuneUntil = 0;
   void _freezeWeapon(String why) {
     frozen = Tuning.freezeSeconds;
+    _freezeImmuneUntil = realTime + Tuning.freezeSeconds + 1.5;
     _shakeHeavy();
     freezes += 1;
     streak = 0;

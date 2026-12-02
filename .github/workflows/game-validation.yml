@@ -1,7 +1,7 @@
 name: Yeehaw Patty validation
 on:
   push:
-    branches: [linda-easter-egg, integrated-game]
+    branches: [main]
   pull_request:
   workflow_dispatch:
 permissions:

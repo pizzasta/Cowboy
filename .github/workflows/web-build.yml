@@ -1,12 +1,29 @@
-name: Yeehaw Patty web release
+name: Yeehaw Patty web build (playable test version)
+
+# A browser-playable build for testing, completely separate from the store
+# builds: it never touches the Android or iOS projects, signing, bundle IDs
+# or store settings. Each run publishes:
+#   1. a downloadable artifact (always), and
+#   2. a live page at https://pizzasta.github.io/Cowboy/ (GitHub Pages).
 on:
   push:
-    branches: [integrated-game]
+    branches: [main]
+    paths:
+      - 'yeehaw_patty_flutter/**'
+      - '.github/workflows/web-build.yml'
   workflow_dispatch:
+
 permissions:
   contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: web-pages
+  cancel-in-progress: true
+
 jobs:
-  web:
+  build:
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -17,9 +34,31 @@ jobs:
         with:
           channel: stable
       - run: flutter pub get
-      - run: flutter build web --release
+      # Served from /Cowboy/ on GitHub Pages. Self-hosted resources (no CDN)
+      # so the page works anywhere the files are copied.
+      - run: >-
+          flutter build web --release
+          --base-href /Cowboy/
+          --no-web-resources-cdn
       - uses: actions/upload-artifact@v4
         with:
-          name: yeehaw-patty-web-release
+          name: yeehaw-patty-web
           path: yeehaw_patty_flutter/build/web
           if-no-files-found: error
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: yeehaw_patty_flutter/build/web
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    # Needs a one-time switch: Settings -> Pages -> Source: GitHub Actions.
+    # Until then this step can't publish, but the artifact above still works,
+    # so it doesn't fail the run.
+    continue-on-error: true
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

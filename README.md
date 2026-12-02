@@ -21,7 +21,24 @@ Supporting documents:
 - [`docs/VOICE_RECORDING.md`](yeehaw_patty_flutter/docs/VOICE_RECORDING.md): the six voice lines to record.
 - [`store/`](yeehaw_patty_flutter/store): store listing text, screenshots and the privacy policy.
 
-CI (`.github/workflows/`) runs `flutter analyze`, the test suite, an Android debug APK build and an iOS simulator build on every push.
+**CI** (`.github/workflows/`) runs automatically on every pull request and on every push to `main`. Pushes to other branches aren't built unless they have an open pull request.
+
+| Workflow | What it checks |
+|---|---|
+| `game-validation` | `flutter analyze`, the full test suite, an Android debug APK and an iOS simulator build |
+| `stability-checks` | analyze, tests and a web release build |
+| `asset-audit` | images and audio (only when `assets/` changes) |
+| `web-build` | the playable web version (on `main` only, see below) |
+
+**Play it in a browser:** every push to `main` publishes a test build at **https://pizzasta.github.io/Cowboy/**. It's also attached to each run as a downloadable `yeehaw-patty-web` artifact. The web build is separate from the store builds: it never touches the Android or iOS projects, signing or store settings. You can also start it by hand: Actions → *Yeehaw Patty web build* → Run workflow.
+
+> **One-time setup for the live page:** in the repository, open **Settings → Pages** and set **Source** to **GitHub Actions**. Until then, use the `yeehaw-patty-web` artifact from the run. It's built for the `/Cowboy/` address, so:
+>
+> ```bash
+> mkdir -p web-test/Cowboy && unzip yeehaw-patty-web.zip -d web-test/Cowboy
+> cd web-test && python3 -m http.server 8000
+> # open http://localhost:8000/Cowboy/
+> ```
 
 ## Legacy prototype: Swift
 
