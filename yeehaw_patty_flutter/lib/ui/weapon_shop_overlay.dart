@@ -64,9 +64,23 @@ class _WeaponShopOverlayState extends State<WeaponShopOverlay> {
                 children: [
                   const ArtImage('icon_greasy_gold', width: 24, height: 24),
                   const SizedBox(width: 6),
-                  Text(
-                    '${data.greasyGold} GREASY GOLD',
-                    style: YP.title(18, color: YP.gold),
+                  Flexible(
+                    child: Semantics(
+                      label: '${data.greasyGold} Greasy Gold',
+                      child: ExcludeSemantics(
+                        child: TweenAnimationBuilder<double>(
+                          tween: Tween<double>(end: data.greasyGold.toDouble()),
+                          duration: _motionDuration == Duration.zero
+                              ? Duration.zero : const Duration(milliseconds: 320),
+                          curve: Curves.easeOutCubic,
+                          builder: (context, value, _) => Text(
+                            '${value.round()} GREASY GOLD',
+                            textAlign: TextAlign.center,
+                            style: YP.title(18, color: YP.gold),
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 ],
               ),
