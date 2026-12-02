@@ -835,6 +835,22 @@ class YeehawGame extends FlameGame {
   // Scene
   final List<Target> targets = [];
   final List<Debris> debris = [];
+  final List<Debris> _debrisPool = [];
+
+  void _recycleDebris(Debris d) {
+    d.onBounce = null;
+    if (_debrisPool.length < 200) _debrisPool.add(d);
+  }
+
+  Debris _obtainDebris(ui.Image image, double x, double y, double size, {
+    Color? tint, required double speedMin, required double speedMax,
+    double? life, double angleMin = 0.1 * math.pi,
+    double angleMax = 0.9 * math.pi, double? bounceY,
+    void Function(double x, double y)? onBounce,
+  }) {
+    if (_debrisPool.isEmpty) return Debris(image, x, y, size, tint: tint, speedMin: speedMin, speedMax: speedMax, life: life, angleMin: angleMin, angleMax: angleMax, bounceY: bounceY, onBounce: onBounce);
+    return _debrisPool.removeLast()..reset(image, x, y, size, tint: tint, speedMin: speedMin, speedMax: speedMax, life: life, angleMin: angleMin, angleMax: angleMax, bounceY: bounceY, onBounce: onBounce);
+  }
   final List<Splat> splats = [];
   final List<Splat> _splatPool = [];
 
@@ -1729,6 +1745,7 @@ class YeehawGame extends FlameGame {
     _rareWait = 150 + _rng.nextDouble() * 300;
     linda.reset();
     targets.clear();
+    for (final d in debris) { _recycleDebris(d); }
     debris.clear();
     for (final splat in splats) {
       _recycleSplat(splat);
@@ -2503,13 +2520,11 @@ class YeehawGame extends FlameGame {
     if (frozen > 0) frozen = math.max(0, frozen - dt);
     _updateShake(dt);
 
-    debris.removeWhere(
-      (d) =>
-          !d.update(gdt) ||
-          d.y > size.y + 80 ||
-          d.x < -120 ||
-          d.x > size.x + 120,
-    );
+    debris.removeWhere((d) {
+      final expired = !d.update(gdt) || d.y > size.y + 80 || d.x < -120 || d.x > size.x + 120;
+      if (expired) _recycleDebris(d);
+      return expired;
+    });
     for (final at in _dustQueue) {
       _spray(
         'soft_dot',
@@ -3154,7 +3169,7 @@ class YeehawGame extends FlameGame {
               _rng.nextDouble() < 0.6 &&
               debris.length < 200) {
             debris.add(
-              Debris(
+              _obtainDebris(
                 art['soft_dot'],
                 t.x,
                 t.y,
@@ -3345,7 +3360,7 @@ class YeehawGame extends FlameGame {
     _addScore(10, prop.kind.coins, Offset(c.dx, prop.rect.top));
     for (var i = 0; i < prop.kind.coins && debris.length < 200; i++) {
       debris.add(
-        Debris(
+        _obtainDebris(
           art['icon_greasy_gold'],
           c.dx,
           c.dy,
@@ -3594,7 +3609,7 @@ class YeehawGame extends FlameGame {
     if (t.motion == Motion.lob) t.vy -= weapon.knockback * 3000;
     for (var i = 0; i < 12 && debris.length < 200; i++) {
       debris.add(
-        Debris(
+        _obtainDebris(
           art['fx_foil'],
           t.x + rand(-20, 20),
           t.y + rand(-20, 20),
@@ -3897,7 +3912,7 @@ class YeehawGame extends FlameGame {
     if (weapon == Weapon.rustySixShooter && debris.length < 200) {
       // Brass shell casing: ejects, bounces on the dirt, tink-tink, puff of dust.
       debris.add(
-        Debris(
+        _obtainDebris(
           art['fx_casing'],
           m.dx - 14,
           m.dy + 24,
@@ -4118,7 +4133,7 @@ class YeehawGame extends FlameGame {
       final a = math.atan2(-dir.dy, dir.dx);
       for (var i = 0; i < 30 && debris.length < 200; i++) {
         debris.add(
-          Debris(
+          _obtainDebris(
             art['fx_twig'],
             t.x,
             t.y,
@@ -5812,7 +5827,7 @@ class YeehawGame extends FlameGame {
     final img = art[asset];
     for (var i = 0; i < available; i++) {
       debris.add(
-        Debris(
+        _obtainDebris(
           img,
           at.dx,
           at.dy,
