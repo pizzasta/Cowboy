@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../game/sound_manager.dart';
+import '../game/motion.dart';
 import '../game/sprite_loader.dart';
 
 class YP {
@@ -90,6 +91,7 @@ class _WoodButtonState extends State<WoodButton> {
   bool _pressed = false;
   @override
   Widget build(BuildContext context) {
+    final reduced = MediaQuery.of(context).disableAnimations || MotionPrefs.reduced;
     return Semantics(
       button: true,
       label: widget.label,
@@ -102,10 +104,9 @@ class _WoodButtonState extends State<WoodButton> {
           widget.onTap();
         },
         child: AnimatedContainer(
-          duration: MediaQuery.of(context).disableAnimations
-              ? Duration.zero
-              : const Duration(milliseconds: 80),
-          transform: Matrix4.translationValues(0, _pressed ? 2 : 0, 0),
+          duration: reduced ? Duration.zero : Duration(milliseconds: _pressed ? 65 : 125),
+          curve: Curves.easeOutCubic,
+          transform: Matrix4.translationValues(0, _pressed && !reduced ? 2 : 0, 0),
           width: widget.width,
           padding: const EdgeInsets.symmetric(
             vertical: 13,
@@ -119,8 +120,8 @@ class _WoodButtonState extends State<WoodButton> {
             ),
             borderRadius: BorderRadius.circular(8),
             border: Border.all(color: YP.woodDark, width: 3),
-            boxShadow: const [
-              BoxShadow(color: Colors.black54, offset: Offset(0, 4)),
+            boxShadow: [
+              BoxShadow(color: Colors.black54, offset: Offset(0, _pressed ? 2 : 4)),
             ],
           ),
           child: Row(
@@ -169,6 +170,7 @@ class NeonButton extends StatefulWidget {
 
 class _NeonButtonState extends State<NeonButton>
     with SingleTickerProviderStateMixin {
+  bool _pressed = false;
   late final AnimationController _flicker = AnimationController(
     vsync: this,
     duration: const Duration(seconds: 3),
@@ -186,11 +188,20 @@ class _NeonButtonState extends State<NeonButton>
       button: true,
       label: widget.label,
       child: GestureDetector(
+        onTapDown: (_) => setState(() => _pressed = true),
+        onTapUp: (_) => setState(() => _pressed = false),
+        onTapCancel: () => setState(() => _pressed = false),
         onTap: () {
           SoundManager.instance.play(Sfx.revolver, volume: 0.5);
           widget.onTap();
         },
-        child: AnimatedBuilder(
+        child: AnimatedSlide(
+          offset: _pressed && !MotionPrefs.reduced && !MediaQuery.of(context).disableAnimations
+              ? const Offset(0, 0.035) : Offset.zero,
+          duration: MotionPrefs.reduced || MediaQuery.of(context).disableAnimations
+              ? Duration.zero : Duration(milliseconds: _pressed ? 65 : 125),
+          curve: Curves.easeOutCubic,
+          child: AnimatedBuilder(
           animation: _flicker,
           builder: (context, child) {
             final t = _flicker.value * 2 * math.pi;
@@ -234,6 +245,7 @@ class _NeonButtonState extends State<NeonButton>
             textAlign: TextAlign.center,
             style: YP.title(widget.fontSize, color: Colors.white),
           ),
+        ),
         ),
       ),
     );
