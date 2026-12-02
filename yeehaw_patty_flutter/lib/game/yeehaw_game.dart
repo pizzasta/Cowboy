@@ -5223,28 +5223,30 @@ class YeehawGame extends FlameGame {
 
   Target? _targetAt(Offset p) {
     Target? best;
+    var bestPriority = 4;
     var bestScore = double.infinity;
     for (final t in targets) {
-      if (t.dead) continue;
-      if (identical(t, _ufoVictim)) continue; // in the tractor beam
-      // Aim at what's drawn: include the knock-back spring and taunt hop.
+      if (t.dead || identical(t, _ufoVictim)) continue;
+      // Match the visible center, including recoil and the taunt hop.
       final delta =
           Offset(t.x + t.swirlX + t.knock.value, t.y + t.swirlY - t.hopY) - p;
-      final r = t.radius + Tuning.touchSlop;
-      if (delta.distanceSquared > r * r) continue;
-      final d = delta.distance;
-      // Prefer direct contact over a nearby target's forgiveness margin.
-      var s = d / r - t.z * 0.001;
-      if (d > t.radius) s += 0.25;
-      if (t.kind == TargetKind.customer ||
-          t.kind == TargetKind.iceCreamMachine) {
-        s += 1; // anything else wins
-      }
-      if (t.kind == TargetKind.salad) {
-        s += 0.6; // a burger in range always beats a salad
-      }
-      if (s < bestScore) {
-        bestScore = s;
+      final radius = t.radius;
+      final r = radius + Tuning.touchSlop;
+      final distanceSquared = delta.distanceSquared;
+      if (distanceSquared > r * r) continue;
+      final direct = distanceSquared <= radius * radius;
+      // Explicit priority prevents a nearby salad or customer from stealing
+      // a valid shot. Direct safe hits beat the forgiveness margin.
+      final priority = switch (t.kind) {
+        TargetKind.customer || TargetKind.iceCreamMachine => 3,
+        TargetKind.salad => 2,
+        _ => direct ? 0 : 1,
+      };
+      if (priority > bestPriority) continue;
+      final score = distanceSquared / (r * r) - t.z * 0.001;
+      if (priority < bestPriority || score < bestScore) {
+        bestPriority = priority;
+        bestScore = score;
         best = t;
       }
     }
