@@ -2399,7 +2399,7 @@ class YeehawGame extends FlameGame {
       if (_intercomTimer <= 0) intercom.value = null;
     }
     if (_boardRattle > 0) _boardRattle = math.max(0, _boardRattle - dt * 2.5);
-    if (_boardRattle > 0.6 && _rng.nextDouble() < 0.5) {
+    if (_boardRattle > 0.6 && _rng.nextDouble() < 1 - math.exp(-41.6 * dt)) {
       // Dust shaken loose from the wanted board.
       _spray(
         'soft_dot',
@@ -5781,9 +5781,10 @@ class YeehawGame extends FlameGame {
     double sMax, {
     Color? tint,
   }) {
-    if (debris.length > 200) return;
+    final available = math.min(count, math.max(0, 200 - debris.length));
+    if (available == 0) return;
     final img = art[asset];
-    for (var i = 0; i < count; i++) {
+    for (var i = 0; i < available; i++) {
       debris.add(
         Debris(
           img,
@@ -5806,6 +5807,7 @@ class YeehawGame extends FlameGame {
     bool additive = false,
   }) {
     if (scale <= 0) return;
+    if (splats.length >= 64) splats.removeAt(0);
     splats.add(
       Splat(
         art[asset],
