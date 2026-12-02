@@ -1435,6 +1435,9 @@ class YeehawGame extends FlameGame {
   bool _diedBlind = false, _diedGreedy = false;
   String? _lastThrown;
   double lastShotTime = -1;
+  Offset? _bufferedShot;
+  double _bufferedShotAt = 0;
+  static const double _shotBufferWindow = 0.045;
   double shootPose = 0;
   double highNoonRemaining = 0;
   double feverRemaining = 0;
@@ -1551,6 +1554,7 @@ class YeehawGame extends FlameGame {
     _activePointer = null;
     _pendingTapAt = null;
     _pendingTapTravel = 0;
+    _bufferedShot = null;
   }
 
   int saladsThisWave = 0;
@@ -2453,6 +2457,7 @@ class YeehawGame extends FlameGame {
     final prev = state;
     if (prev == next) return;
     state = next;
+    _bufferedShot = null;
     if (next == GameState.title) _tellNews(); // back on the menu: catch up
 
     final keep = _stateOverlays[next] ?? const <String>[];
@@ -3549,6 +3554,7 @@ class YeehawGame extends FlameGame {
       _updateRevengeSalads(gdt);
       _updateIceCreamMachine(gdt);
     }
+    _flushBufferedShot();
     if (_demoAutoFire && realTime - lastShotTime > (_demoSoak ? 0.3 : 0.45)) {
       final live = targets
           .where((t) => !t.dead && _isBurgerish(t) && t.y > size.y * 0.15)
@@ -5024,7 +5030,9 @@ class YeehawGame extends FlameGame {
       _pendingTapTravel = 0;
       return;
     }
-    if (!_tapVending(p) && !_tapLinda(p) && !_tapRareWitness(p)) _fire(p);
+    if (!_tapVending(p) && !_tapLinda(p) && !_tapRareWitness(p)) {
+      _fire(p, allowBuffer: true);
+    }
   }
 
   void pointerUp(Offset p, {int? pointer}) {
@@ -5042,7 +5050,7 @@ class YeehawGame extends FlameGame {
         !_tapVending(tap) &&
         !_tapLinda(tap) &&
         !_tapRareWitness(tap)) {
-      _fire(tap);
+      _fire(tap, allowBuffer: true);
     }
   }
 
@@ -5092,8 +5100,39 @@ class YeehawGame extends FlameGame {
   // Shooting
   // ------------------------------------------------------------------
 
-  void _fire(Offset p) {
-    if (realTime - lastShotTime < weapon.cooldown) return;
+  void _flushBufferedShot() {
+    final p = _bufferedShot;
+    if (p == null) return;
+    final age = (_gestureClock.elapsedMicroseconds / 1000000) - _bufferedShotAt;
+    if (!_inRun || _backgrounded || gameOverCountdown != null ||
+        clogged || frozen > 0 || ranchGlobs.any((g) => g.opacity > 0.1) ||
+        age > 0.09) {
+      _bufferedShot = null;
+      return;
+    }
+    if (realTime - lastShotTime >= weapon.cooldown) {
+      _bufferedShot = null;
+      // Never turn a delayed tap into an accidental hazard hit or miss.
+      final target = _targetAt(p);
+      if (target != null && target.kind != TargetKind.salad &&
+          target.kind != TargetKind.customer &&
+          target.kind != TargetKind.iceCreamMachine) {
+        _fire(p);
+      }
+    }
+  }
+
+  void _fire(Offset p, {bool allowBuffer = false}) {
+    final remaining = weapon.cooldown - (realTime - lastShotTime);
+    if (remaining > 0) {
+      if (allowBuffer && remaining <= _shotBufferWindow && !clogged &&
+          frozen <= 0 && !ranchGlobs.any((g) => g.opacity > 0.1)) {
+        _bufferedShot = p;
+        _bufferedShotAt = _gestureClock.elapsedMicroseconds / 1000000;
+      }
+      return;
+    }
+    _bufferedShot = null;
     _shotGap = realTime - lastShotTime;
     lastShotTime = realTime;
     _lastShotX = p.dx;
