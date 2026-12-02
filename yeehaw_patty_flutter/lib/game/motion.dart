@@ -97,7 +97,8 @@ double easeInOutCubicSlope(double t) {
 /// Both ends of the cycle meet at the same pose, avoiding a one-frame snap.
 double landingPulse(double cycle, double width) {
   final phase = cycle % 1.0;
-  final distance = math.min(phase, 1 - phase);
+  // Brief compression on contact, followed by a longer recovery.
+  final distance = phase < 0.5 ? phase : (1 - phase) * 2;
   final t = (1 - distance / width).clamp(0.0, 1.0).toDouble();
   return t * t * (3 - 2 * t);
 }
@@ -136,7 +137,7 @@ GaitPose roadGait(
       final cycle = (age * 1.15 * rate + phase) % 1.0;
       // Hop shape: quick off the ground, slow over the top, drops hard.
       final hop = math.sin(math.pi * math.pow(cycle, 0.8));
-      final landing = landingPulse(cycle, 0.16);
+      final landing = landingPulse(cycle, 0.20);
       return GaitPose(
         lift: hop * 14 * near * m,
         stretch: 1 - 0.06 * landing * m + 0.02 * hop * m,
@@ -146,7 +147,7 @@ GaitPose roadGait(
       // Deliberate, earth-shaking steps.
       final cycle = (age * 0.8 * rate + phase) % 1.0;
       final step = math.sin(math.pi * cycle);
-      final landing = landingPulse(cycle, 0.12);
+      final landing = landingPulse(cycle, 0.17);
       return GaitPose(
         lift: step * 8 * near * m,
         stretch: 1 - 0.04 * landing * m,
@@ -173,7 +174,7 @@ GaitPose roadGait(
       final cycle = t % 1.0;
       final height = 0.65 + 0.35 * _hash(t.floor() + (phase * 53).floor());
       final hop = math.sin(math.pi * cycle) * height;
-      final landing = landingPulse(cycle, 0.1);
+      final landing = landingPulse(cycle, 0.11);
       return GaitPose(
         lift: hop * 9 * near * m,
         stretch: 1 + 0.035 * hop * m - 0.04 * landing * m,
