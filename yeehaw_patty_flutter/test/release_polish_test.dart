@@ -1,7 +1,12 @@
+import 'package:flame/game.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show SizedBox;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yeehaw_patty/game/game_data.dart';
 import 'package:yeehaw_patty/game/motion.dart';
+import 'package:yeehaw_patty/game/sound_manager.dart';
+import 'package:yeehaw_patty/game/tuning.dart';
 import 'package:yeehaw_patty/game/yeehaw_game.dart';
 
 void main() {
@@ -55,6 +60,64 @@ void main() {
       expect(data.endingsSeen, hasLength(4));
       final again = await GameData.load();
       expect(again.endingsSeen, containsAll(Ending.values.map((e) => e.name)));
+    });
+  });
+
+  group('Healthy Choices, through gameplay', () {
+    testWidgets('three salads shot in one run trigger the traitor ending', (
+      tester,
+    ) async {
+      SoundManager.enabled = false;
+      SharedPreferences.setMockInitialValues({
+        'yp.hasSeenIntro': true,
+        'yp.hasCompletedTutorial': true,
+        'yp.runsCompleted': 3, // not the first shift
+      });
+      late YeehawGame game;
+      await tester.runAsync(() async {
+        game = YeehawGame(data: await GameData.load());
+        for (final name in const [
+          YeehawGame.ovIntro,
+          YeehawGame.ovTitle,
+          YeehawGame.ovPause,
+          YeehawGame.ovGamble,
+          YeehawGame.ovReceipt,
+          YeehawGame.ovVictory,
+          YeehawGame.ovShop,
+          YeehawGame.ovSettings,
+          YeehawGame.ovBadges,
+          YeehawGame.ovStats,
+          YeehawGame.ovRate,
+        ]) {
+          game.overlays.addEntry(name, (_, _) => const SizedBox());
+        }
+        final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
+        await game.art.load(game.images, manifest.listAssets());
+      });
+      game.onGameResize(Vector2(390, 844));
+      game.startRun();
+      expect(game.state, GameState.playing);
+      expect(Tuning.healthyEndingSalads, 3);
+
+      for (var i = 0; i < Tuning.healthyEndingSalads; i++) {
+        // Let the gun cool down between shots (updates are clamped to
+        // 1/20 s, so step through real frames).
+        for (var f = 0; f < 30; f++) {
+          game.update(1 / 20);
+        }
+        // Clear whatever the wave spawned meanwhile: a burger that drifts
+        // over the salad would (correctly) win the tap and hide the rule.
+        game.targets.clear();
+        final at = game.debugPlaceSalad();
+        game.pointerDown(at, pointer: 1);
+        game.pointerUp(at, pointer: 1);
+        expect(game.saladsShot, i + 1, reason: 'salad ${i + 1} was shot');
+      }
+
+      expect(game.ending, Ending.healthy);
+      expect(game.traitor, isTrue);
+      expect(game.state, GameState.victory);
+      expect(game.data.endingsSeen, contains(Ending.healthy.name));
     });
   });
 

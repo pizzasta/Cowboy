@@ -82,6 +82,11 @@ class _TitleOverlayState extends State<TitleOverlay> {
     final hour = game.clockHour();
     final flavor = TitleOverlay.flavorFor(hour);
     final night = TitleOverlay.isNight(hour);
+    // Short phones (iPhone SE: 568 pt) get a compact header and no tip card,
+    // so the main button is on screen without scrolling.
+    final screenH = MediaQuery.sizeOf(context).height;
+    final compact = screenH < 700;
+    final showTip = screenH >= 620;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -108,7 +113,7 @@ class _TitleOverlayState extends State<TitleOverlay> {
         SafeArea(
           child: Center(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 120),
+              padding: EdgeInsets.fromLTRB(16, 12, 16, showTip ? 120 : 24),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 380),
                 child: ListenableBuilder(
@@ -123,8 +128,8 @@ class _TitleOverlayState extends State<TitleOverlay> {
                         child: Column(
                           children: [
                             Container(
-                              width: 150,
-                              height: 112,
+                              width: compact ? 96 : 150,
+                              height: compact ? 72 : 112,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 gradient: const RadialGradient(
@@ -148,7 +153,10 @@ class _TitleOverlayState extends State<TitleOverlay> {
                             const SizedBox(height: 6),
                             Text(
                               'YEEHAW PATTY',
-                              style: YP.title(40, color: YP.gold),
+                              style: YP.title(
+                                compact ? 32 : 40,
+                                color: YP.gold,
+                              ),
                             ),
                             Text(
                               'COWGIRL vs. CHEESEBURGER',
@@ -168,13 +176,13 @@ class _TitleOverlayState extends State<TitleOverlay> {
                           ),
                         ),
                       ],
-                      const SizedBox(height: 12),
+                      SizedBox(height: compact ? 6 : 12),
                       _menuBoard(
                         data.highScore,
                         data.greasyGold,
                         data.equipped.title,
                       ),
-                      const SizedBox(height: 16),
+                      SizedBox(height: compact ? 10 : 16),
                       NeonButton(
                         'PULL UP TO\nTHE WINDOW',
                         onTap: game.startRun,
@@ -256,40 +264,44 @@ class _TitleOverlayState extends State<TitleOverlay> {
           ),
         ),
         // Randomized deadpan tip on a parchment scroll
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: MediaQuery.paddingOf(context).bottom + 14,
-          child: Center(
-            child: Container(
-              constraints: const BoxConstraints(maxWidth: 300),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [YP.parchment, YP.parchmentDark],
+        if (showTip)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: MediaQuery.paddingOf(context).bottom + 14,
+            child: Center(
+              child: Container(
+                constraints: const BoxConstraints(maxWidth: 300),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 10,
                 ),
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(color: YP.woodDark, width: 2),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Colors.black54,
-                    blurRadius: 8,
-                    offset: Offset(0, 3),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [YP.parchment, YP.parchmentDark],
                   ),
-                ],
-              ),
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 400),
-                child: Text(
-                  TitleOverlay.tips[_tip],
-                  key: ValueKey(_tip),
-                  textAlign: TextAlign.center,
-                  style: YP.body(13, color: YP.ink),
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: YP.woodDark, width: 2),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Colors.black54,
+                      blurRadius: 8,
+                      offset: Offset(0, 3),
+                    ),
+                  ],
+                ),
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 400),
+                  child: Text(
+                    TitleOverlay.tips[_tip],
+                    key: ValueKey(_tip),
+                    textAlign: TextAlign.center,
+                    style: YP.body(13, color: YP.ink),
+                  ),
                 ),
               ),
             ),
           ),
-        ),
       ],
     );
   }

@@ -223,23 +223,31 @@ class Target {
     var dx = x + swirlX + (dead ? 0 : knock.value), dy = y + swirlY - hopY;
     var rot = rotation + (dead ? 0 : poseTilt + wobble.value);
     var scaleY = squash * (dead ? 1 : poseStretch);
-    final scaleX = dead ? 1.0 : 1 / math.sqrt(poseStretch);
+    var scaleX = dead ? 1.0 : 1 / math.sqrt(poseStretch);
     if (dead && deathStyle != null) {
       final t = (deathT / _deathLength).clamp(0.0, 1.0);
       switch (deathStyle!) {
         case DeathStyle.pop:
-          drawScale *= 1 + 0.3 * t;
-          drawAlpha *= 1 - t;
+          // A short impact pulse, then collapse instead of ballooning.
+          final pulse = math.sin(math.pi * t);
+          drawScale *= 1 + (0.09 * pulse - 0.12 * t) * MotionPrefs.scale;
+          drawAlpha *= 1 - t * t;
         case DeathStyle.fling:
-          dx += flingDir * 420 * t;
-          dy -= 300 * t;
-          rot += flingDir * -10 * t;
-          drawAlpha *= 1 - t;
+          // Ballistic arc: fast launch, gravity pulls the body back down.
+          final motion = MotionPrefs.scale;
+          dx += flingDir * 420 * t * motion;
+          dy += (-420 * t + 300 * t * t) * motion;
+          rot += flingDir * -6 * t * motion;
+          drawAlpha *= 1 - t * t;
         case DeathStyle.wilt:
-          scaleY = 1 - 0.45 * t;
-          dy += 40 * t;
-          rot += 0.4 * t;
-          drawAlpha *= 1 - t;
+          // Sags (at most 12%, never a pancake), tips over and drops under
+          // gravity, easing out rather than sliding at a constant rate.
+          final sag = 1 - (1 - t) * (1 - t); // ease-out
+          scaleY = 1 - 0.12 * sag * MotionPrefs.scale;
+          scaleX = 1 / math.sqrt(scaleY); // keeps its volume as it sags
+          dy += 70 * t * t;
+          rot += 0.5 * sag * flingDir;
+          drawAlpha *= 1 - t * t;
         case DeathStyle.fade:
           drawAlpha *= 1 - t;
         case DeathStyle.slump:

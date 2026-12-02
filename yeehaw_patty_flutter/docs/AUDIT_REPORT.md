@@ -75,17 +75,101 @@ New keys:
 
 All use the `yp.` prefix, so **Reset All Progress** wipes them, and settings are kept. Missing keys read as zero or empty, so older saves load without a migration step.
 
-## 7. Difficulty data (human-like bot)
+## 7. Balance audit (headless simulation)
 
-The bot plays like a person:
-- 0.25–0.45 s reaction time and 15% misses;
-- it aims at what's on screen;
-- no invincibility.
+### How it was measured
 
-| Pass | Where runs ended | Fix |
+`test/balance/balance_sim.dart` runs the human-like bot against the real game rules, with real art and real spawns but no rendering. It runs about 50 full games a second. To run it:
+
+```bash
+SIM_SKILL=average SIM_RUNS=150 SIM_OUT=/tmp/avg.json flutter test test/balance/balance_sim.dart
+```
+
+Options: `SIM_WEAPON`, `SIM_START_WAVE=11` (Night Shift), `SIM_CAP`.
+
+**Profiles:**
+
+| Profile | Reaction | Tap gap | Flat misses | Miss distance | Salads shot on purpose |
+|---|---|---|---|---|---|
+| Beginner | 0.35–0.6 s | 0.30–0.45 s | 25% | 50–90 px | 10% |
+| Average | 0.25–0.45 s | 0.20–0.34 s | 15% | 40–80 px | 4% |
+| Skilled | 0.15–0.25 s | 0.14–0.22 s | 6% | 30–60 px | 1% |
+
+The bot uses the starter gun, never buys anything, and takes the speaker gamble 40% of the time.
+
+**The comparison is fair:** "Before" is this same bot on the original tuning (a copy with only the five tuning changes undone). Each version got 690 runs: 150 per profile, 40 per weapon, and 40 per profile starting in Night Shift.
+
+### Changes (each tied to a finding)
+
+| Finding | Change |
+|---|---|
+| Salads were the top cause of lost hats. A tap that grazed one still counted, because salads kept the burgers' forgiveness margin. | Salads count only on a direct hit (85% of their radius), like the customer. |
+| Thrown items left her hand inside her hitbox, so shooting them as they left the hand hit her. 67 of 72 customer hits came from aiming at a thrown item. | The customer counts only on her torso (60% of radius). Her throwing hand is outside it. |
+| A Supersized Wave 6 stacked with the scripted ice cream machine. | No ice cream machine during a Supersized wave; it moves to the next wave. |
+| Supersizing the finale stacked on the densest wave. | No speaker gamble before Wave 10. |
+| Wave 6 was a 1.6× jump in lethality for average players. | Wave 6 spawn gap 0.96 → 1.00 s; Wave 7 0.88 → 0.91 s. |
+| Night Shift opened beyond Wave 10's pressure: skilled players survived a median of 2 waves. | Night Shift opens at Wave 8 density and speed, then tightens each wave (floor 0.5 s). |
+
+### Results (before → after, same bot)
+
+| | Before | After |
 |---|---|---|
-| Before tuning | 25 of 37 deaths at Wave 4 (Supersize spawns ×2 and pace ×1.35; Slider Stampede) | Supersize spawns ×0.7 and pace ×1.15; sliders hang longer and are staggered |
-| Second pass | A spike at Wave 5 from Angry Customer debris | Smaller volleys (2, or 3 from Wave 9) and slower throws |
-| Final (21 runs) | Wave 4: 3, Wave 5: 10, Wave 6: 8; no single wall | none needed |
+| Beginner: median wave | 4 | 4 |
+| Average: median / mean wave | 6 / 5.7 | 6 / 6.2 |
+| Average: reached Wave 7+ | 28 / 150 | 60 / 150 |
+| Skilled: cleared Wave 10 | 32% | 45% |
+| Skilled: mean wave | 9.8 | 10.5 |
+| Hats lost to salads (beginner / average / skilled) | 217 / 213 / 160 | 176 / 126 / 101 |
+| Accidental Healthy Choices endings (beginner / average / skilled) | 25 / 28 / 13 | 20 / 7 / 3 |
+| Night Shift, skilled: waves survived (median / mean / best) | 2 / 2.0 / 6 | 3 / 3.6 / 10 |
+| Night Shift, average: waves survived (mean) | 1.1 | 1.2 |
 
-**Result:** the curve matches the target. A careless first run ends around Waves 4–6, and Wave 10 takes practice. The 15%-miss bot never clears Wave 10, which is intended: the final waves reward precision.
+**Lethality** is hats lost per run that reached the wave.
+
+Average:
+
+| Wave | 4 | 5 | 6 | 7 | 8 |
+|---|---|---|---|---|---|
+| Before | 0.87 | 1.05 | **1.58** | 0.86 | 1.46 |
+| After | 0.56 | 0.99 | 1.20 | 1.38 | 1.17 |
+
+Skilled:
+
+| Wave | 5 | 6 | 7 | 8 | 9 | 10 |
+|---|---|---|---|---|---|---|
+| Before | 0.15 | **0.43** | 0.14 | 0.41 | 0.55 | 1.23 |
+| After | 0.10 | 0.17 | 0.17 | 0.49 | 0.52 | 1.09 |
+
+The Wave 6 spikes are gone. Wave 10 stays the hardest wave on purpose.
+
+### Fairness checks
+
+Across about 1,500 lost hats in the "after" runs:
+- **No reaction window under 0.8 s:** no burger hit her within 0.8 s of appearing.
+- **Gun frozen or clogged:** 0–3% of lost hats.
+- **Two or more hazards at once:** at most 1%.
+- **7+ burgers on screen:** 1–3%.
+
+No unavoidable deaths were found.
+
+### Weapons
+
+Weapon choice made no measurable difference. Average-skill means ranged from 6.1 to 6.4 with overlapping spread, and no lost hat in any weapon run was caused by a clog. The reason: a human-paced tapper (3–6 taps a second) never reaches any gun's cooldown limit, and every gun does the same damage.
+
+The real differences show only when mashing a boss:
+
+| Weapon | Price | Max taps/s | Heat per shot | Notes |
+|---|---|---|---|---|
+| Rusty Six-Shooter | free | 11 | 0.03 | |
+| Ketchup Cannon | 50 | 6.7 | 0.045 | slower and clogs sooner |
+| Mustard Repeater | 180 | 20 | 0.028 | |
+| Golden Spatula | 400 | 9 | 0 | never clogs |
+
+The Ketchup Cannon is a mechanical downgrade from the free gun; its value is the mess and feel. This is left as a design decision, not changed here.
+
+### Limits
+
+These are bot results:
+- **Real players** read a screen better (they track several targets and anticipate) and worse (fatigue, panic) than the bot.
+- **Not in the bot:** upgrades, hats from Alvie, and shift modifiers.
+- **The memory test** was a 15-minute browser run with 7 restarts. The JS heap went from about 26 MB to a plateau of about 30–34 MB from minute 7 on, with no runaway growth. Phone memory still needs the device pass.

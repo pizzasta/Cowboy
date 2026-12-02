@@ -2,7 +2,7 @@ name: Artwork size audit
 on:
   workflow_dispatch:
   push:
-    branches: [stability-polish]
+    branches: [main]
     paths:
       - 'yeehaw_patty_flutter/assets/**'
       - 'yeehaw_patty_flutter/tools/audit_assets.py'

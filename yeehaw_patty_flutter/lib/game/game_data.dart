@@ -35,7 +35,7 @@ enum Weapon {
   ketchupCannon(
     title: 'The Ketchup Cannon',
     tagline:
-        'Massive red splatters on every hit. Clogs. Shake it like you mean it.',
+        'Heavy hits deal double boss damage. Big splatters. Shake it if it clogs.',
     emoji: '🍅',
     cost: 50,
     cooldown: 0.15,
@@ -46,14 +46,14 @@ enum Weapon {
     knockback: 0.07,
     shake: 7,
     soundRate: 0.72,
-    heatPerShot: 0.045,
+    heatPerShot: 0.035,
     iconAsset: 'weapon_ketchup_cannon',
     fireRating: 2,
     messRating: 5,
   ),
   mustardRepeater(
     title: 'Mustard Repeater',
-    tagline: 'Bright yellow. Fires fast. Pairs with nothing. Clogs eventually.',
+    tagline: 'Bright yellow. Fast, precise shots with extra burger aim forgiveness.',
     emoji: '🌭',
     cost: 180,
     cooldown: 0.05,
@@ -71,7 +71,7 @@ enum Weapon {
   ),
   goldenSpatula(
     title: 'The Golden Spatula',
-    tagline: 'Not technically a firearm. Burgers leave the county. CLANG. Never clogs.',
+    tagline: 'Heavy knockback, forgiving burger aim. CLANG. Never clogs.',
     emoji: '🍳',
     cost: 400,
     cooldown: 0.11,
@@ -127,6 +127,17 @@ enum Weapon {
   final int messRating;
 
   bool get canClog => heatPerShot > 0;
+
+  /// Heavy shots trade firing speed for damage against bosses.
+  int get bossDamage => this == Weapon.ketchupCannon ? 2 : 1;
+
+  /// Extra aim forgiveness applies only to burgers, never hazards.
+  double get burgerAimBonus => switch (this) {
+    Weapon.rustySixShooter => 0,
+    Weapon.ketchupCannon => 4,
+    Weapon.mustardRepeater => 6,
+    Weapon.goldenSpatula => 10,
+  };
 }
 
 /// Dumb local achievements.
