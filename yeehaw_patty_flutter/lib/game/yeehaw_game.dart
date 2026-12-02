@@ -985,6 +985,30 @@ class YeehawGame extends FlameGame {
   final List<double> _frameTimes = [];
   double _perfFps = 0, _perfWorstMs = 0, _perfAvgMs = 0;
   double _perfTimer = 0;
+  int _effectsTier = 2;
+  double _qualityTime = 0;
+  int _qualityFrames = 0;
+  int _slowWindows = 0, _fastWindows = 0;
+  int get _debrisBudget => const [80, 140, 200][_effectsTier];
+
+  void _adaptEffects(double dt) {
+    if (!_inAction || !dt.isFinite || dt <= 0 || dt > 0.25) return;
+    _qualityTime += dt;
+    _qualityFrames++;
+    if (_qualityTime < 2) return;
+    final fps = _qualityFrames / _qualityTime;
+    _qualityTime = 0;
+    _qualityFrames = 0;
+    _slowWindows = fps < 45 ? _slowWindows + 1 : 0;
+    _fastWindows = fps >= 57 ? _fastWindows + 1 : 0;
+    if (_slowWindows >= 2 && _effectsTier > 0) {
+      _effectsTier--;
+      _slowWindows = 0;
+    } else if (_fastWindows >= 5 && _effectsTier < 2) {
+      _effectsTier++;
+      _fastWindows = 0;
+    }
+  }
 
   void _trackPerf(double dt) {
     _frameTimes.add(dt);
@@ -1008,7 +1032,7 @@ class YeehawGame extends FlameGame {
     final text =
         '${_perfFps.toStringAsFixed(0)} FPS  avg ${_perfAvgMs.toStringAsFixed(1)}ms  '
         'worst ${_perfWorstMs.toStringAsFixed(0)}ms  '
-        'obj ${targets.length}/${debris.length}/${popups.length}';
+        'obj ${targets.length}/${debris.length}/${popups.length} Q$_effectsTier';
     final r = Rect.fromLTWH(8, size.y - safeArea.bottom - 26, 300, 20);
     canvas.drawRect(r, Paint()..color = const Color(0xAA000000));
     GameText.draw(
@@ -2438,6 +2462,7 @@ class YeehawGame extends FlameGame {
     super.update(dt);
     if (!art.isLoaded) return;
     if (showPerf) _trackPerf(dt);
+    _adaptEffects(dt);
     dt = dt.clamp(0.0, 1 / 20) * _simSpeed;
     realTime += dt;
     _updateLinda(dt);
@@ -3206,7 +3231,7 @@ class YeehawGame extends FlameGame {
           t.y = t.baseY + math.sin(t.age * t.frequency) * t.amplitude;
           if (t.kind == TargetKind.curlyFry &&
               _rng.nextDouble() < 0.6 &&
-              debris.length < 200) {
+              debris.length < _debrisBudget) {
             debris.add(
               _obtainDebris(
                 art['soft_dot'],
@@ -3397,7 +3422,7 @@ class YeehawGame extends FlameGame {
       );
     }
     _addScore(10, prop.kind.coins, Offset(c.dx, prop.rect.top));
-    for (var i = 0; i < prop.kind.coins && debris.length < 200; i++) {
+    for (var i = 0; i < prop.kind.coins && debris.length < _debrisBudget; i++) {
       debris.add(
         _obtainDebris(
           art['icon_greasy_gold'],
@@ -3646,7 +3671,7 @@ class YeehawGame extends FlameGame {
     t.flash = _hitFlash;
     t.progress = math.max(0, t.progress - weapon.knockback);
     if (t.motion == Motion.lob) t.vy -= weapon.knockback * 3000;
-    for (var i = 0; i < 12 && debris.length < 200; i++) {
+    for (var i = 0; i < 12 && debris.length < _debrisBudget; i++) {
       debris.add(
         _obtainDebris(
           art['fx_foil'],
@@ -3948,7 +3973,7 @@ class YeehawGame extends FlameGame {
         ),
       );
     }
-    if (weapon == Weapon.rustySixShooter && debris.length < 200) {
+    if (weapon == Weapon.rustySixShooter && debris.length < _debrisBudget) {
       // Brass shell casing: ejects, bounces on the dirt, tink-tink, puff of dust.
       debris.add(
         _obtainDebris(
@@ -4170,7 +4195,7 @@ class YeehawGame extends FlameGame {
       // Shatters into dozens of tumbling twigs, scattered the way the shot was going.
       final dir = Offset(t.x, t.y) - muzzle;
       final a = math.atan2(-dir.dy, dir.dx);
-      for (var i = 0; i < 30 && debris.length < 200; i++) {
+      for (var i = 0; i < 30 && debris.length < _debrisBudget; i++) {
         debris.add(
           _obtainDebris(
             art['fx_twig'],
@@ -5861,7 +5886,8 @@ class YeehawGame extends FlameGame {
     double sMax, {
     Color? tint,
   }) {
-    final available = math.min(count, math.max(0, 200 - debris.length));
+    final scaledCount = (count * const [0.45, 0.7, 1.0][_effectsTier]).ceil();
+    final available = math.min(scaledCount, math.max(0, _debrisBudget - debris.length));
     if (available == 0) return;
     final img = art[asset];
     for (var i = 0; i < available; i++) {
