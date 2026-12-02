@@ -394,6 +394,9 @@ class SoundManager {
         _loadedTrack = file;
         return;
       }
+      // Fade the old loop out from wherever it is now (it may itself have
+      // been mid-fade), so an interrupted crossfade never jumps up first.
+      final oldFrom = _appliedMusicGain;
       final incoming = AudioPlayer();
       _outgoingMusic = old;
       _music = incoming;
@@ -414,7 +417,7 @@ class SoundManager {
         _appliedMusicGain = _musicGain * mix;
         await incoming.setVolume(_appliedMusicGain);
         if (generation != _fadeGeneration) return;
-        await old.setVolume(_musicGain * (1 - mix));
+        await old.setVolume(oldFrom * (1 - mix));
       }
       if (generation == _fadeGeneration) {
         _outgoingMusic = null;
@@ -459,7 +462,8 @@ class SoundManager {
         } else if (_music != null &&
             _music!.state != PlayerState.playing &&
             _data.musicVolume > 0) {
-          await _music!.setVolume(_musicGain);
+          _appliedMusicGain = _musicGain; // keep later ramps in step
+          await _music!.setVolume(_appliedMusicGain);
           await _music!.resume();
         }
       }
@@ -505,7 +509,8 @@ class SoundManager {
             _music!.state == PlayerState.stopped) {
           startMusic();
         } else {
-          await _music!.setVolume(_musicGain);
+          _appliedMusicGain = _musicGain; // keep later ramps in step
+          await _music!.setVolume(_appliedMusicGain);
           await _music!.resume();
         }
       } else {

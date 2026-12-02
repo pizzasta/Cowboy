@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../game/sound_manager.dart';
+import '../game/motion.dart';
 import '../game/yeehaw_game.dart';
 import 'share_image.dart';
 import 'theme.dart';
@@ -282,7 +283,16 @@ class _VictoryEndingOverlayState extends State<VictoryEndingOverlay>
       child: AnimatedBuilder(
         animation: _shake,
         builder: (context, child) {
-          final a = (1 - _shake.value) * 14 * (_shake.isAnimating ? 1 : 0);
+          final calm =
+              MotionPrefs.reduced || MediaQuery.of(context).disableAnimations;
+          final a = calm
+              ? 0.0
+              : (1 - _shake.value) *
+                    14 *
+                    (widget.game.data.noShakeMode
+                        ? 0.0
+                        : widget.game.data.screenShakeScale) *
+                    (_shake.isAnimating ? 1 : 0);
           return Transform.translate(
             offset: Offset(
               (_rng.nextDouble() - 0.5) * a,
