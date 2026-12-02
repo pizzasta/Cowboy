@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'game/game_data.dart';
+import 'game/motion.dart';
 import 'game/yeehaw_game.dart';
 import 'ui/badges_overlay.dart';
 import 'ui/death_receipt_overlay.dart';
@@ -179,13 +180,20 @@ class _MenuEntrance extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (MediaQuery.of(context).disableAnimations) return child;
+    if (MediaQuery.of(context).disableAnimations || MotionPrefs.reduced) return child;
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0.0, end: 1.0),
-      duration: const Duration(milliseconds: 160),
-      curve: Curves.easeOut,
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOutCubic,
       child: child,
-      builder: (context, value, child) => Opacity(opacity: value, child: child),
+      builder: (context, value, child) => Opacity(
+        opacity: value,
+        child: Transform.translate(
+          offset: Offset(0, 6 * (1 - value)),
+          transformHitTests: false,
+          child: child,
+        ),
+      ),
     );
   }
 }
