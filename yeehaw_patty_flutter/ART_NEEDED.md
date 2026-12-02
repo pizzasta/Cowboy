@@ -94,6 +94,9 @@ The walk frames are timed by the distance Linda walks, so her legs never skate. 
 | Foil that moves and tears | `burger_foil_flap_1.png`, `_2.png` (a loose corner), plus a 3-frame tear: `burger_foil_tear_1.png` … `_3.png` | The foil flutters, then rips in stages |
 | Pickle tongue | `burger_taunt_1.png` … `_3.png` (tongue in, halfway, all the way out) | An expressive taunt instead of a pop |
 | Parallax | Separate sky, far mesas, mid ground and road layers for each backdrop | Depth when the camera moves |
+| The pony breathing and swishing | `mount_pony_tail.png` (tail as its own layer, same canvas) and `mount_pony_blink.png` | A tail swish and blinks. Today it only breathes and shifts its weight. |
+| The customer walking | `boss_angry_customer_walk_1.png`, `_2.png` (alternate steps, same canvas and feet line) | A real stride instead of a hop and lean |
+| A wilted salad | `hazard_soggy_salad_wilted.png` (the same salad, collapsed) | Its shot-down moment as drawn art; today it sags at most 12% in code |
 
 ## Done
 

@@ -4298,13 +4298,25 @@ class YeehawGame extends FlameGame {
           if (t.kind == TargetKind.salad && t.age > 12) {
             t.leaving = true; // offended salads give up
           }
-          if (!t.leaving) {
-            if (t.x < w * 0.22 && t.vx < 0) t.vx = t.vx.abs();
-            if (t.x > w * 0.78 && t.vx > 0) t.vx = -t.vx.abs();
+          // Walkers slow down and turn around instead of bouncing off an
+          // invisible wall; each has its own stride, and leans into it.
+          if (t.speed == 0) {
+            t.speed = t.vx.abs();
+            t.flingDir = t.vx >= 0 ? 1 : -1; // heading
           }
+          if (!t.leaving) {
+            if (t.x < w * 0.22) t.flingDir = 1;
+            if (t.x > w * 0.78) t.flingDir = -1;
+          }
+          t.vx = approach(t.vx, t.flingDir * t.speed, dt, 0.22);
           t.x += t.vx * dt;
-          t.y = t.baseY - (math.sin(t.age * 9)).abs() * 8;
-          t.rotation = math.sin(t.age * 5) * 0.07;
+          final pace = t.speed == 0 ? 0.0 : (t.vx.abs() / t.speed);
+          final cycle = t.age * 1.45 * t.gaitRate + t.gaitPhase;
+          final hop = math.pow(math.sin(math.pi * (cycle % 1)).abs(), 0.8);
+          t.y = t.baseY - hop * 8 * pace * MotionPrefs.scale;
+          t.rotation =
+              (t.vx / math.max(1, t.speed)) * 0.06 +
+              math.sin(cycle * math.pi * 2) * 0.03 * MotionPrefs.scale;
           if (t.leaving && (t.x > w + t.baseWidth || t.x < -t.baseWidth)) {
             t.dead = true;
             t.deathStyle = null;
@@ -6563,7 +6575,9 @@ class YeehawGame extends FlameGame {
       customerLeaving = true;
       c
         ..leaving = true
-        ..vx = size.x * 0.6;
+        ..flingDir =
+            1 // storms off to the right, picking up speed
+        ..speed = size.x * 0.6;
       banners.add(
         GameBanner(
           'SHE LEFT A 1-STAR REVIEW.',
@@ -8047,7 +8061,10 @@ class YeehawGame extends FlameGame {
     canvas.translate(0, -hop + math.min(0, startle));
     // Breathing: slow and deep asleep, quicker awake; anchored at his feet.
     final breathe =
-        math.sin(realTime * (asleep ? 1.4 : 2.4)) * (asleep ? 0.018 : 0.01) * m;
+        (math.sin(realTime * (asleep ? 1.4 : 2.4)) * 0.8 +
+            math.sin(realTime * (asleep ? 0.5 : 0.9) + 0.7) * 0.2) *
+        (asleep ? 0.018 : 0.01) *
+        m;
     // A post-wave stretch: up tall, then back down (eased both ways).
     final st = _alvieStretch > 0
         ? math.sin((1 - _alvieStretch / 1.6) * math.pi) * 0.06 * m
@@ -8112,13 +8129,25 @@ class YeehawGame extends FlameGame {
     final pony = art['mount_pony'];
     final pw = math.min(w * 0.36, 200.0);
     _contactShadow(canvas, Offset(w - pw * 0.4, feet - 2), pw * 0.7);
-    final ph =
-        pw * pony.height / pony.width * (1 + 0.02 * math.sin(realTime * 2.2));
-    _drawImage(
-      canvas,
-      pony,
-      Rect.fromLTWH(w - pw * 0.88, feet - ph + 2, pw, ph),
-    );
+    final ph = pw * pony.height / pony.width;
+    // A slow, uneven breath (volume-preserving, under 1%) and an occasional
+    // shift of weight from hoof to hoof, pivoting on the hooves.
+    final breath =
+        (math.sin(realTime * 1.7) * 0.7 + math.sin(realTime * 0.63 + 2) * 0.3) *
+        0.008 *
+        m;
+    final shift = math.sin(realTime * 0.31 + 1.1);
+    final lean =
+        (shift.abs() > 0.8 ? shift.sign * (shift.abs() - 0.8) * 5 : 0.0) *
+        0.012 *
+        m;
+    final hooves = Offset(w - pw * 0.88 + pw / 2, feet + 2);
+    canvas.save();
+    canvas.translate(hooves.dx, hooves.dy);
+    canvas.rotate(lean);
+    canvas.scale(1 - breath * 0.5, 1 + breath);
+    _drawImage(canvas, pony, Rect.fromLTWH(-pw / 2, -ph, pw, ph));
+    canvas.restore();
   }
 
   /// Run one's salad, made unmistakable with pictures only: while the world
@@ -8276,8 +8305,20 @@ class YeehawGame extends FlameGame {
     canvas.translate(0, -chestY + kick * 0.7);
     // Breathing: a slow, slight rise of the chest, anchored at the boots so
     // her feet never slide. Paused while she's aiming.
+    // Two unrelated rhythms so it never reads as a metronome, plus a slow
+    // weight shift from boot to boot.
     final breathe =
-        math.sin(realTime * 2.1) * 0.008 * MotionPrefs.scale * (1 - _poseBlend);
+        (math.sin(realTime * 2.1) * 0.75 +
+            math.sin(realTime * 0.83 + 1.7) * 0.25) *
+        0.008 *
+        MotionPrefs.scale *
+        (1 - _poseBlend);
+    canvas.rotate(
+      math.sin(realTime * 0.37 + 0.4) *
+          0.006 *
+          MotionPrefs.scale *
+          (1 - _poseBlend),
+    );
     canvas.scale(1 - breathe * 0.5, 1 + breathe);
     Rect rectFor(ui.Image img) => dressed
         // Outfit art keeps its own width (arms and guns spread wider).
