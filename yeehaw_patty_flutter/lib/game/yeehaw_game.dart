@@ -3729,7 +3729,7 @@ class YeehawGame extends FlameGame {
       return;
     }
     if (!_inRun) return;
-    final pause = Offset(size.x - 36, _hudTop + 20);
+    final pause = _pauseCenter;
     if ((p - pause).distance < 34) {
       if (gameOverCountdown == null) this.pause();
       return;
@@ -4397,7 +4397,7 @@ class YeehawGame extends FlameGame {
     if (w.cost >= 120) alvieSay(AlvieMoment.expensivePurchase, force: true);
   }
 
-  Offset _hatSlot(int i) => Offset(20 + i * 36.0 + 15, _hudTop + 76 + 9);
+  Offset _hatSlot(int i) => Offset(safeArea.left + 20 + i * 36.0 + 15, _hudTop + 76 + 9);
 
   void _triggerGameOver() {
     sound.play(Sfx.gameOver);
@@ -5964,6 +5964,7 @@ class YeehawGame extends FlameGame {
   // ------------------------------------------------------------------
 
   double get _hudTop => math.max(safeArea.top, 20) + 6;
+  Offset get _pauseCenter => Offset(size.x - safeArea.right - 36, _hudTop + 20);
 
   @override
   void render(Canvas canvas) {
@@ -6503,7 +6504,7 @@ class YeehawGame extends FlameGame {
     const boardW = 92.0;
     final boardH = boardW * srcH / board.width;
     canvas.save();
-    canvas.translate(12 + rattle, top - 4);
+    canvas.translate(safeArea.left + 12 + rattle, top - 4);
     canvas.rotate(rattle * 0.01);
     canvas.drawImageRect(
       board,
@@ -6512,19 +6513,19 @@ class YeehawGame extends FlameGame {
       Paint()..filterQuality = FilterQuality.medium,
     );
     canvas.restore();
-    final scoreFont = math.min(32.0, math.max(12.0, (w - 180) / math.max(1, '$score'.length) * 1.35));
+    final scoreFont = math.min(32.0, math.max(12.0, (w - safeArea.horizontal - 180) / math.max(1, '$score'.length) * 1.35));
     GameText.draw(
       canvas,
       '$score',
-      Offset(12 + boardW + 8, top),
+      Offset(safeArea.left + 12 + boardW + 8, top),
       size: scoreFont,
       anchor: TextAnchor.topLeft,
     );
     GameText.draw(
       canvas,
       'BEST ${math.max(data.highScore, score)}',
-      Offset(12 + boardW + 10, top + 38),
-      size: math.min(12.0, math.max(8.0, (w - 170) / ('BEST ${math.max(data.highScore, score)}'.length) * 1.5)),
+      Offset(safeArea.left + 12 + boardW + 10, top + 38),
+      size: math.min(12.0, math.max(8.0, (w - safeArea.horizontal - 170) / ('BEST ${math.max(data.highScore, score)}'.length) * 1.5)),
       color: const Color(0xFFFFFFFF),
       anchor: TextAnchor.topLeft,
     );
@@ -6534,7 +6535,7 @@ class YeehawGame extends FlameGame {
       _drawImage(
         canvas,
         hat,
-        Rect.fromLTWH(20 + i * 36.0, top + 76, hw, hh),
+        Rect.fromLTWH(safeArea.left + 20 + i * 36.0, top + 76, hw, hh),
         opacity: i < lives ? 1 : 0.2,
       );
     }
@@ -6572,7 +6573,7 @@ class YeehawGame extends FlameGame {
     }
 
     // Pause button
-    final pause = Offset(w - 36, top + 20);
+    final pause = _pauseCenter;
     canvas.drawCircle(pause, 19, Paint()..color = const Color(0x59000000));
     canvas.drawCircle(
       pause,
@@ -6597,7 +6598,7 @@ class YeehawGame extends FlameGame {
     final goldSize = GameText.draw(
       canvas,
       '+$goldEarned',
-      Offset(w - 18, top + 46),
+      Offset(w - safeArea.right - 18, top + 46),
       size: 18,
       color: const Color(0xFFFFCC4D),
       anchor: TextAnchor.topRight,
@@ -6605,12 +6606,12 @@ class YeehawGame extends FlameGame {
     _drawImage(
       canvas,
       coin,
-      Rect.fromLTWH(w - 18 - goldSize.width - 28, top + 46, 24, 24),
+      Rect.fromLTWH(w - safeArea.right - 18 - goldSize.width - 28, top + 46, 24, 24),
     );
     GameText.draw(
       canvas,
       wave == 0 ? 'TUTORIAL' : 'WAVE $wave',
-      Offset(w - 18, top + 74),
+      Offset(w - safeArea.right - 18, top + 74),
       size: 12,
       color: const Color(0xCCFFFFFF),
       anchor: TextAnchor.topRight,
