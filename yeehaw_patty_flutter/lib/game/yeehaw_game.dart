@@ -5422,7 +5422,8 @@ class YeehawGame extends FlameGame {
       final r = switch (t.kind) {
         TargetKind.customer => radius * 0.6,
         TargetKind.salad => radius * 0.85,
-        _ => radius + Tuning.touchSlop,
+        _ => radius + Tuning.touchSlop +
+            (t.kind.isBurger ? weapon.burgerAimBonus : 0),
       };
       final distanceSquared = delta.distanceSquared;
       if (distanceSquared > r * r) continue;
@@ -6419,7 +6420,7 @@ class YeehawGame extends FlameGame {
       haptics.tap();
       return;
     }
-    t.hp -= 1;
+    t.hp -= weapon.bossDamage;
     t.hitReact(p.dx, strength: 0.6); // heavy: barely budges
     if (_secretBoss == 3 && _secretPhase == 0 && t.hp <= _bossHp ~/ 2) {
       _secretPhase = 1;
