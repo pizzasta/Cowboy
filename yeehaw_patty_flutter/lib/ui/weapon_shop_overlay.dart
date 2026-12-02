@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart' hide Badge;
 
 import '../game/game_data.dart';
+import '../game/motion.dart';
 import '../game/sound_manager.dart';
 import '../game/yeehaw_game.dart';
 import 'theme.dart';
@@ -16,6 +17,9 @@ class WeaponShopOverlay extends StatefulWidget {
 
 class _WeaponShopOverlayState extends State<WeaponShopOverlay> {
   Weapon? _broke;
+  Duration get _motionDuration => MotionPrefs.reduced ||
+          MediaQuery.of(context).disableAnimations
+      ? Duration.zero : const Duration(milliseconds: 180);
   _Tab _tab = _Tab.weapons;
   bool get _hatsTab => _tab != _Tab.weapons; // either cosmetics tab
 
@@ -129,7 +133,9 @@ class _WeaponShopOverlayState extends State<WeaponShopOverlay> {
         () => _buy(weapon),
       );
     }
-    return Container(
+    return AnimatedContainer(
+      duration: _motionDuration,
+      curve: Curves.easeOutCubic,
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
@@ -147,7 +153,11 @@ class _WeaponShopOverlayState extends State<WeaponShopOverlay> {
           SizedBox(
             width: 60,
             height: 60,
-            child: weapon.iconAsset != null
+            child: AnimatedScale(
+              scale: equipped && _motionDuration != Duration.zero ? 1.06 : 1.0,
+              duration: _motionDuration,
+              curve: Curves.easeOutCubic,
+              child: weapon.iconAsset != null
                 ? ArtImage(weapon.iconAsset!)
                 : Center(
                     child: Text(
@@ -155,6 +165,7 @@ class _WeaponShopOverlayState extends State<WeaponShopOverlay> {
                       style: const TextStyle(fontSize: 36),
                     ),
                   ),
+            ),
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -184,7 +195,21 @@ class _WeaponShopOverlayState extends State<WeaponShopOverlay> {
             ),
           ),
           const SizedBox(width: 6),
-          action,
+          AnimatedSwitcher(
+            duration: _motionDuration,
+            child: KeyedSubtree(
+              key: ValueKey((weapon, equipped, unlocked)),
+              child: action,
+            ),
+            // Only the current action may receive taps during a crossfade.
+            layoutBuilder: (current, previous) => Stack(
+              alignment: Alignment.center,
+              children: [
+                for (final old in previous) IgnorePointer(child: ExcludeSemantics(child: old)),
+                if (current != null) current,
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -194,7 +219,9 @@ class _WeaponShopOverlayState extends State<WeaponShopOverlay> {
     Widget tab(String label, bool selected, VoidCallback onTap) => Expanded(
       child: GestureDetector(
         onTap: onTap,
-        child: Container(
+        child: AnimatedContainer(
+          duration: _motionDuration,
+          curve: Curves.easeOutCubic,
           padding: const EdgeInsets.symmetric(vertical: 8),
           decoration: BoxDecoration(
             color: selected ? YP.gold : Colors.black26,
