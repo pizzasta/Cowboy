@@ -136,7 +136,7 @@ class YeehawGame extends FlameGame {
     haptics.tap();
     if (++_vendingTaps < 3) {
       popups.add(
-        Popup(
+        _obtainPopup(
           _vendingTaps == 1 ? 'OUT OF ORDER.' : 'TRY AGAIN.',
           p.dx - 35,
           p.dy - 20,
@@ -858,9 +858,33 @@ class YeehawGame extends FlameGame {
     if (_splatPool.length < 64) _splatPool.add(splat);
   }
   final List<Popup> popups = [];
+  final List<Popup> _popupsPool = [];
+  void _recyclePopup(Popup effect) {
+    if (_popupsPool.length < 96) _popupsPool.add(effect);
+  }
+  Popup _obtainPopup(String text, double x, double y, {Color color = const Color(0xFFFFFFFF), double size = 24, String font = GameText.western}) {
+    if (_popupsPool.isEmpty) return Popup(text, x, y, color: color, size: size, font: font);
+    return _popupsPool.removeLast()..reset(text, x, y, color: color, size: size, font: font);
+  }
   final List<GameBanner> banners = [];
   final List<Tracer> tracers = [];
+  final List<Tracer> _tracersPool = [];
+  void _recycleTracer(Tracer effect) {
+    if (_tracersPool.length < 32) _tracersPool.add(effect);
+  }
+  Tracer _obtainTracer(Offset from, Offset to, Color color, double width, {double sag = 0, double life = 0.09}) {
+    if (_tracersPool.isEmpty) return Tracer(from, to, color, width, sag: sag, life: life);
+    return _tracersPool.removeLast()..reset(from, to, color, width, sag: sag, life: life);
+  }
   final List<MuzzleFlash> flashes = [];
+  final List<MuzzleFlash> _flashesPool = [];
+  void _recycleMuzzleFlash(MuzzleFlash effect) {
+    if (_flashesPool.length < 32) _flashesPool.add(effect);
+  }
+  MuzzleFlash _obtainMuzzleFlash(ui.Image image, Offset at, double size, Color color) {
+    if (_flashesPool.isEmpty) return MuzzleFlash(image, at, size, color);
+    return _flashesPool.removeLast()..reset(image, at, size, color);
+  }
   final List<RanchGlob> ranchGlobs = [];
   final List<Smudge> smudges = [];
   final List<Dust> dust = [];
@@ -1342,7 +1366,7 @@ class YeehawGame extends FlameGame {
         }
         park('burger_taunt', 0.3, 0.27, 0.24).taunting = true;
         popups.add(
-          Popup(
+          _obtainPopup(
             '*NYEH!*',
             size.x * 0.27,
             size.y * 0.17,
@@ -1359,7 +1383,7 @@ class YeehawGame extends FlameGame {
           kind: TargetKind.doubleBacon,
         );
         popups.add(
-          Popup(
+          _obtainPopup(
             'FOIL RIPPED!',
             size.x * 0.27,
             size.y * 0.33,
@@ -1751,9 +1775,12 @@ class YeehawGame extends FlameGame {
       _recycleSplat(splat);
     }
     splats.clear();
+    for (final effect in popups) { _recyclePopup(effect); }
     popups.clear();
     banners.clear();
+    for (final effect in tracers) { _recycleTracer(effect); }
     tracers.clear();
+    for (final effect in flashes) { _recycleMuzzleFlash(effect); }
     flashes.clear();
     ranchGlobs.clear();
     smudges.clear();
@@ -2461,7 +2488,7 @@ class YeehawGame extends FlameGame {
       if (!wasLanded && hf.landed) {
         sound.play(Sfx.chomp, volume: 0.8);
         popups.add(
-          Popup(
+          _obtainPopup(
             '*CHOMP*',
             hf.to.dx + 20,
             hf.to.dy - 14,
@@ -2542,7 +2569,11 @@ class YeehawGame extends FlameGame {
       _recycleSplat(s);
       return true;
     });
-    popups.removeWhere((p) => !p.update(dt));
+    popups.removeWhere((effect) {
+      if (effect.update(dt)) return false;
+      _recyclePopup(effect);
+      return true;
+    });
     banners.removeWhere((b) => !b.update(dt));
     // Stack new banners below any already on screen instead of overlapping.
     for (final b in banners) {
@@ -2560,8 +2591,16 @@ class YeehawGame extends FlameGame {
         b.shift += b.y > 0.7 ? -0.16 : 0.16;
       }
     }
-    tracers.removeWhere((t) => !t.update(dt));
-    flashes.removeWhere((f) => !f.update(dt));
+    tracers.removeWhere((effect) {
+      if (effect.update(dt)) return false;
+      _recycleTracer(effect);
+      return true;
+    });
+    flashes.removeWhere((effect) {
+      if (effect.update(dt)) return false;
+      _recycleMuzzleFlash(effect);
+      return true;
+    });
     for (final s in smudges) {
       s.life -= dt;
     }
@@ -2708,7 +2747,7 @@ class YeehawGame extends FlameGame {
       _alvieEmoteTimer = 0.55;
       if (_rng.nextDouble() < 0.4) {
         popups.add(
-          Popup(
+          _obtainPopup(
             '*tips hat*',
             head.dx,
             head.dy,
@@ -2720,7 +2759,7 @@ class YeehawGame extends FlameGame {
     } else if (state == GameState.boss) {
       _alvieEmoteTimer = 1.4;
       popups.add(
-        Popup(
+        _obtainPopup(
           _rng.nextBool() ? '!!' : '*hides*',
           head.dx,
           head.dy,
@@ -2731,7 +2770,7 @@ class YeehawGame extends FlameGame {
     } else if (_inRun && realTime - lastShotTime > 6) {
       _alvieEmoteTimer = 1.3;
       popups.add(
-        Popup(
+        _obtainPopup(
           _rng.nextBool() ? 'z' : 'Zz',
           head.dx,
           head.dy,
@@ -3340,7 +3379,7 @@ class YeehawGame extends FlameGame {
     if (!hit.broke) {
       if (prop.kind == PropKind.cactus && !chain) {
         popups.add(
-          Popup('Ow.', p.dx, p.dy - 20, size: 13, font: GameText.deadpan),
+          _obtainPopup('Ow.', p.dx, p.dy - 20, size: 13, font: GameText.deadpan),
         );
       }
       return;
@@ -3348,7 +3387,7 @@ class YeehawGame extends FlameGame {
     // Broken: hidden coins, maybe a collectible, maybe a chain reaction.
     if (!chain) {
       popups.add(
-        Popup(
+        _obtainPopup(
           prop.kind.shout,
           c.dx,
           prop.rect.top - 10,
@@ -3459,7 +3498,7 @@ class YeehawGame extends FlameGame {
       // The dust settles: one shout for the whole chain.
       if (_chain >= 2) {
         popups.add(
-          Popup(
+          _obtainPopup(
             'CHAIN REACTION x$_chain!',
             size.x / 2,
             _chainAt.dy - 70,
@@ -3559,7 +3598,7 @@ class YeehawGame extends FlameGame {
       ..tauntT = Tuning.tauntWindow;
     if (!isFever) t.asset = TargetSprites.pickleTaunt.normal;
     popups.add(
-      Popup('*NYEH!*', t.x, t.y - 46, size: 15, font: GameText.deadpan),
+      _obtainPopup('*NYEH!*', t.x, t.y - 46, size: 15, font: GameText.deadpan),
     );
     sound.play(Sfx.pickleTaunt, volume: 0.7);
   }
@@ -3577,7 +3616,7 @@ class YeehawGame extends FlameGame {
     pettyCrits += 1;
     sound.play(Sfx.kaChing, volume: 0.8);
     popups.add(
-      Popup(
+      _obtainPopup(
         'PETTY CRIT!',
         t.x,
         t.y - 60,
@@ -3623,7 +3662,7 @@ class YeehawGame extends FlameGame {
     }
     _weaponSplat(p, 0.5);
     popups.add(
-      Popup(
+      _obtainPopup(
         'FOIL RIPPED!',
         t.x,
         t.y - 34,
@@ -3647,7 +3686,7 @@ class YeehawGame extends FlameGame {
     t.rotation = 0;
     t.kill(DeathStyle.boxOpen);
     popups.add(
-      Popup('POP!', t.x, t.y - 40, color: const Color(0xFFFF3B1F), size: 34),
+      _obtainPopup('POP!', t.x, t.y - 40, color: const Color(0xFFFF3B1F), size: 34),
     );
     sound.play(Sfx.boxPop);
     _spray(
@@ -3816,7 +3855,7 @@ class YeehawGame extends FlameGame {
     }
     if (ranchGlobs.every((g) => g.opacity <= 0.1)) {
       popups.add(
-        Popup(
+        _obtainPopup(
           'LENS CLEAN.',
           size.x / 2,
           size.y * 0.45,
@@ -3841,7 +3880,7 @@ class YeehawGame extends FlameGame {
       if (realTime - _lastFrozenPopup < 0.7) return; // no popup pile-ups
       _lastFrozenPopup = realTime;
       popups.add(
-        Popup(
+        _obtainPopup(
           'FROZEN.',
           muzzle.dx,
           muzzle.dy - 20,
@@ -3876,7 +3915,7 @@ class YeehawGame extends FlameGame {
     _recoil = 1;
     final m = muzzle;
     flashes.add(
-      MuzzleFlash(
+      _obtainMuzzleFlash(
         art['soft_dot'],
         m,
         size.x * 0.2 * (weapon == Weapon.ketchupCannon ? 1.6 : 1),
@@ -3886,7 +3925,7 @@ class YeehawGame extends FlameGame {
     if (weapon == Weapon.mustardRepeater && !isFever) {
       // Messy squeeze-bottle arcs that droop with gravity.
       tracers.add(
-        Tracer(m, p, const Color(0xFFFFD21A), 5, sag: 46, life: 0.26),
+        _obtainTracer(m, p, const Color(0xFFFFD21A), 5, sag: 46, life: 0.26),
       );
       _spray(
         'soft_dot',
@@ -3899,7 +3938,7 @@ class YeehawGame extends FlameGame {
       );
     } else {
       tracers.add(
-        Tracer(
+        _obtainTracer(
           m,
           p,
           isFever ? _neon() : weapon.flashColor,
@@ -4047,7 +4086,7 @@ class YeehawGame extends FlameGame {
     }
     if (streak >= 3) {
       popups.add(
-        Popup(
+        _obtainPopup(
           'STREAK LOST',
           p.dx,
           p.dy - 20,
@@ -4101,7 +4140,7 @@ class YeehawGame extends FlameGame {
           art.hasCustom('encounter_vending') &&
           ++_vendingKills % 20 == 0) {
         _vendingTokens++;
-        popups.add(Popup('+1 VENDING TOKEN', t.x, t.y - 50, size: 14));
+        popups.add(_obtainPopup('+1 VENDING TOKEN', t.x, t.y - 50, size: 14));
       }
       if (_inAction &&
           wavePart == WavePart.regular &&
@@ -4162,13 +4201,13 @@ class YeehawGame extends FlameGame {
     haptics.splat();
     if (label != null) {
       popups.add(
-        Popup(label, t.x, t.y - 34, color: const Color(0xFFFFCC4D), size: 15),
+        _obtainPopup(label, t.x, t.y - 34, color: const Color(0xFFFFCC4D), size: 15),
       );
     }
     if (weapon == Weapon.goldenSpatula) {
       // Cast-iron CLANG: the burger is sent flying backward in a burst of toppings.
       popups.add(
-        Popup(
+        _obtainPopup(
           'CLANG!',
           p.dx,
           p.dy - 40,
@@ -4315,7 +4354,7 @@ class YeehawGame extends FlameGame {
     goldEarned = _goldAccum.floor();
     final m = multiplier;
     popups.add(
-      Popup(
+      _obtainPopup(
         m > 1 ? '+$points x$m' : '+$points',
         at.dx,
         at.dy,
@@ -4382,7 +4421,7 @@ class YeehawGame extends FlameGame {
     alvieSay(AlvieMoment.emergencyPowerUp, force: true);
     final r = _alvieRect;
     popups.add(
-      Popup(
+      _obtainPopup(
         '+1 HAT',
         r.center.dx + 30,
         r.top - 30,
@@ -4728,7 +4767,7 @@ class YeehawGame extends FlameGame {
       sound.setFever(true);
       sound.play(_rng.nextBool() ? Sfx.pattyYeehaw : Sfx.pattyEatMustard);
       popups.add(
-        Popup(
+        _obtainPopup(
           _rng.nextBool() ? 'YEE-HAW!' : 'EAT MUSTARD, YOU PATTY!',
           size.x / 2,
           _pattyFeet - _pattyHeight - 20,
@@ -4867,7 +4906,7 @@ class YeehawGame extends FlameGame {
   void _damageBoss(Target t, Offset p) {
     if (_secretBoss == 1 &&
         _cartelGuards.any((g) => !g.dead && targets.contains(g))) {
-      popups.add(Popup('BODYGUARDS FIRST!', t.x, t.y - 35, size: 15));
+      popups.add(_obtainPopup('BODYGUARDS FIRST!', t.x, t.y - 35, size: 15));
       haptics.tap();
       return;
     }
@@ -4988,7 +5027,7 @@ class YeehawGame extends FlameGame {
     complaintsThisWave = 0;
     sound.play(Sfx.karenManager);
     popups.add(
-      Popup(
+      _obtainPopup(
         'I WANT TO SPEAK TO THE FRONTIER MANAGER!',
         w / 2,
         t.baseY - t.baseHeight * 0.6,
@@ -5054,7 +5093,7 @@ class YeehawGame extends FlameGame {
         'RUINED.',
       ];
       popups.add(
-        Popup(
+        _obtainPopup(
           lines[_rng.nextInt(lines.length)],
           c.x,
           c.y - c.baseHeight * 0.55,
@@ -5100,7 +5139,7 @@ class YeehawGame extends FlameGame {
             'NOT TODAY.',
           ][_rng.nextInt(4)];
     popups.add(
-      Popup(line, t.x, t.y - 30, color: const Color(0xFFFFCC4D), size: 15),
+      _obtainPopup(line, t.x, t.y - 30, color: const Color(0xFFFFCC4D), size: 15),
     );
     sound.play(Sfx.burgerSplat, volume: 0.6, rate: 1.3);
     haptics.splat();
@@ -5117,7 +5156,7 @@ class YeehawGame extends FlameGame {
       return;
     }
     if (t.lookAsset == 'thrown_bolt') {
-      popups.add(Popup('BONK.', size.x / 2, groundY - 60, size: 18));
+      popups.add(_obtainPopup('BONK.', size.x / 2, groundY - 60, size: 18));
       streak = 0;
       return;
     }
@@ -5125,7 +5164,7 @@ class YeehawGame extends FlameGame {
     complaintsThisWave += 1;
     complaintsTotal += 1;
     streak = 0;
-    popups.add(Popup('COMPLAINT FILED.', size.x / 2, groundY - 60, size: 16));
+    popups.add(_obtainPopup('COMPLAINT FILED.', size.x / 2, groundY - 60, size: 16));
     vignette = math.max(vignette, 0.35);
     haptics.splat();
     if (complaints >= Tuning.complaintsPerHat) {
@@ -5199,7 +5238,7 @@ class YeehawGame extends FlameGame {
       t.kill(DeathStyle.pop);
       _explode(TargetKind.ranch, Offset(t.x, t.y), intensity: 0.5);
       popups.add(
-        Popup(
+        _obtainPopup(
           'LUCKY. NO RANCH.',
           t.x,
           t.y - 30,
@@ -5280,7 +5319,7 @@ class YeehawGame extends FlameGame {
     _unclogByShake = false;
     sound.play(Sfx.ketchupClog, rate: 0.8);
     haptics.warning();
-    popups.add(Popup('pffft.', muzzle.dx, muzzle.dy, size: 18));
+    popups.add(_obtainPopup('pffft.', muzzle.dx, muzzle.dy, size: 18));
     if (!data.noShakeMode) _startShakeSensor();
   }
 
@@ -5521,7 +5560,7 @@ class YeehawGame extends FlameGame {
     sound.play(Sfx.spatulaClang, volume: 0.5, rate: 1.5);
     if (plug.tapsTaken < Tuning.unplugTaps) {
       popups.add(
-        Popup(
+        _obtainPopup(
           'UNPLUG ${plug.tapsTaken}/${Tuning.unplugTaps}',
           plug.x,
           plug.y - 40,
@@ -5565,7 +5604,7 @@ class YeehawGame extends FlameGame {
     sound.play(Sfx.freeze);
     haptics.warning();
     popups.add(
-      Popup(
+      _obtainPopup(
         why,
         size.x / 2,
         groundY - 70,
@@ -5574,7 +5613,7 @@ class YeehawGame extends FlameGame {
       ),
     );
     popups.add(
-      Popup(
+      _obtainPopup(
         'WEAPON FROZEN!',
         size.x / 2,
         groundY - 40,
@@ -5614,7 +5653,7 @@ class YeehawGame extends FlameGame {
     targets.add(t);
     const hmph = ['HMPH.', 'RUDE.', "WE'RE HEALTHY.", 'WOW. OKAY.'];
     popups.add(
-      Popup(
+      _obtainPopup(
         hmph[_rng.nextInt(hmph.length)],
         fromLeft ? t.baseWidth : w - t.baseWidth,
         t.baseY - 40,
@@ -5686,7 +5725,7 @@ class YeehawGame extends FlameGame {
     _lastAlviePet = realTime;
     final r = _alvieRect;
     popups.add(
-      Popup(
+      _obtainPopup(
         _alviePets.isOdd ? '*mrrow*' : '*tips hat*',
         r.center.dx + 10,
         r.top - 6,
@@ -5761,7 +5800,7 @@ class YeehawGame extends FlameGame {
     if (announce) {
       _announce('BADGE: ${badge.title.toUpperCase()}', badge.requirement);
       popups.add(
-        Popup(
+        _obtainPopup(
           '*mrrow*',
           60,
           _pattyFeet - 140,
