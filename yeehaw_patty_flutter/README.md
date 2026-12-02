@@ -22,7 +22,7 @@ You need the [Flutter SDK](https://docs.flutter.dev/get-started/install) (3.50 o
 cd yeehaw_patty_flutter
 flutter pub get
 flutter run            # pick an iPhone simulator, Android emulator or a plugged-in phone
-flutter test           # 49 tests: every sound has a real file, Linda's timing, taps and saves, every image the code uses is registered, Alvie's dialogue, shift modifiers, props, daily special, outfits, saves + migration, the state machine, endings, burger art hooks, shop, badges, hats and stats
+flutter test           # 52 tests: every sound has a real file, Linda's timing, taps and saves, every image the code uses is registered, Alvie's dialogue, shift modifiers, props, daily special, outfits, saves + migration, the state machine, endings, burger art hooks, shop, badges, hats and stats
 ```
 
 **Tip:** shaking only works on a real phone. Simulators, emulators and the web build automatically fall back to "TAP THE GUN 4 TIMES".
@@ -182,14 +182,27 @@ Without `key.properties`, release builds fall back to debug keys so `flutter run
 Bonuses multiply, capped at ×5.
 
 **The roadside**
-- The standoff moves down the road: Drive-Thru (Waves 1–3 and 10), **Gas Station** (4–6), **County Fair** (7–9); Night Shift cycles them.
-- Shots that miss every target hit the scenery instead (props never steal a real hit):
-  - cacti (3 hits, "Ow.") and signs (4 hits, they swing, then topple);
-  - windows and ticket booths (shatter), plus the Drive-Thru's own painted window and sign, which crack and take bullet holes;
-  - resting tumbleweeds (roll away), condiment barrels and an abandoned pickup (5 honks).
-- Everything hides a little Greasy Gold. Barrels and the pickup explode in a condiment fireball that splats nearby burgers and sets off other barrels: **CHAIN REACTION!**
+- The standoff moves down the road, with a crossfade and a location banner at each change:
+  - **The Drive-Thru** (desert): Waves 1–3;
+  - **The Abandoned Gas Station:** Waves 4–6;
+  - **The County Fair:** Waves 7–9;
+  - Wave 10 returns to the Drive-Thru for the final showdown ("Back where it started.");
+  - Night Shift rotates through all three.
+- Each location gets its own props, randomly placed each wave. They're kept off the road, the controls, the characters and the spawn points. Shots that miss every target hit the scenery instead. Props never steal a real hit, and a scenery hit never counts as a miss or breaks a combo.
+
+| Prop | Hits | What happens |
+|---|---|---|
+| Abandoned truck | 3 | windows crack, smoke, metal debris, sometimes a honk |
+| Sign | 1 | wood splinters, topples; a paper notice reads "NO REFUNDS", "GAS 99¢", "COUNTY FAIR"… |
+| Ticket booth | 2 | glass and wood; sometimes a coupon, receipt or small reward |
+| Ketchup barrel | 2 | explodes, splats nearby burgers, sets off other barrels: **CHAIN REACTION!** |
+| Cactus | 3 | takes damage, green fragments |
+
+- Scenery pays a little Greasy Gold, always less than combat.
+- Effects respect Reduced Flashing, Screen Shake and Haptics.
+- Alvie comments now and then without repeating herself. If Linda is on screen, Linda comments instead.
 - Six hidden **collectibles** (two per location, e.g. the 1987 Gas Coupon and the Blue Ribbon for pickles) turn up in broken props. They're tracked on the Secret Menu.
-- Gas Station and County Fair reuse the desert backdrop with their own props. Drop in `bg_gas_station.jpg` / `bg_county_fair.jpg` to give them their own backdrops, and `prop_vehicle`, `prop_sign`, `prop_booth`, `prop_barrel` PNGs to replace the painted stand-ins.
+- **Property achievements:** Property Damage, Insurance Nightmare (25 props), Not My Truck, Extra Ketchup (3 burgers with one barrel), Fairground Menace (5 props at the fair), Road Trip (visit all three locations) and Financial Liability (100 props).
 
 **Rare encounters and secrets**
 - **Linda from Accounting:** a rare, harmless cow who wanders across the horizon (first sighting after 90–450 s of play, then every 180–600 s; rarer during bosses; never in menus, the tutorial or endings).
@@ -197,8 +210,24 @@ Bonuses multiply, capped at ×5.
   - **Variants:** sunglasses (rare), upside-down floating during FEVER-DREAM, and a folder under her arm that leaks a classified document.
   - **Achievements:** Moo Mind Your Business, Witness Protection, Udderly Suspicious, Beef With the Supplier (10 taps), Creative Accounting. The first document also unlocks the Accounting Accomplice outfit.
   - **Documents:** six of them, all filed in the Employee Handbook.
-- **Rare events:** UFO abduction, Golden Bun (+100 gold), Burger Funeral, Employee Walkout, the Burger Snitch and a burger in Witness Protection.
-- **Broken vending machine:** every 20 burgers earns a token; tap the machine 3 times for a random prize. Tokens are earned only; there are no purchases and no paid random rewards.
+- **UFO abduction (rare):**
+  - **What happens:** a saucer flies in, hovers over a burger and turns on a green beam; the burger panics and floats up, then the UFO leaves.
+  - **Variants:**
+    - the burger refuses to go;
+    - the burger slips out halfway, then gets reeled back in;
+    - the UFO flies upside down during FEVER-DREAM;
+    - very rarely, it tries to take Linda, and she is not impressed.
+  - **Rules:** it can't be shot and never hurts anyone.
+  - **Achievements:** First Contact, Take Me to Your Manager, Unidentified Frying Object, Udder Space.
+- **Other rare events:** Golden Bun (+100 gold), Burger Funeral, Employee Walkout, the Burger Snitch and a burger in Witness Protection.
+- Rare events never overlap each other, Linda or the vending machine.
+- **Broken vending machine (from Wave 2):**
+  - **Tokens:** every 20 burgers earns a token. Tokens are earned only; there are no purchases and no paid random rewards.
+  - **The machine:** it flickers, sparks and shows your tokens.
+  - **Taps:** tap 1 shakes it; tap 2 rattles it with an error message; tap 3 dispenses and uses a token. Tapping it never fires a shot or breaks a combo.
+  - **Prizes:** gold, a power-up, a spare hat (once per run, only if the shift allows it), an expired coupon, a classified receipt, a mystery collectible or the rare jackpot.
+  - **Achievements:** Mechanical Failure, Percussive Maintenance, Questionable Purchase, Jackpot Justice, Loyal Customer (10 uses).
+- **Kill-cam:** the final boss kill plays in slow motion with a zoom and letterbox, then a branded snapshot can be shared from the receipt or the victory screen (SHARE KILL-CAM).
 - **Secret Night Shift bosses** (25% of Night Shift bosses): the Burger Cartel (bodyguards first), the Drive-Thru Demon and the FDA Violation (mutates at half health).
 - **Alvie's tip jar** (sometimes at a 10-streak) and an **Employee of the Month** award (+250 gold) for the Flawless Order.
 - **Employee Handbook** (STATS → EMPLOYEE HANDBOOK): every enemy, encounter, secret boss, classified document, piece of property damage, collectible, ending and shift record you've found.
@@ -296,7 +325,7 @@ Polish-pack art: `hat_paper_crown`, `hat_tin_foil`, `hat_lettuce_wig` (drawn on 
 
 ## Sound and voice: `assets/audio/`
 
-**The whole soundtrack is original and already installed:** 54 sound effects and 5 music loops, synthesized from scratch by `tool/audio/generate_audio.py`. No samples or third-party audio are used, so there's nothing to license. To tweak a sound, edit its function and re-run:
+**The whole soundtrack is original and already installed:** 60 sound effects and 5 music loops, synthesized from scratch by `tool/audio/generate_audio.py`. No samples or third-party audio are used, so there's nothing to license. To tweak a sound, edit its function and re-run:
 
 ```bash
 python3 tool/audio/generate_audio.py                 # everything
@@ -317,11 +346,11 @@ Any file you drop in with the same name replaces the generated one (`.wav`, `.mp
 | Getting hurt | `sfx_hat_lost`, `sfx_chomp`, `sfx_salad_fail`, `sfx_game_over`, `sfx_receipt_print` |
 | Waves and bosses | `sfx_radio_click`, `sfx_speaker_crackle`, `sfx_speaker_sigh`, `sfx_order_bell` (boss incoming), `sfx_boss_down`, `sfx_wave_clear`, `sfx_high_noon_whistle`, `sfx_fever_end` |
 | Endings | `sfx_western_whistle`, `sfx_record_scratch`, `sfx_spa_flutes` |
-| Scenery and secrets | `sfx_prop_hit`, `sfx_glass_break`, `sfx_car_horn`, `sfx_coin`, `sfx_wind`, `sfx_vending`, `sfx_ufo`, `sfx_document`, `sfx_achievement` |
+| Scenery and secrets | `sfx_prop_hit`, `sfx_metal_hit`, `sfx_wood_break`, `sfx_glass_break`, `sfx_car_horn`, `sfx_tractor_beam`, `sfx_vend_rattle`, `sfx_spark`, `sfx_coin`, `sfx_wind`, `sfx_vending`, `sfx_ufo`, `sfx_document`, `sfx_achievement` |
 | Characters | `sfx_alvie_meow`, `sfx_tip_jar`, `sfx_moo`, `sfx_moo_annoyed`, `sfx_chew`, `sfx_hoofstep` |
 | Menus | `sfx_ui_tap` (wooden buttons), the revolver (red neon buttons) |
 
-**Still needed: voice lines.** These four can't be faked convincingly, so they stay silent (no beeps) until real recordings are added:
+**Still needed: voice lines.** These can't be faked convincingly, so they stay silent (no beeps) until real recordings are added. `docs/VOICE_RECORDING.md` has the full script (including four optional extra lines for the boss kill, game over, salad shot and Linda's documents), and `tool/audio/process_voice.py` trims and levels your takes:
 
 | File | Line |
 |---|---|
@@ -340,7 +369,9 @@ flutter run --dart-define=YP_DEMO=victory
 #       action, clog, ranch, wave1..wave10, burgers, burger_showcase,
 #       ending_healthy, ending_alvie, ending_flawless, title, daily, secret,
 #       shop_outfits, modifiers, props, encounters, linda, linda_glasses,
-#       linda_folder, linda_fever   (YP_HOUR=23 previews the night menu)
+#       linda_folder, linda_fever, ufo, ufo_linda, vending, location_gas,
+#       location_fair, wreck_gas, wreck_fair, rare, soak, humanbot
+#       (YP_HOUR=23 previews the night menu; YP_PERF=true shows a frame-time overlay)
 ```
 
 It's off in normal builds.
