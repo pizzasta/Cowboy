@@ -2641,6 +2641,7 @@ class YeehawGame extends FlameGame {
     clogged = false;
     unclogProgress = 0;
     frozen = 0;
+    _freezeImmune = 0;
     _lastHazard = -100;
     _pendingTapAt = null;
     boss = null;
@@ -3450,6 +3451,8 @@ class YeehawGame extends FlameGame {
     _aim += (_aimTarget - _aim) * math.min(1, dt * 30);
     _aimTarget *= math.max(0, 1 - dt * 4);
     if (frozen > 0) frozen = math.max(0, frozen - dt);
+    // Counts down only during active play (paused time doesn't use it up).
+    if (_freezeImmune > 0) _freezeImmune = math.max(0, _freezeImmune - dt);
     _updateShake(dt);
 
     debris.removeWhere((d) {
@@ -6553,7 +6556,7 @@ class YeehawGame extends FlameGame {
     if (t.lookAsset == 'thrown_ice_cream') {
       // Freezes never chain: right after a thaw you get a fair window to
       // shoot back (the bot runs showed back-to-back freezes as a lockout).
-      if (realTime < _freezeImmuneUntil) {
+      if (_freezeImmune > 0) {
         popups.add(_obtainPopup('COLD.', size.x / 2, groundY - 60, size: 16));
         return;
       }
@@ -7012,10 +7015,11 @@ class YeehawGame extends FlameGame {
     haptics.success();
   }
 
-  double _freezeImmuneUntil = 0;
+  /// Seconds of protection from another freeze (covers the freeze + 1.5 s).
+  double _freezeImmune = 0;
   void _freezeWeapon(String why) {
     frozen = Tuning.freezeSeconds;
-    _freezeImmuneUntil = realTime + Tuning.freezeSeconds + 1.5;
+    _freezeImmune = Tuning.freezeSeconds + 1.5;
     _shakeHeavy();
     freezes += 1;
     streak = 0;
