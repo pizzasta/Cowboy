@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/painting.dart';
 
 import 'game_text.dart';
+import '../motion.dart';
 
 final _rng = math.Random();
 double rand(double a, double b) => a + _rng.nextDouble() * (b - a);
@@ -468,15 +469,16 @@ class Scrap {
 
   bool update(double dt, double screenW) {
     age += dt;
-    x += vx * dt * (0.8 + 0.4 * math.sin(age * 3 + phase).abs());
-    rotation += vx.sign * dt * (2.4 + 1.6 * math.sin(age * 3 + phase).abs());
+    final gust = 1 + 0.2 * math.sin(age * 3 + phase);
+    x += vx * dt * gust;
+    rotation += vx.sign * dt * (2.4 + 1.6 * gust) * MotionPrefs.scale;
     return x > -size * 2 && x < screenW + size * 2;
   }
 
   void render(Canvas canvas) {
-    final hop =
-        math.sin(age * 6 + phase).abs() *
-        (4 + 6 * math.sin(age * 1.7 + phase).abs());
+    final lift = 0.5 - 0.5 * math.cos(age * 12 + phase);
+    final hop = lift * (4 + 6 * (0.5 + 0.5 * math.sin(age * 1.7 + phase))) *
+        MotionPrefs.scale;
     canvas.save();
     canvas.translate(x, y - hop);
     canvas.rotate(rotation);
@@ -569,8 +571,11 @@ class Dust {
   }
   final bool near;
   double x = 0, y = 0, vx = 0, size = 0, alpha = 0;
+  double _phase = 0, _age = 0;
 
   void reset(Size screen, {bool initial = false}) {
+    _phase = rand(0, math.pi * 2);
+    _age = 0;
     x = initial ? rand(0, screen.width) : -20;
     y = rand(0, screen.height);
     vx = near ? rand(60, 120) : rand(15, 55);
@@ -579,8 +584,9 @@ class Dust {
   }
 
   void update(double dt, Size screen) {
-    x += vx * dt;
-    y += math.sin(x / 40) * 6 * dt;
+    _age += dt;
+    x += vx * dt * (1 + 0.12 * math.sin(_age * 0.8 + _phase));
+    y += math.sin(_age * 1.3 + _phase) * 6 * dt * MotionPrefs.scale;
     if (x > screen.width + 40) reset(screen);
   }
 }
