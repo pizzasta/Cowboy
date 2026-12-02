@@ -5905,6 +5905,13 @@ class YeehawGame extends FlameGame {
     _shakeOffset = Offset(dx, dy);
   }
 
+  // Conservative padding keeps rotated sprites and camera shake visible.
+  bool _effectVisible(double x, double y, double extent) {
+    final margin = extent + 80;
+    return x >= -margin && x <= size.x + margin &&
+        y >= -margin && y <= size.y + margin;
+  }
+
   void _spray(
     String asset,
     Offset at,
@@ -6166,16 +6173,18 @@ class YeehawGame extends FlameGame {
       );
     }
     for (final s in splats) {
-      s.render(canvas);
+      final extent = s.size * math.max(1.0, s.image.height / s.image.width);
+      if (_effectVisible(s.x, s.y, extent)) s.render(canvas);
     }
     for (final d in debris) {
-      d.render(canvas);
+      final extent = d.size * math.max(1.0, d.image.height / d.image.width);
+      if (_effectVisible(d.x, d.y, extent)) d.render(canvas);
     }
     for (final t in tracers) {
       t.render(canvas);
     }
     for (final f in flashes) {
-      f.render(canvas);
+      if (_effectVisible(f.at.dx, f.at.dy, f.size * 1.5)) f.render(canvas);
     }
     for (final p in popups) {
       p.render(canvas);
