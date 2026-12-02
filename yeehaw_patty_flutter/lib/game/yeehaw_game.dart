@@ -1410,6 +1410,7 @@ class YeehawGame extends FlameGame {
   double timeScale = 1;
   Offset _shakeOffset = Offset.zero;
   double vignette = 0;
+  double _lastCloseCall = -100;
   double letterbox = 0;
   bool _letterboxWanted = false;
   double sepia = 0;
@@ -2615,6 +2616,7 @@ class YeehawGame extends FlameGame {
     feverBg = 0;
     sepia = 0;
     vignette = 0;
+    _lastCloseCall = -100;
     letterbox = 0;
     _letterboxWanted = false;
     deathPan = 0;
@@ -5458,6 +5460,24 @@ class YeehawGame extends FlameGame {
           ),
         );
       }
+    }
+    // Reward a genuinely last-second save with a quiet, local cue.
+    // No bonus score, extra damage, global flash or interruption.
+    final closeCall = t.motion == Motion.road
+        ? t.progress >= 0.9
+        : t.motion == Motion.lob && t.vy > 0 &&
+            groundY - t.y <= t.vy * 0.18 &&
+            t.y < groundY;
+    if (_inAction && t.kind.isBurger && closeCall &&
+        realTime - _lastCloseCall >= 2.5) {
+      _lastCloseCall = realTime;
+      popups.add(_obtainPopup(
+        'CLOSE CALL!',
+        t.x,
+        t.y - 38,
+        color: const Color(0xFFFFCC4D),
+        size: 15,
+      ));
     }
     _explode(t.kind, Offset(t.x, t.y));
     _weaponSplat(p, 1);
