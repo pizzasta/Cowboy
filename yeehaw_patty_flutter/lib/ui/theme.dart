@@ -107,7 +107,10 @@ class _WoodButtonState extends State<WoodButton> {
               : const Duration(milliseconds: 80),
           transform: Matrix4.translationValues(0, _pressed ? 2 : 0, 0),
           width: widget.width,
-          padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 14),
+          padding: const EdgeInsets.symmetric(
+            vertical: 13,
+            horizontal: 14,
+          ), // ~44pt tap target
           decoration: BoxDecoration(
             gradient: const LinearGradient(
               colors: [YP.woodLight, YP.wood, YP.woodDark],

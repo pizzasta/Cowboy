@@ -3097,20 +3097,31 @@ class YeehawGame extends FlameGame {
     _enter(GameState.victory);
   }
 
-  /// Tests only: parks a salad on screen and returns where it is, so a test
-  /// can tap it through the real input path (pointerDown -> shot -> rules).
+  /// Tests only: parks a target on screen (stationary) and returns it, so a
+  /// test can tap it through the real input path (pointerDown -> shot).
+  @visibleForTesting
+  Target debugPlace(TargetKind kind, Offset at) {
+    final asset = switch (kind) {
+      TargetKind.salad => 'hazard_soggy_salad',
+      TargetKind.customer => 'boss_angry_customer',
+      TargetKind.doubleBacon => 'burger_foil',
+      _ => 'burger_classic',
+    };
+    final width = size.x * (kind == TargetKind.customer ? 0.4 : 0.25);
+    final t = _makeTarget(kind, asset, width, motion: Motion.fixed)
+      ..baseY = at.dy;
+    t
+      ..x = at.dx
+      ..y = at.dy;
+    targets.add(t);
+    if (kind == TargetKind.customer) customer = t;
+    return t;
+  }
+
+  /// Tests only: a salad parked in the open (see [debugPlace]).
   @visibleForTesting
   Offset debugPlaceSalad() {
-    final t = _makeTarget(
-      TargetKind.salad,
-      'hazard_soggy_salad',
-      size.x * 0.27,
-      motion: Motion.fixed,
-    )..baseY = size.y * 0.45;
-    t
-      ..x = size.x * 0.3
-      ..y = t.baseY;
-    targets.add(t);
+    final t = debugPlace(TargetKind.salad, Offset(size.x * 0.3, size.y * 0.45));
     return Offset(t.x, t.y);
   }
 
@@ -8140,7 +8151,8 @@ class YeehawGame extends FlameGame {
     final down = gameOverCountdown != null || state == GameState.gameOver;
     var dx = size.x / 2;
     if (clogged) {
-      dx += math.sin(realTime * 60) * 3; // she's furiously shaking the bottle
+      // She's furiously shaking the bottle (calmer with Reduced Motion).
+      dx += math.sin(realTime * 60) * 3 * MotionPrefs.scale;
     }
     if (!down) _contactShadow(canvas, Offset(dx, feet - 2), pw * 0.62);
     canvas.save();
@@ -8251,7 +8263,7 @@ class YeehawGame extends FlameGame {
     // Weathered wanted-board scoreboard: rattles and drops dust on damage / boss kills.
     final board = art['sign_score'];
     final rattle = _boardRattle > 0
-        ? math.sin(realTime * 70) * 3 * _boardRattle
+        ? math.sin(realTime * 70) * 3 * _boardRattle * MotionPrefs.scale
         : 0.0;
     final srcH = board.height * 0.62;
     const boardW = 92.0;

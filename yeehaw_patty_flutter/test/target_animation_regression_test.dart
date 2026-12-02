@@ -40,7 +40,10 @@ void main() {
     final reduced = target(TargetKind.classic);
     reduced.hitReact(50);
     expect(reduced.knock.velocity.abs(), lessThan(normal.knock.velocity.abs()));
-    expect(reduced.wobble.velocity.abs(), lessThan(normal.wobble.velocity.abs()));
+    expect(
+      reduced.wobble.velocity.abs(),
+      lessThan(normal.wobble.velocity.abs()),
+    );
   });
 
   test('every death animation completes and can be removed', () {
