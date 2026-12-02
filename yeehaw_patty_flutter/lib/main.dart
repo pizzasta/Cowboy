@@ -180,7 +180,9 @@ class _MenuEntrance extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (MediaQuery.of(context).disableAnimations || MotionPrefs.reduced) return child;
+    if (MediaQuery.of(context).disableAnimations || MotionPrefs.reduced) {
+      return child;
+    }
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0.0, end: 1.0),
       duration: const Duration(milliseconds: 180),

@@ -135,7 +135,8 @@ class _DeathReceiptOverlayState extends State<DeathReceiptOverlay>
                     child: _ReceiptPaper(
                       run: run,
                       printProgress: _print,
-                      reducedMotion: widget.game.data.reducedMotion ||
+                      reducedMotion:
+                          widget.game.data.reducedMotion ||
                           MediaQuery.disableAnimationsOf(context),
                     ),
                   ),
@@ -232,8 +233,11 @@ class _DeathReceiptOverlayState extends State<DeathReceiptOverlay>
 bool _narrow(BuildContext context) => MediaQuery.sizeOf(context).width < 350;
 
 class _ReceiptPaper extends StatelessWidget {
-  const _ReceiptPaper({required this.run, required this.printProgress,
-    required this.reducedMotion});
+  const _ReceiptPaper({
+    required this.run,
+    required this.printProgress,
+    required this.reducedMotion,
+  });
   final RunSummary run;
   final Animation<double> printProgress;
   final bool reducedMotion;
@@ -244,7 +248,9 @@ class _ReceiptPaper extends StatelessWidget {
       animation: printProgress,
       child: child,
       builder: (context, child) {
-        final progress = ((printProgress.value - 0.45) / 0.55).clamp(0.0, 1.0).toDouble();
+        final progress = ((printProgress.value - 0.45) / 0.55)
+            .clamp(0.0, 1.0)
+            .toDouble();
         final eased = Curves.easeOutCubic.transform(progress);
         return Transform.scale(
           scale: stamp ? 1 + 0.08 * (1 - eased) : 1,
@@ -327,26 +333,29 @@ class _ReceiptPaper extends StatelessWidget {
                 const SizedBox(height: 8),
                 _rule,
                 if (run.isNewHighScore) ...[
-                  _rewardReveal(Semantics(
-                    liveRegion: true,
-                    child: Center(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 5,
-                        ),
-                        decoration: BoxDecoration(
-                          border: Border.all(color: _fatal, width: 2),
-                          borderRadius: BorderRadius.circular(3),
-                        ),
-                        child: Text(
-                          'NEW PERSONAL BEST',
-                          textAlign: TextAlign.center,
-                          style: _mono(15, color: _fatal),
+                  _rewardReveal(
+                    Semantics(
+                      liveRegion: true,
+                      child: Center(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            border: Border.all(color: _fatal, width: 2),
+                            borderRadius: BorderRadius.circular(3),
+                          ),
+                          child: Text(
+                            'NEW PERSONAL BEST',
+                            textAlign: TextAlign.center,
+                            style: _mono(15, color: _fatal),
+                          ),
                         ),
                       ),
                     ),
-                  ), stamp: true),
+                    stamp: true,
+                  ),
                   const SizedBox(height: 8),
                 ],
                 _center('WAVE ${run.wave}  ·  SCORE ${run.score}', 12),

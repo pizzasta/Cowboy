@@ -101,6 +101,9 @@ class SoundManager {
 
   final Map<String, Uint8List> _generated = {};
   late GameData _data;
+
+  /// False until [init] has run (e.g. a pause before audio loads, or tests).
+  bool _hasData = false;
   final Map<String, String> _paths =
       {}; // base name -> path relative to assets/
   final List<AudioPlayer> _voices = [];
@@ -146,6 +149,7 @@ class SoundManager {
   /// [assetList] is every asset path in the bundle (from the AssetManifest).
   Future<void> init(GameData data, Iterable<String> assetList) async {
     _data = data;
+    _hasData = true;
     for (final path in assetList) {
       if (!path.startsWith('assets/audio/')) continue;
       final file = path.substring('assets/audio/'.length);
@@ -541,7 +545,9 @@ class SoundManager {
   // Short gain ramps avoid abrupt volume jumps under dialogue or settings changes.
   void _rampGains() {
     final generation = ++_gainGeneration;
-    if (_suspended || _musicHeld || _outgoingMusic != null) return;
+    if (!_hasData || _suspended || _musicHeld || _outgoingMusic != null) {
+      return;
+    }
     final music = _music;
     final fever = _fever;
     final fromMusic = _appliedMusicGain;
@@ -550,15 +556,21 @@ class SoundManager {
     final toFever = _feverGain;
     _safely(() async {
       for (var step = 1; step <= 6; step++) {
-        if (generation != _gainGeneration || _suspended || _musicHeld ||
-            _outgoingMusic != null) return;
+        if (generation != _gainGeneration ||
+            _suspended ||
+            _musicHeld ||
+            _outgoingMusic != null) {
+          return;
+        }
         final t = step / 6;
         _appliedMusicGain = fromMusic + (toMusic - fromMusic) * t;
         _appliedFeverGain = fromFever + (toFever - fromFever) * t;
         await music?.setVolume(_appliedMusicGain);
         if (generation != _gainGeneration) return;
         await fever?.setVolume(_appliedFeverGain);
-        if (step < 6) await Future<void>.delayed(const Duration(milliseconds: 24));
+        if (step < 6) {
+          await Future<void>.delayed(const Duration(milliseconds: 24));
+        }
       }
     });
   }

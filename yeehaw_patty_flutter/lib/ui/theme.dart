@@ -91,7 +91,8 @@ class _WoodButtonState extends State<WoodButton> {
   bool _pressed = false;
   @override
   Widget build(BuildContext context) {
-    final reduced = MediaQuery.of(context).disableAnimations || MotionPrefs.reduced;
+    final reduced =
+        MediaQuery.of(context).disableAnimations || MotionPrefs.reduced;
     return Semantics(
       button: true,
       label: widget.label,
@@ -104,9 +105,15 @@ class _WoodButtonState extends State<WoodButton> {
           widget.onTap();
         },
         child: AnimatedContainer(
-          duration: reduced ? Duration.zero : Duration(milliseconds: _pressed ? 65 : 125),
+          duration: reduced
+              ? Duration.zero
+              : Duration(milliseconds: _pressed ? 65 : 125),
           curve: Curves.easeOutCubic,
-          transform: Matrix4.translationValues(0, _pressed && !reduced ? 2 : 0, 0),
+          transform: Matrix4.translationValues(
+            0,
+            _pressed && !reduced ? 2 : 0,
+            0,
+          ),
           width: widget.width,
           padding: const EdgeInsets.symmetric(
             vertical: 13,
@@ -121,7 +128,10 @@ class _WoodButtonState extends State<WoodButton> {
             borderRadius: BorderRadius.circular(8),
             border: Border.all(color: YP.woodDark, width: 3),
             boxShadow: [
-              BoxShadow(color: Colors.black54, offset: Offset(0, _pressed ? 2 : 4)),
+              BoxShadow(
+                color: Colors.black54,
+                offset: Offset(0, _pressed ? 2 : 4),
+              ),
             ],
           ),
           child: Row(
@@ -196,56 +206,68 @@ class _NeonButtonState extends State<NeonButton>
           widget.onTap();
         },
         child: AnimatedSlide(
-          offset: _pressed && !MotionPrefs.reduced && !MediaQuery.of(context).disableAnimations
-              ? const Offset(0, 0.035) : Offset.zero,
-          duration: MotionPrefs.reduced || MediaQuery.of(context).disableAnimations
-              ? Duration.zero : Duration(milliseconds: _pressed ? 65 : 125),
+          offset:
+              _pressed &&
+                  !MotionPrefs.reduced &&
+                  !MediaQuery.of(context).disableAnimations
+              ? const Offset(0, 0.035)
+              : Offset.zero,
+          duration:
+              MotionPrefs.reduced || MediaQuery.of(context).disableAnimations
+              ? Duration.zero
+              : Duration(milliseconds: _pressed ? 65 : 125),
           curve: Curves.easeOutCubic,
           child: AnimatedBuilder(
-          animation: _flicker,
-          builder: (context, child) {
-            final t = _flicker.value * 2 * math.pi;
-            // Mostly steady glow with the occasional dying-neon stutter.
-            final stutter = (math.sin(t * 7) > 0.96 || (t > 4.0 && t < 4.15))
-                ? 0.35
-                : 1.0;
-            final glow = (0.75 + 0.25 * math.sin(t * 2)) * stutter;
-            return Container(
-              width: widget.width,
-              padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFFE0281C), Color(0xFF9A0F0A)],
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
+            animation: _flicker,
+            builder: (context, child) {
+              final t = _flicker.value * 2 * math.pi;
+              // Mostly steady glow with the occasional dying-neon stutter.
+              final stutter = (math.sin(t * 7) > 0.96 || (t > 4.0 && t < 4.15))
+                  ? 0.35
+                  : 1.0;
+              final glow = (0.75 + 0.25 * math.sin(t * 2)) * stutter;
+              return Container(
+                width: widget.width,
+                padding: const EdgeInsets.symmetric(
+                  vertical: 16,
+                  horizontal: 16,
                 ),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: Color.lerp(
-                    const Color(0xFF5A0805),
-                    const Color(0xFFFF8A70),
-                    glow,
-                  )!,
-                  width: 3,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: YP.neonRed.withValues(alpha: 0.75 * glow),
-                    blurRadius: 24 * glow,
-                    spreadRadius: 2,
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFFE0281C), Color(0xFF9A0F0A)],
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
                   ),
-                  const BoxShadow(color: Colors.black54, offset: Offset(0, 5)),
-                ],
-              ),
-              child: child,
-            );
-          },
-          child: Text(
-            widget.label,
-            textAlign: TextAlign.center,
-            style: YP.title(widget.fontSize, color: Colors.white),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: Color.lerp(
+                      const Color(0xFF5A0805),
+                      const Color(0xFFFF8A70),
+                      glow,
+                    )!,
+                    width: 3,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: YP.neonRed.withValues(alpha: 0.75 * glow),
+                      blurRadius: 24 * glow,
+                      spreadRadius: 2,
+                    ),
+                    const BoxShadow(
+                      color: Colors.black54,
+                      offset: Offset(0, 5),
+                    ),
+                  ],
+                ),
+                child: child,
+              );
+            },
+            child: Text(
+              widget.label,
+              textAlign: TextAlign.center,
+              style: YP.title(widget.fontSize, color: Colors.white),
+            ),
           ),
-        ),
         ),
       ),
     );

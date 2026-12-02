@@ -34,8 +34,7 @@ enum Weapon {
   ),
   ketchupCannon(
     title: 'The Ketchup Cannon',
-    tagline:
-        'Heavy hits deal double boss damage. Big splatters. Shake it if it clogs.',
+    tagline: 'Heavy hits deal double boss damage. Big splatters. Shake it if it clogs.',
     emoji: '🍅',
     cost: 50,
     cooldown: 0.15,
@@ -53,7 +52,8 @@ enum Weapon {
   ),
   mustardRepeater(
     title: 'Mustard Repeater',
-    tagline: 'Bright yellow. Fast, precise shots with extra burger aim forgiveness.',
+    tagline:
+        'Bright yellow. Fast, precise shots with extra burger aim forgiveness.',
     emoji: '🌭',
     cost: 180,
     cooldown: 0.05,

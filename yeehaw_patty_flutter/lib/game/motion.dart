@@ -139,8 +139,9 @@ GaitPose roadGait(
       final hop = math.sin(math.pi * math.pow(cycle, 0.8));
       final landing = landingPulse(cycle, 0.20);
       // A small delayed rebound after compression, without moving the path.
-      final rebound = math.sin(math.pi *
-          ((cycle - 0.12) / 0.24).clamp(0.0, 1.0));
+      final rebound = math.sin(
+        math.pi * ((cycle - 0.12) / 0.24).clamp(0.0, 1.0),
+      );
       return GaitPose(
         lift: hop * 14 * near * m,
         stretch: 1 - 0.06 * landing * m + (0.02 * hop + 0.012 * rebound) * m,
@@ -165,11 +166,20 @@ GaitPose roadGait(
       final hop = skip ? 0.0 : math.sin(math.pi * cycle);
       return GaitPose(
         lift: hop * 7 * near * m,
-        stretch: 1 + 0.04 * hop * m -
-            (skip ? 0.0 : 0.025 * math.sin(math.pi * cycle) *
-                landingPulse(cycle, 0.28) * m),
-        tilt: (_hash(t.floor() * 3 + 1) - 0.5) * 0.2 *
-            math.sin(math.pi * cycle) * m,
+        stretch:
+            1 +
+            0.04 * hop * m -
+            (skip
+                ? 0.0
+                : 0.025 *
+                      math.sin(math.pi * cycle) *
+                      landingPulse(cycle, 0.28) *
+                      m),
+        tilt:
+            (_hash(t.floor() * 3 + 1) - 0.5) *
+            0.2 *
+            math.sin(math.pi * cycle) *
+            m,
       );
     default:
       // Classic: energetic but uneven, never a metronome.

@@ -94,7 +94,12 @@ class Debris {
       final drag = math.exp(-dt * 2.6 * (1 - weight));
       vx *= drag;
       vy = math.min(vy, 380 + 400 * weight);
-      x += math.sin(life * 9 + rotation) * 60 * (1 - weight) * dt * MotionPrefs.scale;
+      x +=
+          math.sin(life * 9 + rotation) *
+          60 *
+          (1 - weight) *
+          dt *
+          MotionPrefs.scale;
       spin *= math.exp(-dt * (1 - weight) * 1.8);
     }
     x += vx * dt;
@@ -481,7 +486,9 @@ class Scrap {
 
   void render(Canvas canvas) {
     final lift = 0.5 - 0.5 * math.cos(age * 12 + phase);
-    final hop = lift * (4 + 6 * (0.5 + 0.5 * math.sin(age * 1.7 + phase))) *
+    final hop =
+        lift *
+        (4 + 6 * (0.5 + 0.5 * math.sin(age * 1.7 + phase))) *
         MotionPrefs.scale;
     canvas.save();
     canvas.translate(x, y - hop);

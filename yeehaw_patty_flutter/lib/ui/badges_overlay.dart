@@ -12,23 +12,24 @@ class BadgesOverlay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final data = game.data;
-    final reduced = MotionPrefs.reduced || MediaQuery.of(context).disableAnimations;
+    final reduced =
+        MotionPrefs.reduced || MediaQuery.of(context).disableAnimations;
     return OverlayScaffold(
       child: WoodPanel(
         title: 'BADGES',
         child: ListenableBuilder(
           listenable: data,
           builder: (context, _) => Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final badge in Badge.values)
-              _row(badge, data.badges.contains(badge), reduced),
-            const SizedBox(height: 12),
-            WoodButton(
-              'CLOSE',
-              onTap: () => game.closeOverlay(YeehawGame.ovBadges),
-            ),
-          ],
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final badge in Badge.values)
+                _row(badge, data.badges.contains(badge), reduced),
+              const SizedBox(height: 12),
+              WoodButton(
+                'CLOSE',
+                onTap: () => game.closeOverlay(YeehawGame.ovBadges),
+              ),
+            ],
           ),
         ),
       ),
@@ -36,7 +37,9 @@ class BadgesOverlay extends StatelessWidget {
   }
 
   Widget _row(Badge badge, bool earned, bool reduced) {
-    final duration = reduced ? Duration.zero : const Duration(milliseconds: 220);
+    final duration = reduced
+        ? Duration.zero
+        : const Duration(milliseconds: 220);
     return AnimatedContainer(
       duration: duration,
       curve: Curves.easeOutCubic,
@@ -54,15 +57,15 @@ class BadgesOverlay extends StatelessWidget {
             duration: duration,
             curve: Curves.easeOutCubic,
             child: ColorFiltered(
-            colorFilter: earned
-                ? const ColorFilter.mode(Colors.transparent, BlendMode.dst)
-                : const ColorFilter.matrix([
-                    0.33, 0.33, 0.33, 0, 0, //
-                    0.33, 0.33, 0.33, 0, 0, //
-                    0.33, 0.33, 0.33, 0, 0, //
-                    0, 0, 0, 0.45, 0,
-                  ]),
-            child: ArtImage(badge.asset, width: 58, height: 58),
+              colorFilter: earned
+                  ? const ColorFilter.mode(Colors.transparent, BlendMode.dst)
+                  : const ColorFilter.matrix([
+                      0.33, 0.33, 0.33, 0, 0, //
+                      0.33, 0.33, 0.33, 0, 0, //
+                      0.33, 0.33, 0.33, 0, 0, //
+                      0, 0, 0, 0.45, 0,
+                    ]),
+              child: ArtImage(badge.asset, width: 58, height: 58),
             ),
           ),
           const SizedBox(width: 12),

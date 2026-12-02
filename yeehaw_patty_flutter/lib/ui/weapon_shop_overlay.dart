@@ -17,9 +17,10 @@ class WeaponShopOverlay extends StatefulWidget {
 
 class _WeaponShopOverlayState extends State<WeaponShopOverlay> {
   Weapon? _broke;
-  Duration get _motionDuration => MotionPrefs.reduced ||
-          MediaQuery.of(context).disableAnimations
-      ? Duration.zero : const Duration(milliseconds: 180);
+  Duration get _motionDuration =>
+      MotionPrefs.reduced || MediaQuery.of(context).disableAnimations
+      ? Duration.zero
+      : const Duration(milliseconds: 180);
   _Tab _tab = _Tab.weapons;
   bool get _hatsTab => _tab != _Tab.weapons; // either cosmetics tab
 
@@ -71,7 +72,8 @@ class _WeaponShopOverlayState extends State<WeaponShopOverlay> {
                         child: TweenAnimationBuilder<double>(
                           tween: Tween<double>(end: data.greasyGold.toDouble()),
                           duration: _motionDuration == Duration.zero
-                              ? Duration.zero : const Duration(milliseconds: 320),
+                              ? Duration.zero
+                              : const Duration(milliseconds: 320),
                           curve: Curves.easeOutCubic,
                           builder: (context, value, _) => Text(
                             '${value.round()} GREASY GOLD',
@@ -172,13 +174,13 @@ class _WeaponShopOverlayState extends State<WeaponShopOverlay> {
               duration: _motionDuration,
               curve: Curves.easeOutCubic,
               child: weapon.iconAsset != null
-                ? ArtImage(weapon.iconAsset!)
-                : Center(
-                    child: Text(
-                      weapon.emoji,
-                      style: const TextStyle(fontSize: 36),
+                  ? ArtImage(weapon.iconAsset!)
+                  : Center(
+                      child: Text(
+                        weapon.emoji,
+                        style: const TextStyle(fontSize: 36),
+                      ),
                     ),
-                  ),
             ),
           ),
           const SizedBox(width: 10),
@@ -219,8 +221,9 @@ class _WeaponShopOverlayState extends State<WeaponShopOverlay> {
             layoutBuilder: (current, previous) => Stack(
               alignment: Alignment.center,
               children: [
-                for (final old in previous) IgnorePointer(child: ExcludeSemantics(child: old)),
-                if (current != null) current,
+                for (final old in previous)
+                  IgnorePointer(child: ExcludeSemantics(child: old)),
+                ?current,
               ],
             ),
           ),

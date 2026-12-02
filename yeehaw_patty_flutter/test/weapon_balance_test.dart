@@ -7,8 +7,10 @@ void main() {
     final ketchup = Weapon.ketchupCannon;
     expect(ketchup.bossDamage, 2);
     expect(ketchup.cooldown, greaterThan(starter.cooldown));
-    expect(ketchup.bossDamage / ketchup.cooldown,
-        greaterThan(starter.bossDamage / starter.cooldown));
+    expect(
+      ketchup.bossDamage / ketchup.cooldown,
+      greaterThan(starter.bossDamage / starter.cooldown),
+    );
     expect(ketchup.heatPerShot, lessThan(0.045));
   });
 
@@ -24,8 +26,10 @@ void main() {
     expect(Weapon.goldenSpatula.canClog, isFalse);
     for (final weapon in Weapon.values) {
       if (weapon != Weapon.goldenSpatula) {
-        expect(Weapon.goldenSpatula.burgerAimBonus,
-            greaterThan(weapon.burgerAimBonus));
+        expect(
+          Weapon.goldenSpatula.burgerAimBonus,
+          greaterThan(weapon.burgerAimBonus),
+        );
         expect(Weapon.goldenSpatula.knockback, greaterThan(weapon.knockback));
       }
     }

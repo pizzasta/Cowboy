@@ -1081,8 +1081,8 @@ class YeehawGame extends FlameGame {
     var dy = -CowGait.bob(linda.distance, pace) * m;
     var rot = CowGait.roll(linda.distance, pace) * m;
     // Breathing, always (slow and relaxed: she is not impressed).
-    final lindaBreath = math.sin(realTime * 1.6 +
-        0.18 * math.sin(realTime * 0.43)) * 0.006 * m;
+    final lindaBreath =
+        math.sin(realTime * 1.6 + 0.18 * math.sin(realTime * 0.43)) * 0.006 * m;
     var sy = 1 + lindaBreath;
     sx *= 1 - lindaBreath * 0.35;
     if (linda.mode == LindaMode.chew) {
@@ -3703,7 +3703,11 @@ class YeehawGame extends FlameGame {
       <= 9 => (0.0, 0.98, 0.76, 0.65, 0.0), // sunset, preserve sprite detail
       _ => (0.0, 1.0, 1.0, 1.0, 1.0), // Night Shift
     };
-    final k = 1 - math.exp(-dt * 1.0); // gentle, frame-rate independent lighting crossfade
+    final k =
+        1 -
+        math.exp(
+          -dt * 1.0,
+        ); // gentle, frame-rate independent lighting crossfade
     _skyBright += (bright - _skyBright) * k;
     _skyR += (r - _skyR) * k;
     _skyG += (g - _skyG) * k;
@@ -5425,8 +5429,10 @@ class YeehawGame extends FlameGame {
       final r = switch (t.kind) {
         TargetKind.customer => radius * 0.6,
         TargetKind.salad => radius * 0.85,
-        _ => radius + Tuning.touchSlop +
-            (t.kind.isBurger ? weapon.burgerAimBonus : 0),
+        _ =>
+          radius +
+              Tuning.touchSlop +
+              (t.kind.isBurger ? weapon.burgerAimBonus : 0),
       };
       final distanceSquared = delta.distanceSquared;
       if (distanceSquared > r * r) continue;
@@ -7434,10 +7440,13 @@ class YeehawGame extends FlameGame {
     final a = _trauma * 18 * data.screenShakeScale;
     // Continuous oscillation instead of independent random jumps per frame.
     // Preserve the existing amplitude envelope and screen-shake setting.
-    var dx = a * (0.65 * math.sin(realTime * 83) +
-        0.35 * math.sin(realTime * 137 + 0.7));
-    final dy = a * (0.7 * math.sin(realTime * 71 + 1.2) +
-        0.3 * math.sin(realTime * 113));
+    var dx =
+        a *
+        (0.65 * math.sin(realTime * 83) +
+            0.35 * math.sin(realTime * 137 + 0.7));
+    final dy =
+        a *
+        (0.7 * math.sin(realTime * 71 + 1.2) + 0.3 * math.sin(realTime * 113));
     if (_rhythm > 0) {
       _rhythm = math.max(0, _rhythm - dt);
       dx +=
@@ -7684,7 +7693,12 @@ class YeehawGame extends FlameGame {
 
     _drawImage(canvas, art[_backdropFor(propField.location)], _bgRect);
     if (_bgFade > 0.01 && _prevBackdrop != null) {
-      _drawImage(canvas, art[_prevBackdrop!], _bgRect, opacity: easeInOutCubic(_bgFade));
+      _drawImage(
+        canvas,
+        art[_prevBackdrop!],
+        _bgRect,
+        opacity: easeInOutCubic(_bgFade),
+      );
     }
     if (feverBg > 0.01) {
       _drawImage(canvas, art['bg_fever'], _bgRect, opacity: feverBg);
@@ -7821,7 +7835,9 @@ class YeehawGame extends FlameGame {
     }
     // SUPERSIZED red edge glow
     if (supersized && state != GameState.title) {
-      final pulse = data.reducedFlashing ? 0.55 : 0.55 + 0.25 * math.sin(realTime * 6);
+      final pulse = data.reducedFlashing
+          ? 0.55
+          : 0.55 + 0.25 * math.sin(realTime * 6);
       canvas.drawRect(
         full.deflate(4),
         Paint()
@@ -7892,7 +7908,9 @@ class YeehawGame extends FlameGame {
     BlendMode? blend,
   }) {
     final paint = Paint()
-      ..filterQuality = _effectsTier == 0 ? FilterQuality.low : FilterQuality.medium
+      ..filterQuality = _effectsTier == 0
+          ? FilterQuality.low
+          : FilterQuality.medium
       ..color = Color.fromRGBO(255, 255, 255, opacity.clamp(0.0, 1.0));
     if (tint != null) {
       paint.colorFilter = ColorFilter.mode(tint, BlendMode.modulate);
@@ -8268,7 +8286,8 @@ class YeehawGame extends FlameGame {
       Paint()
         ..color = Color.fromRGBO(30, 14, 4, 0.20 * opacity)
         ..maskFilter = MaskFilter.blur(
-          BlurStyle.normal, (width * 0.045).clamp(1.5, 6.0).toDouble(),
+          BlurStyle.normal,
+          (width * 0.045).clamp(1.5, 6.0).toDouble(),
         ),
     );
     canvas.drawOval(
@@ -8276,7 +8295,8 @@ class YeehawGame extends FlameGame {
       Paint()
         ..color = Color.fromRGBO(24, 12, 5, 0.13 * opacity)
         ..maskFilter = MaskFilter.blur(
-          BlurStyle.normal, (width * 0.018).clamp(0.8, 2.5).toDouble(),
+          BlurStyle.normal,
+          (width * 0.018).clamp(0.8, 2.5).toDouble(),
         ),
     );
   }
@@ -8294,8 +8314,12 @@ class YeehawGame extends FlameGame {
     final shootName = assetFor('patty_shoot');
     final dressed = idleName != 'patty_idle';
     final blinking =
-        !dressed && shootPose <= 0 && _poseBlend < 0.1 &&
-        !clogged && frozen <= 0 && _pattyBlink.closed &&
+        !dressed &&
+        shootPose <= 0 &&
+        _poseBlend < 0.1 &&
+        !clogged &&
+        frozen <= 0 &&
+        _pattyBlink.closed &&
         art.hasCustom('patty_idle_blink');
     final idle = art[blinking ? 'patty_idle_blink' : idleName];
     final shoot = art[shootName];
@@ -8336,12 +8360,14 @@ class YeehawGame extends FlameGame {
         (1 - _poseBlend);
     // Ease into a held stance, rather than continuously rocking like a pendulum.
     // The pivot stays at the boots; no horizontal translation or hitbox change.
-    final stancePhase = math.sin(realTime * 0.37 + 0.4 +
-        0.2 * math.sin(realTime * 0.11));
+    final stancePhase = math.sin(
+      realTime * 0.37 + 0.4 + 0.2 * math.sin(realTime * 0.11),
+    );
     final stance = stancePhase * (1.5 - 0.5 * stancePhase * stancePhase);
     final recoilStillness = 1 - (kick.abs() / 12).clamp(0.0, 1.0);
     final idleWeight = down || clogged || frozen > 0
-        ? 0.0 : (1 - _poseBlend) * MotionPrefs.scale * recoilStillness;
+        ? 0.0
+        : (1 - _poseBlend) * MotionPrefs.scale * recoilStillness;
     canvas.rotate(stance * 0.009 * idleWeight);
     canvas.scale(1 - breathe * 0.35, 1 + breathe);
     Rect rectFor(ui.Image img) => dressed
