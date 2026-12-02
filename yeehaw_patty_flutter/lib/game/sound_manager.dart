@@ -333,7 +333,7 @@ class SoundManager {
     final player = selected;
     _startingVoices.add(player);
     final gain = switch (sfx) {
-      Sfx.revolver => 0.72,
+      Sfx.revolver => 1.0, // the gun must hit harder than the music
       Sfx.casingTink || Sfx.hoofstep || Sfx.wind => 0.42,
       Sfx.burgerSplat || Sfx.propHit => 0.85,
       _ => 0.9,

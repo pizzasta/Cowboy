@@ -24,7 +24,9 @@ void main() {
         for (final greedy in [false, true]) {
           final l = line(cause, blind: blind, greedy: greedy);
           expect(l, isNotEmpty);
-          expect(l.length, lessThan(90), reason: l);
+          // If it needs a comma and a moral, it's too long.
+          expect(l.length, lessThan(40), reason: l);
+          expect(l.contains(','), isFalse, reason: l);
           expect(l.contains('\n'), isFalse);
         }
       }
@@ -37,7 +39,10 @@ void main() {
       line(DeathCause.salad, first: true),
       'There was one salad. She shot it.',
     );
-    expect(line(DeathCause.classic, blind: true), contains('ranch'));
+    expect(
+      line(DeathCause.classic, blind: true).toLowerCase(),
+      contains('ranch'),
+    );
     expect(line(DeathCause.doubleBacon, greedy: true), contains('Supersize'));
     expect(line(DeathCause.customer, thrown: 'thrown_fries'), contains('fry'));
     expect(line(DeathCause.boss), contains("Manager's Special"));

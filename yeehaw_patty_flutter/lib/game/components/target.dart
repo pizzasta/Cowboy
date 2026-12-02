@@ -147,6 +147,9 @@ class Target {
   /// The Pickle Taunt's little hop (px, visual only).
   double hopY = 0;
 
+  /// Run one's single salad: drawn big, slow and gross, under a spotlight.
+  bool theSalad = false;
+
   /// Directional knock-back from a hit that didn't kill it (px), settles
   /// on a spring.
   final Spring knock = Spring(stiffness: 320, damping: 18);

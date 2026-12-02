@@ -934,7 +934,9 @@ class YeehawGame extends FlameGame {
 
   /// Run one: burgers, one salad and a death receipt. Nothing else yet.
   bool get _firstShift =>
-      !data.firstShiftDone && const String.fromEnvironment('YP_DEMO').isEmpty;
+      _demoFirstShift ||
+      (!data.firstShiftDone && const String.fromEnvironment('YP_DEMO').isEmpty);
+  bool _demoFirstShift = false;
 
   /// Run one gets exactly one salad, delivered on purpose.
   bool _firstSaladSent = false;
@@ -1443,9 +1445,11 @@ class YeehawGame extends FlameGame {
   /// letterbox, silence. Used for the beats that matter (the quiet before a
   /// boss, the end of a wave, the first salad) instead of a banner.
   double _breathT = 0;
-  void _breath(double seconds) {
+  double _breathScale = 0.45;
+  void _breath(double seconds, {double scale = 0.45}) {
     if (isFever || gameOverCountdown != null) return;
     _breathT = math.max(_breathT, seconds);
+    _breathScale = scale;
   }
 
   bool get isFever => feverRemaining > 0;
@@ -2116,6 +2120,16 @@ class YeehawGame extends FlameGame {
             kind: TargetKind.miniSlider,
           );
         }
+      case 'firstsalad':
+        // Run one's salad, a second before it arrives (can't die).
+        _demoFirstShift = true;
+        startRun();
+        _beginWave(2);
+        intercom.value = null;
+        banners.clear();
+        waveClock = 5;
+        _demoSoak = true;
+        return;
       case 'taunt':
         // Wave 2, can't die, no banners: watch the Pickle Taunt read.
         startRun();
@@ -3330,7 +3344,9 @@ class YeehawGame extends FlameGame {
         ? 0.18
         : (isHighNoon
               ? Tuning.highNoonTimeScale
-              : (_breathT > 0 ? 0.45 : (tutorialStep == 1 ? 0.5 : 1.0)));
+              : (_breathT > 0
+                    ? _breathScale
+                    : (tutorialStep == 1 ? 0.5 : 1.0)));
     timeScale +=
         (wantScale - timeScale) * math.min(1, dt * (_killCam > 0 ? 20 : 8));
     final gdt = dt * timeScale;
@@ -3473,7 +3489,10 @@ class YeehawGame extends FlameGame {
     _updateHeat(dt);
     if (isHighNoon) {
       highNoonRemaining -= dt;
-      if (highNoonRemaining <= 0) highNoonRemaining = 0;
+      if (highNoonRemaining <= 0) {
+        highNoonRemaining = 0;
+        _quietUntil = realTime + 1.5; // let the quiet land before anyone talks
+      }
     }
     if (isFever) {
       feverRemaining -= dt;
@@ -3729,7 +3748,21 @@ class YeehawGame extends FlameGame {
         _spawn(TargetKind.salad);
         if (targets.where(isSalad).length > before) {
           _firstSaladSent = true;
-          _breath(1.2); // let them see it. Let them decide.
+          // The picture does it: big, slow, gross, under a spotlight, with
+          // the whole world in slow motion while it drifts in. No text.
+          final salad = targets.lastWhere(isSalad);
+          // Start it already on screen near the edge, so the beat lands on
+          // the salad itself and not on empty sky.
+          salad
+            ..theSalad = true
+            // Visibly off: a rotten, olive-brown cast over the fresh art.
+            ..tint = const Color(0xFF5E5A1C)
+            ..tintAmount = 0.42
+            ..x = salad.speed > 0 ? size.x * 0.18 : size.x * 0.82
+            ..speed = salad.speed * 0.55
+            ..amplitude = 4
+            ..frequency = 1.2;
+          _breath(3.0, scale: 0.3);
         }
         return;
       }
@@ -3873,8 +3906,9 @@ class YeehawGame extends FlameGame {
           ..spin = fromLeft ? 9 : -9;
         targets.add(t);
       case TargetKind.salad:
-        // Slow drift right into the tapping lane: maximum bait.
-        final width = w * 0.27;
+        // Slow drift right into the tapping lane: maximum bait. Run one's
+        // single salad is bigger, so nobody can miss it.
+        final width = w * (_firstShift && !_firstSaladSent ? 0.36 : 0.27);
         final img = art['hazard_soggy_salad'];
         final radius = (width + width * img.height / img.width) / 4;
         final lane = _saladLaneY(radius);
@@ -5604,7 +5638,10 @@ class YeehawGame extends FlameGame {
   /// Alvie says something, if she isn't on cooldown and has a fresh line.
   void alvieSay(AlvieMoment moment, {bool force = false}) {
     if (!force &&
-        (_intercomTimer > 0 || _alvieLineT > 0 || _announceBusy > 0)) {
+        (_intercomTimer > 0 ||
+            _alvieLineT > 0 ||
+            _announceBusy > 0 ||
+            _quiet)) {
       return;
     }
     final line = alvie.say(
@@ -5733,74 +5770,32 @@ class YeehawGame extends FlameGame {
     DateTime? time,
     int Function(int max)? pick,
   }) {
-    final roll = pick ?? (int max) => 0;
-    String one(List<String> options) => options[roll(options.length)];
-    final t = time ?? DateTime(2000);
-    final hour = t.hour % 12 == 0 ? 12 : t.hour % 12;
-    final clock =
-        '$hour:${t.minute.toString().padLeft(2, '0')} ${t.hour < 12 ? 'AM' : 'PM'}';
-    final killer = switch (cause) {
-      DeathCause.doubleBacon => 'a Double Bacon Melt',
-      DeathCause.slider => 'a pack of sliders',
-      DeathCause.boss => "the Manager's Special",
-      _ => 'a plain cheeseburger',
-    };
-
+    // One sentence. If it needs a comma and a moral, it's too long.
     // The salad rule is the whole game. It always wins.
     if (cause == DeathCause.salad) {
-      if (firstShift) return 'There was one salad. She shot it.';
-      return one([
-        'Shot a salad, the only thing on the menu that never hurt anybody.',
-        'Shot a salad on her last hat. The desert has one rule.',
-        'Died for a side salad she was never going to eat.',
-      ]);
+      return firstShift
+          ? 'There was one salad. She shot it.'
+          : 'She shot the salad.';
     }
-    // The second salad: the customer.
-    if (cause == DeathCause.shotCustomer) {
-      return one([
-        'Shot a customer. The customer is always right.',
-        'Shot the customer. She did get to speak to the manager.',
-      ]);
-    }
-    // Greed: she said yes to Supersize.
-    if (greedy) {
-      return one([
-        'Said yes to Supersize on Wave $wave. Supersize said yes back.',
-        'Wanted triple gold. Got $killer.',
-      ]);
-    }
+    // The second salad.
+    if (cause == DeathCause.shotCustomer) return 'She shot the customer.';
+    if (greedy) return 'She said yes to Supersize.';
     if (cause == DeathCause.customer) {
       return switch (thrown) {
-        'thrown_fries' =>
-          'Killed by a large fry, thrown by a woman who wanted the manager.',
-        'thrown_bag' => 'Taken out by a paper bag full of complaints.',
-        'thrown_ranch_cup' => 'Hit by a cup of ranch she did not order.',
-        'thrown_receipt' => 'Died of a receipt, thrown in anger, at $clock.',
-        _ => 'The customer is always right. The customer was also throwing things.',
+        'thrown_fries' => 'Killed by a large fry.',
+        'thrown_bag' => 'Killed by a paper bag.',
+        'thrown_ranch_cup' => 'Killed by a cup of ranch.',
+        'thrown_receipt' => 'Killed by a receipt.',
+        _ => 'Killed by a complaint.',
       };
     }
-    // The ranch: she never saw it coming.
-    if (blind) {
-      return one([
-        'Never saw $killer coming. There was ranch on the lens.',
-        'Blinded by ranch, then flattened by $killer.',
-      ]);
-    }
+    if (blind) return 'Ranch on the lens. She never saw it.';
     return switch (cause) {
-      DeathCause.boss => one([
-        "Trampled by the Manager's Special on Wave $wave. It was, in fact, special.",
-        'Ordered the Manager\'s Special. It ordered her.',
-      ]),
-      DeathCause.doubleBacon => one([
-        'Flattened by a Double Bacon Melt. Two patties, zero mercy.',
-        'Run over by a Double Bacon Melt at $clock.',
-      ]),
-      DeathCause.slider => 'Swarmed by sliders. Death by appetizer.',
-      DeathCause.classic => one([
-        'Run over by a plain cheeseburger. Not even a combo.',
-        'Outdrawn by a sesame seed bun at $clock.',
-      ]),
-      _ => 'The drive-thru claimed her at $clock.',
+      DeathCause.boss => "Trampled by the Manager's Special.",
+      DeathCause.doubleBacon => 'Flattened by a Double Bacon Melt.',
+      DeathCause.slider => 'Swarmed by sliders.',
+      DeathCause.classic => 'Run over by a plain cheeseburger.',
+      _ => 'The drive-thru won.',
     };
   }
 
@@ -7016,8 +7011,14 @@ class YeehawGame extends FlameGame {
   final List<(String, String)> _announceQueue = [];
   double _announceBusy = 0;
 
+  /// High Noon is the best quiet in the game: nothing non-essential talks
+  /// during it, or for a beat after it ends.
+  double _quietUntil = 0;
+  bool get _quiet => isHighNoon || realTime < _quietUntil;
+
   void _updateAnnouncements(double dt) {
     if (_announceBusy > 0) _announceBusy -= dt;
+    if (_quiet) return;
     if (_announceBusy <= 0 &&
         _intercomTimer <= 0 &&
         _announceQueue.isNotEmpty) {
@@ -7049,7 +7050,7 @@ class YeehawGame extends FlameGame {
     if (state == GameState.title) {
       toast.value = '$title\n$subtitle';
       _toastTimer = 3;
-    } else if (_announceBusy > 0 || _intercomTimer > 0) {
+    } else if (_announceBusy > 0 || _intercomTimer > 0 || _quiet) {
       final entry = (title, subtitle);
       if (!_announceQueue.contains(entry)) {
         if (_announceQueue.length >= 8) _announceQueue.removeAt(0);
@@ -7433,6 +7434,7 @@ class YeehawGame extends FlameGame {
 
     _drawSidekicks(canvas);
     _drawPatty(canvas);
+    _drawTheSalad(canvas); // its spotlight dims everyone, Patty included
     _drawAlvieBubble(canvas); // on top of Patty
 
     for (final d in dust.where((d) => d.near)) {
@@ -7828,6 +7830,97 @@ class YeehawGame extends FlameGame {
       canvas,
       pony,
       Rect.fromLTWH(w - pw * 0.88, feet - ph + 2, pw, ph),
+    );
+  }
+
+  /// Run one's salad, made unmistakable with pictures only: while the world
+  /// is in slow motion everything else dims under a spotlight, and the salad
+  /// itself is visibly rotten (stink lines, a cloud of flies, a drip).
+  void _drawTheSalad(Canvas canvas) {
+    Target? s;
+    for (final t in targets) {
+      if (t.theSalad && !t.dead) s = t;
+    }
+    if (s == null) return;
+    final c = Offset(s.x + s.swirlX, s.y + s.swirlY);
+    final r = s.baseWidth * s.scale * 0.5;
+    // Spotlight: the rest of the screen drops into shadow during the beat.
+    final spot = (_breathT / 0.6).clamp(0.0, 1.0);
+    if (spot > 0.01) {
+      final screen = Offset.zero & Size(size.x, size.y);
+      canvas.drawRect(
+        screen,
+        Paint()
+          ..shader = ui.Gradient.radial(
+            c,
+            r * 4,
+            [
+              const Color(0x00000000),
+              const Color(0x00000000),
+              Color.fromRGBO(0, 0, 0, 0.7 * spot),
+            ],
+            [0, 0.38, 1],
+          ),
+      );
+      // Redraw it on top so the dimming never touches the salad.
+      s.render(canvas, art[s.asset]);
+    }
+    final m = MotionPrefs.scale;
+    // Stink lines: wavy, sickly green, rising off it.
+    final stink = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3
+      ..strokeCap = StrokeCap.round;
+    for (var i = 0; i < 3; i++) {
+      final k = ((realTime * 0.6 + i / 3) % 1);
+      final x0 = c.dx + (i - 1) * r * 0.55;
+      final path = Path()..moveTo(x0, c.dy - r * 0.6);
+      for (var j = 1; j <= 6; j++) {
+        final y = c.dy - r * 0.6 - j * r * 0.16 - k * r * 0.5;
+        path.lineTo(
+          x0 + math.sin(j * 1.4 + realTime * 4 + i) * 7 * (0.4 + m),
+          y,
+        );
+      }
+      stink.color = Color.fromRGBO(120, 150, 40, 0.75 * (1 - k));
+      canvas.drawPath(path, stink);
+    }
+    // Flies: little dark buzzing dots with blurry wings.
+    final fly = Paint()..color = const Color(0xE6151515);
+    final wing = Paint()..color = const Color(0x99E8F0FF);
+    for (var i = 0; i < 7; i++) {
+      final a = realTime * (3.1 + i * 0.7) + i * 1.7;
+      final p =
+          c +
+          Offset(
+            math.cos(a) * r * (0.75 + 0.2 * math.sin(realTime * 7 + i)),
+            -r * 0.35 + math.sin(a * 1.3) * r * 0.45,
+          );
+      canvas.drawCircle(p, 4.5, fly);
+      final flap = math.sin(realTime * 60 + i).abs() * 3 + 1;
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: p + const Offset(-2, -3),
+          width: 5,
+          height: flap,
+        ),
+        wing,
+      );
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: p + const Offset(2, -3),
+          width: 5,
+          height: flap,
+        ),
+        wing,
+      );
+    }
+    // A slow, gross drip of dressing off the bottom.
+    final d = (realTime * 0.8) % 1;
+    canvas.drawCircle(
+      Offset(c.dx + r * 0.2, c.dy + r * 0.45 + d * r * 0.6),
+      4 * (1 - d * 0.5),
+      Paint()..color = Color.fromRGBO(205, 210, 150, 0.85 * (1 - d)),
     );
   }
 
