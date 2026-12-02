@@ -1081,7 +1081,10 @@ class YeehawGame extends FlameGame {
     var dy = -CowGait.bob(linda.distance, pace) * m;
     var rot = CowGait.roll(linda.distance, pace) * m;
     // Breathing, always (slow and relaxed: she is not impressed).
-    var sy = 1 + math.sin(realTime * 1.6) * 0.008 * m;
+    final lindaBreath = math.sin(realTime * 1.6 +
+        0.18 * math.sin(realTime * 0.43)) * 0.006 * m;
+    var sy = 1 + lindaBreath;
+    sx *= 1 - lindaBreath * 0.35;
     if (linda.mode == LindaMode.chew) {
       // Small jaw movements: a quick, uneven chew rhythm.
       final chew = math.sin(realTime * 9) * 0.5 + math.sin(realTime * 13) * 0.5;
@@ -8060,7 +8063,7 @@ class YeehawGame extends FlameGame {
     );
     final hop = math.sin(_alvieBounce * math.pi) * 10;
     canvas.translate(0, -hop + math.min(0, startle));
-    // Breathing: slow and deep asleep, quicker awake; anchored at his feet.
+    // Breathing: slow and deep asleep, quicker awake; anchored at her feet.
     final breathe =
         (math.sin(realTime * (asleep ? 1.4 : 2.4)) * 0.8 +
             math.sin(realTime * (asleep ? 0.5 : 0.9) + 0.7) * 0.2) *
@@ -8309,9 +8312,9 @@ class YeehawGame extends FlameGame {
     // Two unrelated rhythms so it never reads as a metronome, plus a slow
     // weight shift from boot to boot.
     final breathe =
-        (math.sin(realTime * 2.1) * 0.75 +
-            math.sin(realTime * 0.83 + 1.7) * 0.25) *
-        0.008 *
+        (math.sin(realTime * 2.1 + 0.22 * math.sin(realTime * 0.43)) * 0.85 +
+            math.sin(realTime * 4.2 + 0.4) * 0.15) *
+        0.006 *
         MotionPrefs.scale *
         (1 - _poseBlend);
     canvas.rotate(
@@ -8320,7 +8323,7 @@ class YeehawGame extends FlameGame {
           MotionPrefs.scale *
           (1 - _poseBlend),
     );
-    canvas.scale(1 - breathe * 0.5, 1 + breathe);
+    canvas.scale(1 - breathe * 0.35, 1 + breathe);
     Rect rectFor(ui.Image img) => dressed
         // Outfit art keeps its own width (arms and guns spread wider).
         ? Rect.fromLTWH(
