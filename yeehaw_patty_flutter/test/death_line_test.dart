@@ -42,6 +42,14 @@ void main() {
     expect(line(DeathCause.customer, thrown: 'thrown_fries'), contains('fry'));
     expect(line(DeathCause.boss), contains("Manager's Special"));
     expect(line(DeathCause.slider), contains('sliders'));
+    expect(line(DeathCause.shotCustomer), contains('customer'));
+  });
+
+  test('the customer is the second salad: it beats greed and ranch too', () {
+    expect(
+      line(DeathCause.shotCustomer, blind: true, greedy: true),
+      contains('customer'),
+    );
   });
 
   test('the salad rule always wins', () {

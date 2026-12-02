@@ -18,6 +18,7 @@ enum AlvieMoment {
   linda,
   ufo,
   vending,
+  customerShot,
 }
 
 /// Alvie the Cat's deadpan running commentary.
@@ -86,6 +87,7 @@ class AlvieDialogue {
       'Mrrrow. Yeehaw.',
     ],
     AlvieMoment.saladShot: [
+      'Really? A salad?',
       'That was the healthy option.',
       'Corporate will hear about this.',
       'You shot a vegetable. On purpose?',
@@ -125,6 +127,11 @@ class AlvieDialogue {
       'They can keep that one.',
       "I'm not filing that report.",
       'Even the aliens want a refund.',
+    ],
+    AlvieMoment.customerShot: [
+      'Really? A customer?',
+      'The customer is always right. Even now.',
+      "She's going to want your manager. That's me.",
     ],
     AlvieMoment.vending: [
       'That thing has been broken for years.',

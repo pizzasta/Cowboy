@@ -55,7 +55,6 @@ class Tuning {
   // The Angry Customer
   static const int customerThrows = 14;
   static const int complaintsPerHat = 4;
-  static const int customerPenalty = 100;
   static const int customerBaseGold = 20;
   static const int customerCalmBonusGold = 30;
 
@@ -94,7 +93,7 @@ class Tuning {
   static const double tauntApexSpeed = 60;
 
   /// Burgers drift in slow motion while taunting (1 = normal speed).
-  static const double tauntHang = 0.35;
+  static const double tauntHang = 0.0; // a full stop: the pause has to read
   static const int pettyCritMultiplier = 2;
   static const int pettyCritGold = 3;
 
