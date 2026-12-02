@@ -3522,7 +3522,7 @@ class YeehawGame extends FlameGame {
       _poseBlend,
       shootPose > 0 ? 1 : 0,
       dt,
-      shootPose > 0 ? 0.018 : 0.07,
+      shootPose > 0 ? 0.018 : 0.085,
     );
     _pattyKick.update(dt);
     _pattyBlink.update(dt);
@@ -3538,8 +3538,8 @@ class YeehawGame extends FlameGame {
       dt,
       0.35,
     );
-    _aim += (_aimTarget - _aim) * math.min(1, dt * 30);
-    _aimTarget *= math.max(0, 1 - dt * 4);
+    _aim = approach(_aim, _aimTarget, dt, 1 / 30);
+    _aimTarget *= math.exp(-dt * 4);
     if (frozen > 0) frozen = math.max(0, frozen - dt);
     // Counts down only during active play (paused time doesn't use it up).
     if (_freezeImmune > 0) _freezeImmune = math.max(0, _freezeImmune - dt);
@@ -3703,7 +3703,7 @@ class YeehawGame extends FlameGame {
       <= 9 => (0.0, 0.98, 0.76, 0.65, 0.0), // sunset, preserve sprite detail
       _ => (0.0, 1.0, 1.0, 1.0, 1.0), // Night Shift
     };
-    final k = 1 - math.exp(-dt * 1.2); // frame-rate independent crossfade
+    final k = 1 - math.exp(-dt * 1.0); // gentle, frame-rate independent lighting crossfade
     _skyBright += (bright - _skyBright) * k;
     _skyR += (r - _skyR) * k;
     _skyG += (g - _skyG) * k;
@@ -7684,7 +7684,7 @@ class YeehawGame extends FlameGame {
 
     _drawImage(canvas, art[_backdropFor(propField.location)], _bgRect);
     if (_bgFade > 0.01 && _prevBackdrop != null) {
-      _drawImage(canvas, art[_prevBackdrop!], _bgRect, opacity: _bgFade);
+      _drawImage(canvas, art[_prevBackdrop!], _bgRect, opacity: easeInOutCubic(_bgFade));
     }
     if (feverBg > 0.01) {
       _drawImage(canvas, art['bg_fever'], _bgRect, opacity: feverBg);
@@ -7708,7 +7708,8 @@ class YeehawGame extends FlameGame {
     _drawVending(canvas); // in front of the scenery
 
     final dot = art['soft_dot'];
-    for (final d in dust.where((d) => !d.near)) {
+    for (final d in dust) {
+      if (d.near) continue;
       _drawImage(
         canvas,
         dot,
@@ -7749,7 +7750,8 @@ class YeehawGame extends FlameGame {
     _drawTheSalad(canvas); // its spotlight dims everyone, Patty included
     _drawAlvieBubble(canvas); // on top of Patty
 
-    for (final d in dust.where((d) => d.near)) {
+    for (final d in dust) {
+      if (!d.near) continue;
       _drawImage(
         canvas,
         dot,
@@ -7819,7 +7821,7 @@ class YeehawGame extends FlameGame {
     }
     // SUPERSIZED red edge glow
     if (supersized && state != GameState.title) {
-      final pulse = 0.55 + 0.25 * math.sin(realTime * 6);
+      final pulse = data.reducedFlashing ? 0.55 : 0.55 + 0.25 * math.sin(realTime * 6);
       canvas.drawRect(
         full.deflate(4),
         Paint()
@@ -7890,7 +7892,7 @@ class YeehawGame extends FlameGame {
     BlendMode? blend,
   }) {
     final paint = Paint()
-      ..filterQuality = FilterQuality.medium
+      ..filterQuality = _effectsTier == 0 ? FilterQuality.low : FilterQuality.medium
       ..color = Color.fromRGBO(255, 255, 255, opacity.clamp(0.0, 1.0));
     if (tint != null) {
       paint.colorFilter = ColorFilter.mode(tint, BlendMode.modulate);
@@ -8292,7 +8294,9 @@ class YeehawGame extends FlameGame {
     final shootName = assetFor('patty_shoot');
     final dressed = idleName != 'patty_idle';
     final blinking =
-        !dressed && _pattyBlink.closed && art.hasCustom('patty_idle_blink');
+        !dressed && shootPose <= 0 && _poseBlend < 0.1 &&
+        !clogged && frozen <= 0 && _pattyBlink.closed &&
+        art.hasCustom('patty_idle_blink');
     final idle = art[blinking ? 'patty_idle_blink' : idleName];
     final shoot = art[shootName];
     final pw = pattyWidth;
@@ -8423,7 +8427,7 @@ class YeehawGame extends FlameGame {
         Rect.fromLTWH(safeArea.left + 8, top - 8, hudWidth, 108),
         const Radius.circular(12),
       ),
-      Paint()..color = const Color(0x661A120A),
+      Paint()..color = const Color(0x801A120A),
     );
     // Weathered wanted-board scoreboard: rattles and drops dust on damage / boss kills.
     final board = art['sign_score'];
@@ -8732,7 +8736,7 @@ class YeehawGame extends FlameGame {
           ..strokeWidth = 3
           ..color = const Color(0xFFD9A83A),
       );
-      final jitter = Offset(rand(-1, 1), rand(-0.5, 0.5));
+      final jitter = Offset.zero; // keep instructional text stable and readable
       GameText.draw(
         canvas,
         tutorialText!,
