@@ -2898,7 +2898,8 @@ class YeehawGame extends FlameGame {
 
   /// Angry Customer on 5 and 9 (and even endless waves); Triple-Decker otherwise.
   bool get _customerWave =>
-      !_firstShift && wave > finalWave ? wave.isEven : (wave == 5 || wave == 9);
+      !_firstShift &&
+      (wave > finalWave ? wave.isEven : (wave == 5 || wave == 9));
 
   int get _bossHp => switch (wave) {
     3 => 12,
@@ -3721,9 +3722,16 @@ class YeehawGame extends FlameGame {
     if (_firstShift) {
       // One salad, on Wave 2, once things are rolling: the whole lesson.
       if (!_firstSaladSent && wave >= 2 && waveClock > 6) {
-        _firstSaladSent = true;
-        _breath(1.2); // let them see it. Let them decide.
-        return _spawn(TargetKind.salad);
+        // _spawn falls back to a burger when no clear lane exists, so the
+        // salad only counts as sent once it's actually on screen.
+        bool isSalad(Target t) => !t.dead && t.kind == TargetKind.salad;
+        final before = targets.where(isSalad).length;
+        _spawn(TargetKind.salad);
+        if (targets.where(isSalad).length > before) {
+          _firstSaladSent = true;
+          _breath(1.2); // let them see it. Let them decide.
+        }
+        return;
       }
       if (wave >= 3 && _rng.nextDouble() < 0.2) {
         return _spawn(TargetKind.doubleBacon);
