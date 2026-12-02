@@ -3586,11 +3586,11 @@ class YeehawGame extends FlameGame {
         : wave;
     final (bright, r, g, b, night) = switch (w) {
       <= 3 => (0.16, 1.0, 1.0, 1.0, 0.0), // bright, dusty High Noon
-      <= 6 => (0.0, 1.0, 0.86, 0.62, 0.0), // warm Golden Hour
-      <= 9 => (0.0, 0.92, 0.52, 0.42, 0.0), // deep blood-orange Sunset
+      <= 6 => (0.0, 1.0, 0.92, 0.78, 0.0), // warm Golden Hour
+      <= 9 => (0.0, 0.98, 0.76, 0.65, 0.0), // sunset, preserve sprite detail
       _ => (0.0, 1.0, 1.0, 1.0, 1.0), // Night Shift
     };
-    final k = math.min(1.0, dt * 1.2); // ~2 second crossfade
+    final k = 1 - math.exp(-dt * 1.2); // frame-rate independent crossfade
     _skyBright += (bright - _skyBright) * k;
     _skyR += (r - _skyR) * k;
     _skyG += (g - _skyG) * k;
@@ -8047,10 +8047,16 @@ class YeehawGame extends FlameGame {
 
   /// A soft contact shadow so characters sit on the ground.
   void _contactShadow(Canvas canvas, Offset at, double width, {double a = 1}) {
+    final warmth = ((1 - _skyB) * (1 - feverBg)).clamp(0.0, 1.0);
+    final night = (_skyNight * (1 - feverBg)).clamp(0.0, 1.0);
     canvas.drawOval(
-      Rect.fromCenter(center: at, width: width, height: width * 0.16),
+      Rect.fromCenter(
+        center: at + Offset(width * warmth * 0.12, 0),
+        width: width * (1 + warmth * 0.35),
+        height: width * (0.16 + warmth * 0.035),
+      ),
       Paint()
-        ..color = Color.fromRGBO(30, 14, 4, 0.28 * a)
+        ..color = Color.fromRGBO(30, 14, 4, (0.28 * a * (1 - night * 0.3)).clamp(0.0, 1.0))
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
     );
   }
