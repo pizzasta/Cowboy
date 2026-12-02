@@ -149,8 +149,11 @@ class YeehawGame extends FlameGame {
     if (!_inAction || gameOverCountdown != null) return;
     _vendingJiggle = math.max(0.0, _vendingJiggle - dt);
     _vendRock.update(dt);
-    final floor = _vendingRect.bottom - 4;
-    _vendDrops.removeWhere((d) => !d.update(dt, floor));
+    if (_vendDrops.isNotEmpty) {
+      // Drops only exist once the machine (and its art) has appeared.
+      final floor = _vendingRect.bottom - 4;
+      _vendDrops.removeWhere((d) => !d.update(dt, floor));
+    }
     _vendingTime = math.max(0.0, _vendingTime - dt);
     if (_vendingShowing && _rng.nextDouble() < dt * 0.6) {
       // An occasional spark from the coin slot.
@@ -1073,7 +1076,7 @@ class YeehawGame extends FlameGame {
       // Real walk frames, if supplied, are used in time with her legs.
       var name = _lindaAsset;
       if (!_lindaFever && !linda.sunglasses) {
-        if (pace > 0.15 && art.hasCustom('encounter_linda_walk_1')) {
+        if (pace > 0.15 && _lindaWalkFrames) {
           name = 'encounter_linda_walk_${CowGait.frame(linda.distance) + 1}';
         } else if (_lindaBlink.closed &&
             art.hasCustom('encounter_linda_blink')) {
@@ -1472,6 +1475,13 @@ class YeehawGame extends FlameGame {
   double _lastShotX = 0;
   late final Blinker _alvieBlink = Blinker(_rng.nextDouble);
   late final Blinker _lindaBlink = Blinker(_rng.nextDouble);
+
+  /// The walk cycle only switches on when all four frames loaded.
+  bool get _lindaWalkFrames =>
+      art.hasCustom('encounter_linda_walk_1') &&
+      art.hasCustom('encounter_linda_walk_2') &&
+      art.hasCustom('encounter_linda_walk_3') &&
+      art.hasCustom('encounter_linda_walk_4');
 
   void _alvieStartled([double strength = 1]) {
     _alvieStartle.impulse(-28 * strength * (0.5 + 0.5 * MotionPrefs.scale));
