@@ -180,11 +180,21 @@ class Popup {
     this.size = 24,
     this.font = GameText.western,
   });
-  final String text;
-  final double x, y, size;
-  final Color color;
-  final String font;
+  String text;
+  double x, y, size;
+  Color color;
+  String font;
   double age = 0;
+
+  void reset(String text, double x, double y, {Color color = const Color(0xFFFFFFFF), double size = 24, String font = GameText.western}) {
+    this.text = text;
+    this.x = x;
+    this.y = y;
+    this.color = color;
+    this.size = size;
+    this.font = font;
+    age = 0;
+  }
 
   bool update(double dt) {
     age += dt;
@@ -305,14 +315,24 @@ class Tracer {
     this.sag = 0,
     this.life = 0.09,
   });
-  final Offset from, to;
-  final Color color;
-  final double width;
+  Offset from, to;
+  Color color;
+  double width;
 
   /// Gravity droop (the Mustard Repeater's messy squeeze-bottle arcs).
-  final double sag;
-  final double life;
+  double sag;
+  double life;
   double age = 0;
+  void reset(Offset from, Offset to, Color color, double width, {double sag = 0, double life = 0.09}) {
+    this.from = from;
+    this.to = to;
+    this.color = color;
+    this.width = width;
+    this.sag = sag;
+    this.life = life;
+    age = 0;
+  }
+
   bool update(double dt) => (age += dt) < life;
   void render(Canvas canvas) {
     final paint = Paint()
@@ -432,11 +452,20 @@ class HatFlight {
 class MuzzleFlash {
   MuzzleFlash(this.image, this.at, this.size, this.color)
     : rotation = rand(0, math.pi * 2);
-  final ui.Image image;
-  final Offset at;
-  final double size, rotation;
-  final Color color;
+  ui.Image image;
+  Offset at;
+  double size, rotation;
+  Color color;
   double age = 0;
+  void reset(ui.Image image, Offset at, double size, Color color) {
+    this.image = image;
+    this.at = at;
+    this.size = size;
+    this.color = color;
+    age = 0;
+    rotation = rand(0, math.pi * 2);
+  }
+
   bool update(double dt) => (age += dt) < 0.09;
   void render(Canvas canvas) {
     final t = age / 0.09;
