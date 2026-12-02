@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'daily_special.dart';
+import 'employee_career.dart';
 import 'save_manager.dart';
 import 'shift_modifiers.dart';
 
@@ -712,7 +713,11 @@ class GameData extends ChangeNotifier {
   }
 
   /// Banks a finished run. Returns true on a new high score.
+  String get employeeRank => EmployeeCareer.rank(stat(Stat.burgersBlasted));
+  String get lastEmployeeReview => save.getString('yp.lastEmployeeReview') ?? 'NO REVIEW YET';
+
   bool recordRun({required int score, required int gold, int wave = 0}) {
+    save.setString('yp.lastEmployeeReview', EmployeeCareer.review(score, wave));
     _advanceDaily(4, score, best: true);
     save.recordShiftScore(wave > 10 ? 'night' : 'day', score);
     greasyGold += gold < 0 ? 0 : gold;
