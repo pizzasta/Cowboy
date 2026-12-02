@@ -252,12 +252,11 @@ class Popup {
   }
 
   void render(Canvas canvas) {
-    final pop = age < 0.1 ? 0.6 + 4.8 * age : 1.0;
-    final opacity = age < 0.45
-        ? 1.0
-        : (1 - (age - 0.45) / 0.35).clamp(0.0, 1.0);
+    final pop = 1 - 0.3 * (1 - easeOutCubic(age / 0.1)) * MotionPrefs.scale;
+    final fade = ((age - 0.45) / 0.35).clamp(0.0, 1.0);
+    final opacity = 1 - fade * fade * (3 - 2 * fade);
     canvas.save();
-    canvas.translate(x, y - 80 * age);
+    canvas.translate(x, y - 64 * easeOutCubic(age / 0.8) * MotionPrefs.scale);
     canvas.scale(pop);
     GameText.draw(
       canvas,
