@@ -1777,6 +1777,7 @@ class YeehawGame extends FlameGame {
   /// Everything a run touches, back to factory settings. Used by RIDE AGAIN,
   /// MENU and CASH OUT so nothing leaks from one run into the next.
   void _resetRunState() {
+    GameText.clearCache();
     _announceQueue.clear();
     _dustQueue.clear();
     _chainQueue.clear();
@@ -1980,6 +1981,7 @@ class YeehawGame extends FlameGame {
         sound.suspend();
         _backgrounded = true;
         pauseEngine();
+        GameText.clearCache();
       case AppLifecycleState.resumed:
         _backgrounded = false;
         _idleVisualTime = 0;
