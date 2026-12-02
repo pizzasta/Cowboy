@@ -105,6 +105,9 @@ void main() {
         for (var f = 0; f < 30; f++) {
           game.update(1 / 20);
         }
+        // Clear whatever the wave spawned meanwhile: a burger that drifts
+        // over the salad would (correctly) win the tap and hide the rule.
+        game.targets.clear();
         final at = game.debugPlaceSalad();
         game.pointerDown(at, pointer: 1);
         game.pointerUp(at, pointer: 1);
