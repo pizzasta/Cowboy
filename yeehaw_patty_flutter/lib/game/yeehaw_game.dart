@@ -8321,10 +8321,10 @@ class YeehawGame extends FlameGame {
     // The pivot stays at the boots; no horizontal translation or hitbox change.
     final stancePhase = math.sin(realTime * 0.37 + 0.4 +
         0.2 * math.sin(realTime * 0.11));
-    final stance = stancePhase.sign *
-        easeOutCubic(stancePhase.abs());
+    final stance = stancePhase * (1.5 - 0.5 * stancePhase * stancePhase);
+    final recoilStillness = 1 - (kick.abs() / 12).clamp(0.0, 1.0);
     final idleWeight = down || clogged || frozen > 0
-        ? 0.0 : (1 - _poseBlend) * MotionPrefs.scale;
+        ? 0.0 : (1 - _poseBlend) * MotionPrefs.scale * recoilStillness;
     canvas.rotate(stance * 0.009 * idleWeight);
     canvas.scale(1 - breathe * 0.35, 1 + breathe);
     Rect rectFor(ui.Image img) => dressed
