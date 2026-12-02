@@ -11,6 +11,14 @@ class GameText {
   static const receipt = 'CourierPrime';
 
   static const _cacheLimit = 128;
+
+  /// Release native paragraph resources between runs or on memory pressure.
+  static void clearCache() {
+    for (final painter in _cache.values) {
+      painter.dispose();
+    }
+    _cache.clear();
+  }
   static final _cache = <(String, double, Color, String, TextAnchor, double, bool), TextPainter>{};
 
   static Size draw(
