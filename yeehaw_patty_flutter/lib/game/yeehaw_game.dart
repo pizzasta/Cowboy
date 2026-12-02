@@ -5162,18 +5162,26 @@ class YeehawGame extends FlameGame {
       return;
     }
 
+    // Presentation only: preserve cooldowns, damage and economy.
+    final (shotGain, pitchScale, poseDuration, recoil) = switch (weapon) {
+      Weapon.rustySixShooter => (0.9, 1.0, 0.10, 9.0),
+      Weapon.ketchupCannon => (1.0, 0.86, 0.14, 13.0),
+      Weapon.mustardRepeater => (0.76, 1.12, 0.075, 5.5),
+      Weapon.goldenSpatula => (0.95, 0.94, 0.13, 11.0),
+      _ => (0.9, 1.0, 0.10, 9.0),
+    };
     sound.play(
       weapon == Weapon.goldenSpatula ? Sfx.spatulaClang : Sfx.revolver,
-      volume: 0.9,
-      rate: weapon.soundRate,
+      volume: shotGain,
+      rate: weapon.soundRate * pitchScale,
     );
     haptics.shot(weapon);
-    shootPose = 0.1;
+    shootPose = poseDuration;
     final chest = Offset(size.x / 2, _pattyFeet - _pattyHeight * 0.6);
     _aimTarget = math
         .atan2(p.dx - chest.dx, chest.dy - p.dy)
         .clamp(-0.14, 0.14);
-    _pattyKick.impulse(9 * (0.6 + 0.4 * MotionPrefs.scale));
+    _pattyKick.impulse(recoil * MotionPrefs.scale);
     final m = muzzle;
     flashes.add(
       _obtainMuzzleFlash(
