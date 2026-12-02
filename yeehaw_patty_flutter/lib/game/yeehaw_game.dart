@@ -969,6 +969,15 @@ class YeehawGame extends FlameGame {
   double _lastHazard = -100;
   Offset? _pendingTapAt;
   double _pendingTapTime = 0, _pendingTapTravel = 0;
+  final Stopwatch _gestureClock = Stopwatch()..start();
+  int? _activePointer;
+
+  void pointerCancel({int? pointer}) {
+    if (pointer != null && pointer != _activePointer) return;
+    _activePointer = null;
+    _pendingTapAt = null;
+    _pendingTapTravel = 0;
+  }
   int saladsThisWave = 0;
   bool _demoAutoFire = false; // demo mode only (store screenshots)
   bool _demoSoak = false; // demo: hands-free full playthrough (QA)
@@ -1778,6 +1787,7 @@ class YeehawGame extends FlameGame {
   /// MENU and CASH OUT so nothing leaks from one run into the next.
   void _resetRunState() {
     GameText.clearCache();
+    pointerCancel();
     _announceQueue.clear();
     _dustQueue.clear();
     _chainQueue.clear();
@@ -1946,7 +1956,7 @@ class YeehawGame extends FlameGame {
   void pause() {
     if (!_inRun) return;
     _resumeTo = state;
-    _pendingTapAt = null;
+    pointerCancel();
     _enter(GameState.paused);
   }
 
@@ -1979,6 +1989,7 @@ class YeehawGame extends FlameGame {
         pause();
         _stopShakeSensor();
         sound.suspend();
+        pointerCancel();
         _backgrounded = true;
         pauseEngine();
         GameText.clearCache();
@@ -3839,7 +3850,12 @@ class YeehawGame extends FlameGame {
   // Input (from the Flutter Listener in main.dart)
   // ------------------------------------------------------------------
 
-  void pointerDown(Offset p) {
+  void pointerDown(Offset p, {int? pointer}) {
+    if (_backgrounded) return;
+    if (pointer != null) {
+      if (_activePointer != null) return;
+      _activePointer = pointer;
+    }
     if (_alvieRect.contains(p) && _canPetAlvie) {
       _petAlvie();
       return;
@@ -3855,18 +3871,20 @@ class YeehawGame extends FlameGame {
       // Gesture priority: with ranch on the lens, a touch only becomes a shot
       // if it lifts quickly without moving. Swipes ONLY scrub.
       _pendingTapAt = p;
-      _pendingTapTime = realTime;
+      _pendingTapTime = _gestureClock.elapsedMicroseconds / 1000000;
       _pendingTapTravel = 0;
       return;
     }
     if (!_tapVending(p) && !_tapLinda(p) && !_tapRareWitness(p)) _fire(p);
   }
 
-  void pointerUp(Offset p) {
+  void pointerUp(Offset p, {int? pointer}) {
+    if (pointer != null && pointer != _activePointer) return;
+    _activePointer = null;
     final tap = _pendingTapAt;
     _pendingTapAt = null;
     if (tap == null || !_inRun || gameOverCountdown != null) return;
-    final quick = _pendingTapTravel < 12 && realTime - _pendingTapTime < 0.3;
+    final quick = _pendingTapTravel < 12 && _gestureClock.elapsedMicroseconds / 1000000 - _pendingTapTime < 0.3;
     final onRanch = ranchGlobs.any((g) => g.opacity > 0.1 && g.contains(tap));
     if (quick &&
         !onRanch &&
@@ -3878,7 +3896,8 @@ class YeehawGame extends FlameGame {
   }
 
   /// Windshield-wiper your thumb across the ranch to clear it.
-  void pointerMove(Offset p, Offset delta) {
+  void pointerMove(Offset p, Offset delta, {int? pointer}) {
+    if (pointer != null && pointer != _activePointer) return;
     if (!_inRun) return;
     _pendingTapTravel += delta.distance;
     if (ranchGlobs.isEmpty) return;
