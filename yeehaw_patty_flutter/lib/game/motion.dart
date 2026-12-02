@@ -93,6 +93,16 @@ double easeInOutCubicSlope(double t) {
   return t < 0.5 ? 12 * t * t : 3 * math.pow(-2 * t + 2, 2).toDouble();
 }
 
+/// Continuous landing compression centered on the stride boundary.
+/// Both ends of the cycle meet at the same pose, avoiding a one-frame snap.
+double landingPulse(double cycle, double width) {
+  final phase = cycle % 1.0;
+  // Brief compression on contact, followed by a longer recovery.
+  final distance = phase < 0.5 ? phase : (1 - phase) * 2;
+  final t = (1 - distance / width).clamp(0.0, 1.0).toDouble();
+  return t * t * (3 - 2 * t);
+}
+
 /// One frame of an enemy's gait: added on top of its path.
 class GaitPose {
   const GaitPose({this.lift = 0, this.stretch = 1, this.tilt = 0});
@@ -127,20 +137,23 @@ GaitPose roadGait(
       final cycle = (age * 1.15 * rate + phase) % 1.0;
       // Hop shape: quick off the ground, slow over the top, drops hard.
       final hop = math.sin(math.pi * math.pow(cycle, 0.8));
-      final landing = cycle < 0.16 ? 1 - cycle / 0.16 : 0.0;
+      final landing = landingPulse(cycle, 0.20);
+      // A small delayed rebound after compression, without moving the path.
+      final rebound = math.sin(math.pi *
+          ((cycle - 0.12) / 0.24).clamp(0.0, 1.0));
       return GaitPose(
         lift: hop * 14 * near * m,
-        stretch: 1 - 0.06 * landing * m + 0.02 * hop * m,
+        stretch: 1 - 0.06 * landing * m + (0.02 * hop + 0.012 * rebound) * m,
         tilt: math.sin(cycle * math.pi * 2) * 0.03 * m,
       );
     case TargetKind.boss:
       // Deliberate, earth-shaking steps.
       final cycle = (age * 0.8 * rate + phase) % 1.0;
       final step = math.sin(math.pi * cycle);
-      final landing = cycle < 0.12 ? 1 - cycle / 0.12 : 0.0;
+      final landing = landingPulse(cycle, 0.17);
       return GaitPose(
         lift: step * 8 * near * m,
-        stretch: 1 - 0.04 * landing * m,
+        stretch: 1 - 0.05 * landing * m + 0.008 * step * m,
         tilt: math.sin(cycle * math.pi * 2) * 0.025 * m,
       );
     case TargetKind.ninetyNine:
@@ -152,8 +165,11 @@ GaitPose roadGait(
       final hop = skip ? 0.0 : math.sin(math.pi * cycle);
       return GaitPose(
         lift: hop * 7 * near * m,
-        stretch: 1 + 0.04 * hop * m - (cycle < 0.1 && !skip ? 0.04 * m : 0),
-        tilt: (_hash(t.floor() * 3 + 1) - 0.5) * 0.2 * m,
+        stretch: 1 + 0.04 * hop * m -
+            (skip ? 0.0 : 0.025 * math.sin(math.pi * cycle) *
+                landingPulse(cycle, 0.28) * m),
+        tilt: (_hash(t.floor() * 3 + 1) - 0.5) * 0.2 *
+            math.sin(math.pi * cycle) * m,
       );
     default:
       // Classic: energetic but uneven, never a metronome.
@@ -161,7 +177,7 @@ GaitPose roadGait(
       final cycle = t % 1.0;
       final height = 0.65 + 0.35 * _hash(t.floor() + (phase * 53).floor());
       final hop = math.sin(math.pi * cycle) * height;
-      final landing = cycle < 0.1 ? 1 - cycle / 0.1 : 0.0;
+      final landing = landingPulse(cycle, 0.11);
       return GaitPose(
         lift: hop * 9 * near * m,
         stretch: 1 + 0.035 * hop * m - 0.04 * landing * m,
