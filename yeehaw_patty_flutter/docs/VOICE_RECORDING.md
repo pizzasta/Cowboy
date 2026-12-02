@@ -1,6 +1,6 @@
 # Voice recording kit
 
-Eight short lines, about 15 minutes with a phone. They're what make clips funny, so it's worth a few takes each.
+Six lines that matter (plus two extras), about 10 minutes with a phone. They're what make clips funny, so it's worth a few takes each.
 
 ## How to record
 
@@ -19,22 +19,24 @@ The second word is the file name from the table. The script cleans it up and sav
 
 ## The lines
 
-### Needed (silent until recorded)
+A silent comedy doesn't get a 10. Record these six first: the four punchlines plus the two clip-spreaders. Each one plays at its moment, and the music dips under it automatically so the line always lands.
 
-| File | Who | Line | Delivery |
-|---|---|---|---|
-| `vo_patty_yeehaw` | Patty | "YEE-HAW!" | Pure joy, a war cry. Stretch the "HAAAW". |
-| `vo_patty_eat_mustard` | Patty | "EAT MUSTARD, YOU PATTY!" | Unhinged, like it's the best line she's ever thought of. |
-| `vo_karen_manager` | Karen | "I WANT TO SPEAK TO THE FRONTIER MANAGER!" | Shrill and self-important. Lean on "FRONTIER". |
-| `vo_karen_unacceptable` | Karen | "THIS. IS. UNACCEPTABLE!" | Each word its own sentence. |
+### The six that matter (silent until recorded)
 
-### Bonus (also silent until recorded; each one makes a clip land harder)
+| # | File | Who | Line | When it plays | Delivery |
+|---|---|---|---|---|---|
+| 1 | `vo_patty_yeehaw` | Patty | "YEE-HAW." | Entering FEVER-DREAM | Pure joy, a war cry. Stretch the "HAAAW". |
+| 2 | `vo_patty_eat_mustard` | Patty | "EAT MUSTARD, YOU PATTY!" | Entering FEVER-DREAM (alternates with #1) | Unhinged, like it's the best line she's ever thought of. |
+| 3 | `vo_karen_manager` | Karen | "I WANT TO SPEAK TO THE FRONTIER MANAGER!" | The Angry Customer arrives | Shrill and self-important. Lean on "FRONTIER". |
+| 4 | `vo_karen_unacceptable` | Karen | "THIS. IS. UNACCEPTABLE." | You shot the customer | Each word its own sentence. Full stops. |
+| 5 | `vo_patty_boss_kill` | Patty | "Order up." | The boss kill-cam | Cool, quiet, one-liner hero. Not shouted. |
+| 6 | `vo_patty_salad` | Patty | "Ugh. A salad?" | You shot a salad | Disgusted, like she stepped in something. This one is in every first run. |
+
+### Nice to have
 
 | File | Who | Line | When it plays | Delivery |
 |---|---|---|---|---|
-| `vo_patty_boss_kill` | Patty | "Order up." | The boss kill-cam | Cool, quiet, one-liner hero. Not shouted. |
 | `vo_patty_game_over` | Patty | "...I asked for no pickles." | Game over | Defeated, almost a whisper. |
-| `vo_patty_salad` | Patty | "Ugh. A salad?" | You shot a salad | Disgusted, like she stepped in something. |
 | `vo_linda_classified` | Linda | "That is classified." | Tapping Linda | Bored office voice. Chewing gum is a bonus. |
 
 ## Tips

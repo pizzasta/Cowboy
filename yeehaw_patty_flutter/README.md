@@ -22,7 +22,7 @@ You need the [Flutter SDK](https://docs.flutter.dev/get-started/install) (3.50 o
 cd yeehaw_patty_flutter
 flutter pub get
 flutter run            # pick an iPhone simulator, Android emulator or a plugged-in phone
-flutter test           # 76 tests: every sound has a real file, Linda's timing, taps and saves, every image the code uses is registered, Alvie's dialogue, shift modifiers, props, daily special, outfits, saves + migration, the state machine, endings, burger art hooks, shop, badges, hats and stats
+flutter test           # 79 tests: every sound has a real file, Linda's timing, taps and saves, every image the code uses is registered, Alvie's dialogue, shift modifiers, props, daily special, outfits, saves + migration, the state machine, endings, burger art hooks, shop, badges, hats and stats
 ```
 
 **Tip:** shaking only works on a real phone. Simulators, emulators and the web build automatically fall back to "TAP THE GUN 4 TIMES".
@@ -123,7 +123,7 @@ Without `key.properties`, release builds fall back to debug keys so `flutter run
 - **Slider Stampede Box** (Wave 4+): a takeout box lobbed high. The lid flips open at the top of its arc, or sooner if you shoot it, and 3 fast mini sliders charge. A stampede can cost you at most one hat.
 - **99¢ Special** (Wave 2+): a small bargain burger with a toothpick flag that zips by. +4 bonus Greasy Gold.
 - **The Soggy Side Salad:** don't shoot it. It shows "REALLY? A SALAD?" and costs a hat.
-- **HIGH NOON:** a 10-hit streak gives 5 seconds of slow-mo, letterbox bars, sepia and 2× points.
+- **HIGH NOON:** an 8-hit streak gives 5 seconds of slow-mo, letterbox bars, sepia and 2× points.
 - **FEVER-DREAM:** the rare Ghost Pepper gives 7 seconds of a neon space-desert, a fiery border, googly-eyed swirling burgers, rainbow splats, banjo music and **×5**.
 - **Waves:** 22 seconds each, getting faster every wave. Bosses on Waves 3, 5, 7, 9 and 10:
   - **The Manager's Special** (3, 7, 10): the Triple-Decker, 15 / 20 / 25 hits.
@@ -180,6 +180,22 @@ Without `key.properties`, release builds fall back to debug keys so `flutter run
 | OSHA Nightmare | More ranch, more ice cream meltdowns, extra barrels with bigger blasts, shorter hazard breaks | ×1.5 |
 
 Bonuses multiply, capped at ×5.
+
+**Pacing: let them laugh first**
+- **The first shift** (a player's first run) is deliberately small: burgers, exactly one salad (Wave 2, with a slow-motion beat so they see it and decide), and the death receipt.
+  - No Angry Customer, ice cream machine, speaker gamble, ranch, power-ups, UFO, Linda or vending machine.
+  - Shift modifiers and the Employee Handbook appear on the menu after that run.
+- **The quiet:**
+  - High Noon (at an 8-streak) has no banner. The whistle, the slow-down and the letterbox carry it, with a small "HIGH NOON · 2X" caption in the bar.
+  - The same breath (slow time, warm sepia, letterbox) marks the quiet before a boss and the exhale after a wave.
+- **Fewer banners:** achievements, badges, unlocks, collectibles and documents never interrupt play. They're held and told in one line when the wave ends ("+2 more in the Handbook"), or back on the menu after the first shift.
+- **The death receipt is one sentence:** the cause of death, written from how she actually died:
+  - the salad;
+  - ranch on the lens;
+  - the item the customer threw;
+  - greed on Supersize;
+  - the burger that did it.
+  - Wave, score and gold sit quietly on one line under it.
 
 **The roadside**
 - The standoff moves down the road, with a crossfade and a location banner at each change:
@@ -371,7 +387,7 @@ Any file you drop in with the same name replaces the generated one (`.wav`, `.mp
 | Characters | `sfx_alvie_meow`, `sfx_tip_jar`, `sfx_moo`, `sfx_moo_annoyed`, `sfx_chew`, `sfx_hoofstep` |
 | Menus | `sfx_ui_tap` (wooden buttons), the revolver (red neon buttons) |
 
-**Still needed: voice lines.** These can't be faked convincingly, so they stay silent (no beeps) until real recordings are added. `docs/VOICE_RECORDING.md` has the full script (including four optional extra lines for the boss kill, game over, salad shot and Linda's documents), and `tool/audio/process_voice.py` trims and levels your takes:
+**Still needed: voice lines.** A silent comedy doesn't get a 10: record the six in `docs/VOICE_RECORDING.md` first. They can't be faked convincingly, so they stay silent (no beeps) until real recordings are added. `docs/VOICE_RECORDING.md` has the full script (including four optional extra lines for the boss kill, game over, salad shot and Linda's documents), and `tool/audio/process_voice.py` trims and levels your takes:
 
 | File | Line |
 |---|---|

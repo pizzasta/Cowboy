@@ -222,15 +222,6 @@ class _ReceiptPaper extends StatelessWidget {
     height: 1.35,
   );
 
-  String _row(String left, String right) {
-    final maxLeft = _cols - right.length - 3;
-    final l = left.length > maxLeft
-        ? '${left.substring(0, math.max(1, maxLeft - 1))}…'
-        : left;
-    final dots = math.max(2, _cols - l.length - right.length - 2);
-    return '$l ${'.' * dots} $right';
-  }
-
   Widget _center(String text, double size, {Color color = _ink}) => SizedBox(
     width: double.infinity,
     child: Text(
@@ -272,39 +263,32 @@ class _ReceiptPaper extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _center('YEEHAW PATTY DRIVE-THRU', 16),
-                _center('ROUTE 66 & NOWHERE, AZ', 12),
                 _center('ORDER #${run.orderNumber}  $stamp', 11),
-                _center('WAVE ${run.wave}', 11),
                 _rule,
-                for (final line in run.lines)
-                  Text(
-                    _row(line.item, line.price),
-                    style: _mono(13, color: line.fatal ? _fatal : _ink),
-                  ),
-                _rule,
-                Text(_row('SUBTOTAL', '\$${run.score}'), style: _mono(13)),
-                Text(_row('GREASY GOLD', '+${run.gold}'), style: _mono(13)),
-                Text(_row('HIGH SCORE', '${run.highScore}'), style: _mono(13)),
-                _rule,
-                _center('TOTAL: YOU ARE COOKED', 18),
-                _rule,
-                if (run.isNewHighScore)
-                  _center('*** NEW HIGH SCORE ***', 13, color: _fatal),
-                for (final badge in run.newBadges)
-                  _center('BADGE EARNED: ${badge.title.toUpperCase()}', 12),
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Text('NOTE: ${run.epitaph}', style: _mono(12)),
+                // The death, in one sentence. This is the receipt.
+                _center(
+                  'CAUSE OF DEATH',
+                  11,
+                  color: _ink.withValues(alpha: 0.7),
                 ),
-                _rule,
-                _center('Served by: Alvie the Cat', 13),
-                _center('Thank you. Come again. Or don\'t.', 11),
-                _rule,
-                // A fake 1-star drive-thru review
-                Text(run.review, style: _mono(12)),
+                const SizedBox(height: 6),
                 Text(
-                  '- ${run.reviewer}',
-                  style: _mono(11, color: _ink.withValues(alpha: 0.75)),
+                  run.epitaph.toUpperCase(),
+                  textAlign: TextAlign.center,
+                  style: _mono(
+                    19,
+                    color: _fatal,
+                  ).copyWith(fontWeight: FontWeight.bold, height: 1.25),
+                ),
+                const SizedBox(height: 8),
+                _rule,
+                // Everything else, quietly, on one line.
+                _center(
+                  run.isNewHighScore
+                      ? 'WAVE ${run.wave}  ·  \$${run.score}  ·  NEW HIGH SCORE'
+                      : 'WAVE ${run.wave}  ·  \$${run.score}  ·  +${run.gold} GOLD',
+                  11,
+                  color: run.isNewHighScore ? _fatal : _ink,
                 ),
                 const SizedBox(height: 10),
                 SizedBox(
@@ -354,34 +338,6 @@ class _ReceiptPaper extends StatelessWidget {
                   ),
                 ),
               ),
-            // The red rubber stamp
-            Positioned(
-              right: 0,
-              bottom: 8,
-              child: Transform.rotate(
-                angle: -0.22,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    border: Border.all(
-                      color: _fatal.withValues(alpha: 0.75),
-                      width: 3,
-                    ),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Text(
-                    'VISIT AGAIN\n(OR DON\'T)',
-                    textAlign: TextAlign.center,
-                    style: YP
-                        .title(15, color: _fatal.withValues(alpha: 0.75))
-                        .copyWith(shadows: []),
-                  ),
-                ),
-              ),
-            ),
           ],
         ),
       ),

@@ -113,7 +113,15 @@ class SoundManager {
   AudioPlayer? _outgoingMusic;
   int _fadeGeneration = 0;
   bool _ducked = false;
-  double get _musicGain => _data.musicVolume * (_ducked ? 0.2 : 0.6);
+
+  /// Music dips under a spoken punchline so the line always lands.
+  bool _voiceDuck = false;
+  int _voiceDuckGen = 0;
+  double get _musicGain =>
+      _data.musicVolume * (_ducked || _voiceDuck ? 0.2 : 0.6);
+
+  /// True once a real recording exists for this voice line.
+  bool hasVoice(Sfx sfx) => _source(sfx.file) != null;
 
   Future<void> _cancelFade() async {
     _fadeGeneration++;
@@ -309,6 +317,7 @@ class SoundManager {
     final path = _source(sfx.file);
     if (path == null || _voices.isEmpty || _data.sfxVolume <= 0) return;
     if (!enabled) return;
+    if (sfx.file.startsWith('vo_')) _duckForVoice();
     AudioPlayer? selected;
     for (var i = 0; i < _voices.length; i++) {
       final candidate = _voices[_nextVoice++ % _voices.length];
@@ -502,9 +511,23 @@ class SoundManager {
   void duckMusic(bool ducked) {
     _ducked = ducked;
     if (_outgoingMusic != null) return;
-    _safely(
-      () async => _music?.setVolume(_data.musicVolume * (ducked ? 0.2 : 0.6)),
-    );
+    _safely(() async => _music?.setVolume(_musicGain));
+  }
+
+  /// Dips the music for ~1.8 s under a voice line, then brings it back.
+  void _duckForVoice() {
+    final gen = ++_voiceDuckGen;
+    _voiceDuck = true;
+    if (_outgoingMusic == null) {
+      _safely(() async => _music?.setVolume(_musicGain));
+    }
+    Future<void>.delayed(const Duration(milliseconds: 1800), () {
+      if (gen != _voiceDuckGen) return;
+      _voiceDuck = false;
+      if (_outgoingMusic == null) {
+        _safely(() async => _music?.setVolume(_musicGain));
+      }
+    });
   }
 
   void _applyVolumes() {

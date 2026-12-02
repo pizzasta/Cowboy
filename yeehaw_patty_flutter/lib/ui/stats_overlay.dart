@@ -228,13 +228,15 @@ class StatsOverlay extends StatelessWidget {
               style: YP.title(14),
             ),
           ),
-          WoodButton(
-            'EMPLOYEE HANDBOOK',
-            onTap: () => showDialog<void>(
-              context: context,
-              builder: (_) => _EmployeeHandbook(game: game),
+          // The Handbook opens after the first shift.
+          if (game.data.firstShiftDone)
+            WoodButton(
+              'EMPLOYEE HANDBOOK',
+              onTap: () => showDialog<void>(
+                context: context,
+                builder: (_) => _EmployeeHandbook(game: game),
+              ),
             ),
-          ),
           const SizedBox(height: 22),
           WoodButton(
             'CLOSE',

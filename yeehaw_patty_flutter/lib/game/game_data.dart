@@ -565,6 +565,11 @@ class GameData extends ChangeNotifier {
   Hat? equippedHat;
   late int highestWave;
   late int runsCompleted;
+
+  /// The first shift is deliberately small: burgers, one salad, a death
+  /// receipt. Everything else (encounters, hazards, the speaker gamble,
+  /// the Handbook, shift modifiers) arrives once they've laughed once.
+  bool get firstShiftDone => runsCompleted >= 1;
   late bool ratePromptDone;
   late bool catPetRewarded;
 

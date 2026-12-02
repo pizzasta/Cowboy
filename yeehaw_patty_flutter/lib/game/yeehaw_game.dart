@@ -38,7 +38,7 @@ import 'ufo.dart';
 
 enum WavePart { regular, bossWarning, managersSpecial, angryCustomer, cleared }
 
-enum DeathCause { classic, doubleBacon, boss, salad, customer, unknown }
+enum DeathCause { classic, doubleBacon, slider, boss, salad, customer, unknown }
 
 /// How the story ends. [justice] is the normal Wave 10 ending; the rest are secrets.
 enum Ending {
@@ -170,6 +170,7 @@ class YeehawGame extends FlameGame {
       if (_rng.nextDouble() < 0.4) sound.play(Sfx.spark, volume: 0.35);
     }
     if (wavePart == WavePart.regular &&
+        !_firstShift &&
         wave >= 2 &&
         wave != _vendingWave &&
         _vendingTokens > 0 &&
@@ -670,7 +671,7 @@ class YeehawGame extends FlameGame {
             : 0.43),
   );
   void _updateRare(double dt) {
-    if (!_inAction || gameOverCountdown != null) return;
+    if (!_inAction || gameOverCountdown != null || _firstShift) return;
     if (_rareKind == 1) {
       _updateUfo(dt);
       return;
@@ -915,7 +916,17 @@ class YeehawGame extends FlameGame {
   /// Linda only roams during real fighting: never in menus, pauses, the
   /// tutorial or endings (her timer holds there).
   bool get _lindaAllowed =>
-      _inAction && gameOverCountdown == null && state != GameState.tutorial;
+      _inAction &&
+      !_firstShift &&
+      gameOverCountdown == null &&
+      state != GameState.tutorial;
+
+  /// Run one: burgers, one salad and a death receipt. Nothing else yet.
+  bool get _firstShift =>
+      !data.firstShiftDone && const String.fromEnvironment('YP_DEMO').isEmpty;
+
+  /// Run one gets exactly one salad, delivered on purpose.
+  bool _firstSaladSent = false;
 
   double get _lindaW => math.min(size.x * 0.17, 80);
 
@@ -991,7 +1002,7 @@ class YeehawGame extends FlameGame {
     if (!data.save.discover(key)) return;
     sound.play(Sfx.achievement);
     haptics.success();
-    _announce('ACHIEVEMENT: $title', subtitle);
+    _announce('ACHIEVEMENT: $title', subtitle, news: true);
   }
 
   bool _tapLinda(Offset p) {
@@ -1032,7 +1043,11 @@ class YeehawGame extends FlameGame {
       );
       _checkOutfits(); // Accounting Accomplice
     } else {
-      _announce('CLASSIFIED: ${doc.title.toUpperCase()}', doc.blurb);
+      _announce(
+        'CLASSIFIED: ${doc.title.toUpperCase()}',
+        doc.blurb,
+        news: true,
+      );
     }
   }
 
@@ -1402,12 +1417,26 @@ class YeehawGame extends FlameGame {
   double _partTimer = 0;
   double? gameOverCountdown;
   DeathCause lastDeathCause = DeathCause.unknown;
+
+  /// How the fatal hit happened, for the one-line death on the receipt.
+  bool _diedBlind = false, _diedGreedy = false;
+  String? _lastThrown;
   double lastShotTime = -1;
   double shootPose = 0;
   double highNoonRemaining = 0;
   double feverRemaining = 0;
   double feverBg = 0;
   bool get isHighNoon => highNoonRemaining > 0;
+
+  /// A short High-Noon-style breath with no scoring: slow time, warm sepia,
+  /// letterbox, silence. Used for the beats that matter (the quiet before a
+  /// boss, the end of a wave, the first salad) instead of a banner.
+  double _breathT = 0;
+  void _breath(double seconds) {
+    if (isFever || gameOverCountdown != null) return;
+    _breathT = math.max(_breathT, seconds);
+  }
+
   bool get isFever => feverRemaining > 0;
   int get multiplier => isFever ? Tuning.feverMultiplier : (isHighNoon ? 2 : 1);
 
@@ -2201,8 +2230,17 @@ class YeehawGame extends FlameGame {
         });
         ranchOnLens = 1;
         unclogs = 2;
-        saladsShot = 1;
-        lastDeathCause = DeathCause.salad;
+        // ?cause=salad|classic|doubleBacon|slider|boss|customer,
+        // plus &blind=1 (ranch) or &greedy=1 (Supersize).
+        final q = Uri.base.queryParameters;
+        lastDeathCause = DeathCause.values.firstWhere(
+          (c) => c.name == q['cause'],
+          orElse: () => DeathCause.salad,
+        );
+        saladsShot = lastDeathCause == DeathCause.salad ? 1 : 0;
+        _diedBlind = q['blind'] == '1';
+        _diedGreedy = q['greedy'] == '1';
+        _lastThrown = q['thrown'];
         _finishGameOver();
     }
     if (const {'action', 'clog', 'ranch', 'customer'}.contains(demo)) {
@@ -2347,6 +2385,7 @@ class YeehawGame extends FlameGame {
     final prev = state;
     if (prev == next) return;
     state = next;
+    if (next == GameState.title) _tellNews(); // back on the menu: catch up
 
     final keep = _stateOverlays[next] ?? const <String>[];
     for (final o in _allStateOverlays) {
@@ -2511,6 +2550,9 @@ class YeehawGame extends FlameGame {
     _shakeOffset = Offset.zero;
     gameOverCountdown = null;
     lastDeathCause = DeathCause.unknown;
+    _diedBlind = false;
+    _diedGreedy = false;
+    _lastThrown = null;
     lastShotTime = -1;
     shootPose = 0;
     _aim = 0;
@@ -2529,6 +2571,7 @@ class YeehawGame extends FlameGame {
     machine = null;
     machineSwitch = null;
     iceCreamAt = null;
+    _firstSaladSent = false;
     complaints = 0;
     complaintsThisWave = 0;
     supersized = false;
@@ -2768,13 +2811,14 @@ class YeehawGame extends FlameGame {
       _pendingRevenge = false;
     }
     // Wave 6 is the story's soft-serve breach; after that it's a 15% surprise.
-    iceCreamAt =
-        (n == Tuning.iceCreamFromWave ||
-            (_mod(ShiftModifier.oshaNightmare) &&
-                n >= 3 &&
-                _rng.nextDouble() < 0.5) ||
-            (n > Tuning.iceCreamFromWave &&
-                _rng.nextDouble() < Tuning.iceCreamChancePerWave))
+    iceCreamAt = _firstShift
+        ? null
+        : (n == Tuning.iceCreamFromWave ||
+              (_mod(ShiftModifier.oshaNightmare) &&
+                  n >= 3 &&
+                  _rng.nextDouble() < 0.5) ||
+              (n > Tuning.iceCreamFromWave &&
+                  _rng.nextDouble() < Tuning.iceCreamChancePerWave))
         ? rand(6, 16)
         : null;
     final line = storyLines[n];
@@ -2835,7 +2879,7 @@ class YeehawGame extends FlameGame {
 
   /// Angry Customer on 5 and 9 (and even endless waves); Triple-Decker otherwise.
   bool get _customerWave =>
-      wave > finalWave ? wave.isEven : (wave == 5 || wave == 9);
+      !_firstShift && wave > finalWave ? wave.isEven : (wave == 5 || wave == 9);
 
   int get _bossHp => switch (wave) {
     3 => 12,
@@ -2863,6 +2907,7 @@ class YeehawGame extends FlameGame {
           }
           wavePart = WavePart.bossWarning;
           _partTimer = Tuning.bossWarning;
+          _breath(1.8); // the quiet before the boss
           if (_customerWave) {
             _announceCustomer();
           } else {
@@ -2903,7 +2948,7 @@ class YeehawGame extends FlameGame {
           if (secret != null ||
               (wave == finalWave && !data.hasUnlockedNightShift)) {
             _startVictory(secret ?? Ending.justice);
-          } else if (_bossWave) {
+          } else if (_bossWave && !_firstShift) {
             _showGamble(); // the speaker only talks after a boss
           } else {
             _beginWave(wave + 1);
@@ -3005,6 +3050,8 @@ class YeehawGame extends FlameGame {
 
   void _waveCleared() {
     _alvieStretch = 1.6;
+    if (!_bossWave) _breath(1.1); // the exhale after a wave
+    if (!_firstShift) _tellNews();
     if (wave != finalWave) sound.play(Sfx.waveClear, volume: 0.8);
     if (state == GameState.boss) _enter(GameState.playing);
     if (!shotASalad && wave >= Tuning.paperCrownWaves) {
@@ -3261,12 +3308,19 @@ class YeehawGame extends FlameGame {
         ? 0.18
         : (isHighNoon
               ? Tuning.highNoonTimeScale
-              : (tutorialStep == 1 ? 0.5 : 1.0));
+              : (_breathT > 0 ? 0.45 : (tutorialStep == 1 ? 0.5 : 1.0)));
     timeScale +=
         (wantScale - timeScale) * math.min(1, dt * (_killCam > 0 ? 20 : 8));
     final gdt = dt * timeScale;
-    sepia += ((isHighNoon && !isFever ? 1 : 0) - sepia) * math.min(1, dt * 5);
-    final lbWant = (_letterboxWanted || isHighNoon || _killCam > 0) ? 1.0 : 0.0;
+    if (_breathT > 0) _breathT = math.max(0, _breathT - dt);
+    final sepiaWant = isFever
+        ? 0.0
+        : (isHighNoon ? 1.0 : (_breathT > 0 ? 0.6 : 0.0));
+    sepia += (sepiaWant - sepia) * math.min(1, dt * 5);
+    final lbWant =
+        (_letterboxWanted || isHighNoon || _breathT > 0 || _killCam > 0)
+        ? 1.0
+        : 0.0;
     letterbox += (lbWant - letterbox) * math.min(1, dt * 7);
     feverBg += ((isFever ? 1 : 0) - feverBg) * math.min(1, dt * 4);
     if (vignette > 0) vignette = math.max(0, vignette - dt * 1.8);
@@ -3624,6 +3678,7 @@ class YeehawGame extends FlameGame {
       return;
     }
     if (wavePart == WavePart.managersSpecial) {
+      if (_firstShift) return _spawn(TargetKind.classic);
       final sides = [
         TargetKind.salad,
         TargetKind.curlyFry,
@@ -3640,6 +3695,19 @@ class YeehawGame extends FlameGame {
             : (p < 0.85 ? TargetKind.doubleBacon : TargetKind.curlyFry),
       );
       return;
+    }
+
+    if (_firstShift) {
+      // One salad, on Wave 2, once things are rolling: the whole lesson.
+      if (!_firstSaladSent && wave >= 2 && waveClock > 6) {
+        _firstSaladSent = true;
+        _breath(1.2); // let them see it. Let them decide.
+        return _spawn(TargetKind.salad);
+      }
+      if (wave >= 3 && _rng.nextDouble() < 0.2) {
+        return _spawn(TargetKind.doubleBacon);
+      }
+      return _spawn(TargetKind.classic);
     }
 
     // Unlocks follow the 10-wave table.
@@ -4091,6 +4159,7 @@ class YeehawGame extends FlameGame {
       _announce(
         'OUTFIT UNLOCKED: ${o.title.toUpperCase()}',
         'Equip it in the shop. 100% free.',
+        news: true,
       );
     }
   }
@@ -4326,7 +4395,7 @@ class YeehawGame extends FlameGame {
     if (found != null && data.save.discover(found.saveId)) {
       sound.play(Sfx.tipJar);
       haptics.success();
-      _announce('COLLECTIBLE FOUND!', found.title);
+      _announce('COLLECTIBLE FOUND!', found.title, news: true);
     }
     data.save.discover(
       'scenery.${prop.kind.name}',
@@ -4787,16 +4856,11 @@ class YeehawGame extends FlameGame {
     final DeathCause cause;
     if (t.kind == TargetKind.boss) {
       cause = DeathCause.boss;
-      banners.add(
-        GameBanner(
-          'TRAMPLED.',
-          font: GameText.deadpan,
-          size: 40,
-          duration: 1.2,
-        ),
-      );
     } else if (t.kind == TargetKind.doubleBacon) {
       cause = DeathCause.doubleBacon;
+    } else if (t.kind == TargetKind.miniSlider ||
+        t.kind == TargetKind.ninetyNine) {
+      cause = DeathCause.slider;
     } else {
       cause = DeathCause.classic;
     }
@@ -5424,6 +5488,11 @@ class YeehawGame extends FlameGame {
     alvieSay(AlvieMoment.hatLost);
     lostALife = true;
     lastDeathCause = cause;
+    if (lives <= 0) {
+      // Remember the circumstances: the receipt is written from them.
+      _diedBlind = ranchGlobs.any((g) => !g.wiped && g.opacity > 0.3);
+      _diedGreedy = supersized;
+    }
     streak = 0;
     _boardRattle = 1;
     // The hat flies off Patty's head to its HUD slot, gets bitten, and crumbles.
@@ -5579,45 +5648,92 @@ class YeehawGame extends FlameGame {
     }
   }
 
-  String _epitaph() {
-    final now = DateTime.now();
-    final hour = now.hour % 12 == 0 ? 12 : now.hour % 12;
-    final time =
-        '$hour:${now.minute.toString().padLeft(2, '0')} ${now.hour < 12 ? 'AM' : 'PM'}';
-    final specific = switch (lastDeathCause) {
-      DeathCause.doubleBacon => [
-        'Trampled by a Double Bacon Melt at $time.',
-        'Two patties. Zero mercy.',
-      ],
-      DeathCause.classic => [
-        'Outdrawn by a sesame seed bun.',
-        'Flattened by a perfectly ordinary cheeseburger at $time.',
-      ],
-      DeathCause.boss => [
-        "The Manager's Special was, in fact, very special.",
-        'Trampled by a Triple-Decker at $time. No refunds.',
-      ],
-      DeathCause.salad => [
-        'She died doing what she loved: refusing to eat a side salad.',
-        'Shot a salad. The desert does not forgive.',
-      ],
-      DeathCause.customer => [
-        'Asked to speak to the manager. The manager was Death.',
-        'Killed by a strongly worded receipt at $time.',
-      ],
-      DeathCause.unknown => <String>[],
+  /// The death, in one sentence, written from how she actually died.
+  /// This is the line the receipt is built around.
+  String _epitaph() => fatalLine(
+    cause: lastDeathCause,
+    wave: wave,
+    blind: _diedBlind,
+    greedy: _diedGreedy,
+    thrown: _lastThrown,
+    firstShift: _firstShift,
+    time: DateTime.now(),
+    pick: _rng.nextInt,
+  );
+
+  /// Pure, so it can be tested: what killed her, said once, deadpan.
+  static String fatalLine({
+    required DeathCause cause,
+    required int wave,
+    bool blind = false,
+    bool greedy = false,
+    String? thrown,
+    bool firstShift = false,
+    DateTime? time,
+    int Function(int max)? pick,
+  }) {
+    final roll = pick ?? (int max) => 0;
+    String one(List<String> options) => options[roll(options.length)];
+    final t = time ?? DateTime(2000);
+    final hour = t.hour % 12 == 0 ? 12 : t.hour % 12;
+    final clock =
+        '$hour:${t.minute.toString().padLeft(2, '0')} ${t.hour < 12 ? 'AM' : 'PM'}';
+    final killer = switch (cause) {
+      DeathCause.doubleBacon => 'a Double Bacon Melt',
+      DeathCause.slider => 'a pack of sliders',
+      DeathCause.boss => "the Manager's Special",
+      _ => 'a plain cheeseburger',
     };
-    const generic = [
-      'Outdrawn by a sesame seed bun.',
-      'Too much cheddar. Not enough grit.',
-      'The drive-thru claimed another soul.',
-      'Hold the pickles. Hold the funeral.',
-      'Survived by her horse, who is a vegetarian.',
-    ];
-    if (specific.isNotEmpty && _rng.nextDouble() < 0.6) {
-      return specific[_rng.nextInt(specific.length)];
+
+    // The salad rule is the whole game. It always wins.
+    if (cause == DeathCause.salad) {
+      if (firstShift) return 'There was one salad. She shot it.';
+      return one([
+        'Shot a salad, the only thing on the menu that never hurt anybody.',
+        'Shot a salad on her last hat. The desert has one rule.',
+        'Died for a side salad she was never going to eat.',
+      ]);
     }
-    return generic[_rng.nextInt(generic.length)];
+    // Greed: she said yes to Supersize.
+    if (greedy) {
+      return one([
+        'Said yes to Supersize on Wave $wave. Supersize said yes back.',
+        'Wanted triple gold. Got $killer.',
+      ]);
+    }
+    if (cause == DeathCause.customer) {
+      return switch (thrown) {
+        'thrown_fries' =>
+          'Killed by a large fry, thrown by a woman who wanted the manager.',
+        'thrown_bag' => 'Taken out by a paper bag full of complaints.',
+        'thrown_ranch_cup' => 'Hit by a cup of ranch she did not order.',
+        'thrown_receipt' => 'Died of a receipt, thrown in anger, at $clock.',
+        _ => 'The customer is always right. The customer was also throwing things.',
+      };
+    }
+    // The ranch: she never saw it coming.
+    if (blind) {
+      return one([
+        'Never saw $killer coming. There was ranch on the lens.',
+        'Blinded by ranch, then flattened by $killer.',
+      ]);
+    }
+    return switch (cause) {
+      DeathCause.boss => one([
+        "Trampled by the Manager's Special on Wave $wave. It was, in fact, special.",
+        'Ordered the Manager\'s Special. It ordered her.',
+      ]),
+      DeathCause.doubleBacon => one([
+        'Flattened by a Double Bacon Melt. Two patties, zero mercy.',
+        'Run over by a Double Bacon Melt at $clock.',
+      ]),
+      DeathCause.slider => 'Swarmed by sliders. Death by appetizer.',
+      DeathCause.classic => one([
+        'Run over by a plain cheeseburger. Not even a combo.',
+        'Outdrawn by a sesame seed bun at $clock.',
+      ]),
+      _ => 'The drive-thru claimed her at $clock.',
+    };
   }
 
   /// A fake 1-star drive-thru review, based on how the run ended.
@@ -5642,6 +5758,7 @@ class YeehawGame extends FlameGame {
         'Flattened by a Triple-Decker. Service was too fast.',
         "Ordered the Manager's Special. It ordered me.",
       ],
+      DeathCause.slider => ['Ordered sliders. They ordered me. Tiny but rude.'],
       DeathCause.doubleBacon => [
         'Two patties, zero respect. Would not get trampled again.',
         'Double Bacon Melt ran me over. Bacon was crispy though.',
@@ -5757,6 +5874,8 @@ class YeehawGame extends FlameGame {
         lines.add(
           const ReceiptLine('1x Trampled By Bacon', 'FATAL', fatal: true),
         );
+      case DeathCause.slider:
+        lines.add(const ReceiptLine('1x Slider Swarm', 'FATAL', fatal: true));
       case DeathCause.boss:
         lines.add(
           const ReceiptLine('1x Triple-Decker Trample', 'FATAL', fatal: true),
@@ -5784,19 +5903,12 @@ class YeehawGame extends FlameGame {
       return;
     }
     streak = 0;
-    _alvieBounce = 1; // Alvie hops for the 10x combo
+    _alvieBounce = 1; // Alvie hops for the High Noon streak
     highNoonRemaining = Tuning.highNoonDuration;
     sound.play(Sfx.highNoonWhistle);
     haptics.success();
-    banners.add(
-      GameBanner(
-        'HIGH NOON',
-        subtitle: '2X POINTS',
-        color: const Color(0xFFFFCC4D),
-        size: 52,
-        duration: 1.6,
-      ),
-    );
+    // No banner: the whistle, the slow-down and the letterbox say it. A
+    // small caption in the bar tells newcomers what it's worth.
   }
 
   void _startFever() {
@@ -6231,6 +6343,7 @@ class YeehawGame extends FlameGame {
     haptics.splat();
     if (complaints >= Tuning.complaintsPerHat) {
       complaints = 0;
+      _lastThrown = t.lookAsset;
       _loseLife(DeathCause.customer);
     }
   }
@@ -6818,6 +6931,7 @@ class YeehawGame extends FlameGame {
     _announce(
       'HAT UNLOCKED: ${hat.title.toUpperCase()}',
       'Equip it in the shop. 100% free.',
+      news: true,
     );
   }
 
@@ -6836,7 +6950,26 @@ class YeehawGame extends FlameGame {
     }
   }
 
-  void _announce(String title, String subtitle) {
+  /// Unlocks and achievements found mid-run. They never interrupt play:
+  /// they're held and told in one line when the wave is over (and in the
+  /// first shift, only back on the menu).
+  final List<(String, String)> _news = [];
+
+  /// Shows held news as one banner (or a menu toast): the first item,
+  /// and a count of the rest.
+  void _tellNews() {
+    if (_news.isEmpty) return;
+    final (title, sub) = _news.first;
+    final more = _news.length - 1;
+    _news.clear();
+    _announce(title, more == 0 ? sub : '+$more more in the Handbook');
+  }
+
+  void _announce(String title, String subtitle, {bool news = false}) {
+    if (news && (_inRun || state == GameState.gameOver)) {
+      _news.add((title, subtitle));
+      return;
+    }
     if (state == GameState.title) {
       toast.value = '$title\n$subtitle';
       _toastTimer = 3;
@@ -6866,7 +6999,11 @@ class YeehawGame extends FlameGame {
     badgesThisRun.add(badge);
     sound.play(Sfx.alvieMeow);
     if (announce) {
-      _announce('BADGE: ${badge.title.toUpperCase()}', badge.requirement);
+      _announce(
+        'BADGE: ${badge.title.toUpperCase()}',
+        badge.requirement,
+        news: true,
+      );
       popups.add(
         _obtainPopup(
           '*mrrow*',
@@ -7333,6 +7470,16 @@ class YeehawGame extends FlameGame {
       final black = Paint()..color = const Color(0xFF000000);
       canvas.drawRect(Rect.fromLTWH(0, 0, w, bar), black);
       canvas.drawRect(Rect.fromLTWH(0, h - bottomBar, w, bottomBar), black);
+      if (isHighNoon && letterbox > 0.6) {
+        GameText.draw(
+          canvas,
+          'HIGH NOON  ·  2X',
+          Offset(w / 2, h - bottomBar / 2),
+          size: 13,
+          font: GameText.deadpan,
+          color: Color.fromRGBO(255, 204, 77, (letterbox - 0.6) / 0.4),
+        );
+      }
     }
 
     _drawRanch(canvas);

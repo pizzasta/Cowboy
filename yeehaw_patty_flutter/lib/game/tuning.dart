@@ -14,7 +14,7 @@ class Tuning {
   static const double touchSlop = 22; // thumb forgiveness, in logical pixels
 
   // HIGH NOON
-  static const int highNoonStreak = 10;
+  static const int highNoonStreak = 8; // the best quiet: reach it often
   static const double highNoonDuration = 5;
   static const double highNoonTimeScale = 0.35;
 

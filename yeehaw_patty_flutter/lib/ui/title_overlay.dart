@@ -179,8 +179,11 @@ class _TitleOverlayState extends State<TitleOverlay> {
                         'PULL UP TO\nTHE WINDOW',
                         onTap: game.startRun,
                       ),
-                      const SizedBox(height: 8),
-                      _modifierChip(game),
+                      // Shift modifiers arrive after the first shift.
+                      if (game.data.firstShiftDone) ...[
+                        const SizedBox(height: 8),
+                        _modifierChip(game),
+                      ],
                       const SizedBox(height: 14),
                       WoodButton(
                         'WEAPON SHOP',
