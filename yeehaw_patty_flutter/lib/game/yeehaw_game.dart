@@ -836,6 +836,11 @@ class YeehawGame extends FlameGame {
   final List<Target> targets = [];
   final List<Debris> debris = [];
   final List<Splat> splats = [];
+  final List<Splat> _splatPool = [];
+
+  void _recycleSplat(Splat splat) {
+    if (_splatPool.length < 64) _splatPool.add(splat);
+  }
   final List<Popup> popups = [];
   final List<GameBanner> banners = [];
   final List<Tracer> tracers = [];
@@ -1725,6 +1730,9 @@ class YeehawGame extends FlameGame {
     linda.reset();
     targets.clear();
     debris.clear();
+    for (final splat in splats) {
+      _recycleSplat(splat);
+    }
     splats.clear();
     popups.clear();
     banners.clear();
@@ -2514,7 +2522,11 @@ class YeehawGame extends FlameGame {
       );
     }
     _dustQueue.clear();
-    splats.removeWhere((s) => !s.update(dt));
+    splats.removeWhere((s) {
+      if (s.update(dt)) return false;
+      _recycleSplat(s);
+      return true;
+    });
     popups.removeWhere((p) => !p.update(dt));
     banners.removeWhere((b) => !b.update(dt));
     // Stack new banners below any already on screen instead of overlapping.
@@ -5821,17 +5833,12 @@ class YeehawGame extends FlameGame {
     bool additive = false,
   }) {
     if (scale <= 0) return;
-    if (splats.length >= 64) splats.removeAt(0);
-    splats.add(
-      Splat(
-        art[asset],
-        at.dx,
-        at.dy,
-        size.x * 0.2 * scale,
-        tint: tint,
-        additive: additive,
-      ),
-    );
+    if (splats.length >= 64) _recycleSplat(splats.removeAt(0));
+    final width = size.x * 0.2 * scale;
+    final splat = _splatPool.isEmpty
+        ? Splat(art[asset], at.dx, at.dy, width, tint: tint, additive: additive)
+        : (_splatPool.removeLast()..reset(art[asset], at.dx, at.dy, width, tint: tint, additive: additive));
+    splats.add(splat);
     if (additive) return; // neon fever splats don't stain
     // The sauce also hits the scenery behind: it slides down and fades over 10 s.
     stains.add(
