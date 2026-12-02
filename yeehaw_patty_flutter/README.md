@@ -22,7 +22,7 @@ You need the [Flutter SDK](https://docs.flutter.dev/get-started/install) (3.50 o
 cd yeehaw_patty_flutter
 flutter pub get
 flutter run            # pick an iPhone simulator, Android emulator or a plugged-in phone
-flutter test           # 52 tests: every sound has a real file, Linda's timing, taps and saves, every image the code uses is registered, Alvie's dialogue, shift modifiers, props, daily special, outfits, saves + migration, the state machine, endings, burger art hooks, shop, badges, hats and stats
+flutter test           # 76 tests: every sound has a real file, Linda's timing, taps and saves, every image the code uses is registered, Alvie's dialogue, shift modifiers, props, daily special, outfits, saves + migration, the state machine, endings, burger art hooks, shop, badges, hats and stats
 ```
 
 **Tip:** shaking only works on a real phone. Simulators, emulators and the web build automatically fall back to "TAP THE GUN 4 TIMES".
@@ -203,6 +203,27 @@ Bonuses multiply, capped at ×5.
 - Alvie comments now and then without repeating herself. If Linda is on screen, Linda comments instead.
 - Six hidden **collectibles** (two per location, e.g. the 1987 Gas Coupon and the Blue Ribbon for pickles) turn up in broken props. They're tracked on the Secret Menu.
 - **Property achievements:** Property Damage, Insurance Nightmare (25 props), Not My Truck, Extra Ketchup (3 burgers with one barrel), Fairground Menace (5 props at the fair), Road Trip (visit all three locations) and Financial Liability (100 props).
+
+**Animation**
+- **Characters:**
+  - Patty breathes, crossfades between idle and shooting poses, and her shoulders kick on a spring when she fires.
+  - Alvie breathes, leans toward the action and reacts to events: she startles at explosions, the boss and the UFO, and stretches after a wave.
+  - Linda eases to a stop and back up to speed, with a bob timed to her steps.
+- **Burgers:** each type has its own gait:
+  - classics bounce unevenly;
+  - Double Bacons hop heavily and land hard;
+  - sliders skitter;
+  - bosses stomp.
+- **Encounters:** the UFO accelerates, banks and warms up its beam, and the abducted burger struggles on the way up. The vending machine rocks harder with each tap, and its prize drops out and bounces.
+- **Effects:**
+  - Debris has weight: lettuce drifts down while metal drops fast.
+  - Props rock away from the shot.
+  - Cacti sway in the wind.
+  - Smoke drifts and spreads out.
+  - Everything that walks the road has a contact shadow.
+- **Under the hood:** all motion uses delta time and damped springs (`lib/game/motion.dart`).
+- **Reduced Motion** (Settings) tones idle motion and wobble down.
+- Extra animation frames that switch on automatically are listed in `ART_NEEDED.md`.
 
 **Rare encounters and secrets**
 - **Linda from Accounting:** a rare, harmless cow who wanders across the horizon (first sighting after 90–450 s of play, then every 180–600 s; rarer during bosses; never in menus, the tutorial or endings).

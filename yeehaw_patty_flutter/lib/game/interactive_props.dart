@@ -1,7 +1,10 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/painting.dart';
+
+import 'motion.dart';
 
 /// Where the standoff is happening. Each location has its own backdrop and
 /// its own road: [horizon] and [vanishX] are where the road disappears, as
@@ -111,6 +114,12 @@ class Prop {
   int hp;
   Rect rect = Rect.zero;
   double shake = 0; // wobble after a hit
+
+  /// Leans away from the shot and rocks back on its base (radians).
+  final Spring lean = Spring(stiffness: 210, damping: 7);
+
+  /// Personal phase so props don't sway in sync in the wind.
+  final double windPhase = math.Random().nextDouble() * 6.28;
   double flash = 0; // white impact flash
   double swing = 0; // signs swing on their posts
   double fall = 0; // 0..1 as broken things topple / collapse / burst
@@ -321,6 +330,18 @@ class PropField {
     prop.hp -= 1;
     prop.shake = 1;
     prop.flash = 1;
+    // Directional impact: knocked away from where the shot landed. Light
+    // things (signs) rock a lot, heavy ones (the truck) barely move.
+    final dir = at.dx < prop.rect.center.dx ? 1.0 : -1.0;
+    final give = switch (prop.kind) {
+      PropKind.sign => 1.4,
+      PropKind.cactus => 0.8,
+      PropKind.window => 0.5,
+      PropKind.barrel => 0.9,
+      PropKind.vehicle => 0.2,
+      PropKind.tumbleweed => 1.2,
+    };
+    prop.lean.impulse(dir * give * MotionPrefs.scale);
     if (prop.kind == PropKind.sign) prop.swing = 1;
     if (prop.rect.width > 0 && prop.holes.length < 8) {
       prop.holes.add(
@@ -358,6 +379,7 @@ class PropField {
   void update(double dt) {
     for (final p in props) {
       p.shake = math.max(0, p.shake - dt * 4);
+      p.lean.update(dt);
       p.flash = math.max(0, p.flash - dt * 12);
       p.swing = math.max(0, p.swing - dt * 0.8);
       if (p.broken && p.fall < 1) {
@@ -389,16 +411,35 @@ class PropField {
       final custom = image(assetFor(p.kind));
       if (custom == null && p.kind != PropKind.tumbleweed) continue;
       canvas.save();
-      final wobble = math.sin(time * 40) * 3 * p.shake;
+      final m = MotionPrefs.scale;
+      final wobble = math.sin(time * 40) * 1.5 * p.shake * m;
       canvas.translate(r.center.dx + wobble, r.bottom);
+      // Rocks on its base after a hit (a damped spring, so it settles).
+      if (!p.broken) canvas.rotate(p.lean.value * 0.12);
+      // A light desert wind: gusty, slow and only for things that bend.
+      final gust =
+          (math.sin(time * 0.7 + p.windPhase) * 0.6 +
+              math.sin(time * 1.9 + p.windPhase * 2) * 0.4) *
+          m;
       var sx = 1.0, sy = 1.0;
       var tint = 0.0; // darkening as it takes damage
       switch (p.kind) {
         case PropKind.sign:
           final topple = p.broken ? p.fall * 1.35 : 0.0;
-          canvas.rotate(math.sin(time * 6) * 0.12 * p.swing + topple);
+          canvas.rotate(
+            math.sin(time * 6) * 0.12 * p.swing + topple + gust * 0.012,
+          );
         case PropKind.cactus:
           if (p.broken) canvas.rotate(0.55 * p.fall); // droops, defeated
+          if (!p.broken) {
+            // Sways from the base in the wind (a skew, not a spin).
+            canvas.transform(
+              Float64List.fromList([
+                1, 0, 0, 0, gust * 0.025, 1, 0, 0, //
+                0, 0, 1, 0, 0, 0, 0, 1,
+              ]),
+            );
+          }
           tint = p.damage * 0.3;
         case PropKind.tumbleweed:
           if (p.broken) {
@@ -508,13 +549,15 @@ class PropField {
   void _drawSmoke(Canvas canvas, Rect d, double time, double damage) {
     for (var i = 0; i < 4; i++) {
       final t = ((time * 0.35 + i / 4) % 1);
+      // Rises, slows, drifts downwind as it cools, spreads and thins out.
+      final rise = 1 - (1 - t) * (1 - t);
       final c = Offset(
-        d.left + d.width * 0.28 + math.sin(time * 1.3 + i) * 6 + t * 10,
-        d.top + d.height * 0.3 - t * d.height * 0.9,
+        d.left + d.width * 0.28 + math.sin(time * 1.3 + i) * 6 + t * t * 34,
+        d.top + d.height * 0.3 - rise * d.height * 0.9,
       );
       canvas.drawCircle(
         c,
-        d.width * (0.05 + 0.08 * t),
+        d.width * (0.05 + 0.13 * t),
         Paint()
           ..color = Color.fromRGBO(70, 66, 62, (0.45 * (1 - t) * damage))
           ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),

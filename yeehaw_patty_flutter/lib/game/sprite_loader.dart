@@ -96,6 +96,14 @@ class GameArt {
     'encounter_linda_fever',
     'encounter_ufo',
     'encounter_vending',
+    // Optional animation frames (used automatically when present)
+    'patty_idle_blink',
+    'sidekick_alvie_blink',
+    'encounter_linda_blink',
+    'encounter_linda_walk_1',
+    'encounter_linda_walk_2',
+    'encounter_linda_walk_3',
+    'encounter_linda_walk_4',
     // Optional outfit art (falls back to a color treatment)
     'patty_idle_ranch',
     'patty_shoot_ranch',
@@ -167,6 +175,7 @@ class GameArt {
     if (name.startsWith('patty_idle_') ||
         name.startsWith('patty_shoot_') ||
         name.startsWith('prop_') ||
+        name == 'sidekick_alvie_blink' ||
         name == 'bg_gas_station' ||
         name.startsWith('encounter_') ||
         name == 'bg_county_fair') {

@@ -2,7 +2,9 @@ import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yeehaw_patty/game/components/target.dart';
+import 'package:yeehaw_patty/game/linda.dart';
 import 'package:yeehaw_patty/game/motion.dart';
+import 'package:yeehaw_patty/game/ufo.dart';
 
 void main() {
   tearDown(() => MotionPrefs.reduced = false);
@@ -72,5 +74,58 @@ void main() {
     }
     expect(closedFrames, greaterThan(0));
     expect(closedFrames, lessThan(60 * 20 * 0.05));
+  });
+
+  test('Linda eases to a stop and back up to speed (no snapping)', () {
+    final l = LindaEncounter(rng: math.Random(3))..wait = 0;
+    l.update(0.016, allowed: true, screenWidth: 400);
+    expect(l.visible, isTrue);
+    expect(l.speed, 1);
+    l.tap(); // she stops to look at you
+    final speeds = <double>[];
+    for (var i = 0; i < 30; i++) {
+      l.update(1 / 60, allowed: true, screenWidth: 400);
+      speeds.add(l.speed);
+    }
+    // Slows gradually: never drops by more than a frame's worth at once.
+    for (var i = 1; i < speeds.length; i++) {
+      expect(speeds[i - 1] - speeds[i], lessThanOrEqualTo(1 / 60 / 0.4 + 1e-9));
+    }
+    expect(speeds.last, 0);
+    expect(l.look, greaterThan(0.9)); // head turned to the player
+    final stopped = l.distance;
+    for (var i = 0; i < 120; i++) {
+      l.update(1 / 60, allowed: true, screenWidth: 400);
+    }
+    expect(l.speed, greaterThan(0)); // walking again
+    expect(l.distance, greaterThan(stopped));
+  });
+
+  test('the UFO glides in, banks, and its beam warms up gradually', () {
+    final u = UfoEncounter(
+      variant: UfoVariant.abduct,
+      fromLeft: true,
+      stopX: 200,
+      hoverY: 100,
+      screenW: 400,
+    );
+    final xs = <double>[];
+    for (var i = 0; i < 96; i++) {
+      u.update(1 / 60);
+      xs.add(u.x);
+    }
+    // Eases in and out: slow at both ends, fastest in the middle.
+    final early = xs[3] - xs[2], mid = xs[48] - xs[47], late = xs[93] - xs[92];
+    expect(mid, greaterThan(early * 3));
+    expect(mid, greaterThan(late * 3));
+    expect(u.bank.abs(), lessThan(0.19));
+    // Beam on: it ramps rather than snapping to full.
+    u.update(1 / 60);
+    expect(u.phase, UfoPhase.beam);
+    expect(u.beam, lessThan(0.3));
+    for (var i = 0; i < 60; i++) {
+      u.update(1 / 60);
+    }
+    expect(u.beam, greaterThan(0.9));
   });
 }

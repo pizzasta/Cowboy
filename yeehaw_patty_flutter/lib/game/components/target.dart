@@ -141,6 +141,9 @@ class Target {
   /// Gait stretch (vertical scale, volume-preserving) and extra tilt.
   double poseStretch = 1, poseTilt = 0;
 
+  /// Height above the ground this frame (px), for the contact shadow.
+  double poseLift = 0;
+
   /// Directional knock-back from a hit that didn't kill it (px), settles
   /// on a spring.
   final Spring knock = Spring(stiffness: 320, damping: 18);
