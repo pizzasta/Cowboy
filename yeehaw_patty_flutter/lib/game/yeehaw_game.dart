@@ -8247,8 +8247,12 @@ class YeehawGame extends FlameGame {
 
   /// A soft contact shadow so characters sit on the ground.
   void _contactShadow(Canvas canvas, Offset at, double width, {double a = 1}) {
+    if (width <= 0 || a <= 0) return;
     final warmth = ((1 - _skyB) * (1 - feverBg)).clamp(0.0, 1.0);
     final night = (_skyNight * (1 - feverBg)).clamp(0.0, 1.0);
+    final opacity = (a * (1 - night * 0.3)).clamp(0.0, 1.0);
+    // A broad, soft penumbra plus a compact core directly beneath the feet.
+    // The core stays anchored even as the warm evening shadow lengthens.
     canvas.drawOval(
       Rect.fromCenter(
         center: at + Offset(width * warmth * 0.12, 0),
@@ -8256,13 +8260,18 @@ class YeehawGame extends FlameGame {
         height: width * (0.16 + warmth * 0.035),
       ),
       Paint()
-        ..color = Color.fromRGBO(
-          30,
-          14,
-          4,
-          (0.28 * a * (1 - night * 0.3)).clamp(0.0, 1.0),
-        )
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
+        ..color = Color.fromRGBO(30, 14, 4, 0.20 * opacity)
+        ..maskFilter = MaskFilter.blur(
+          BlurStyle.normal, (width * 0.045).clamp(1.5, 6.0).toDouble(),
+        ),
+    );
+    canvas.drawOval(
+      Rect.fromCenter(center: at, width: width * 0.72, height: width * 0.085),
+      Paint()
+        ..color = Color.fromRGBO(24, 12, 5, 0.13 * opacity)
+        ..maskFilter = MaskFilter.blur(
+          BlurStyle.normal, (width * 0.018).clamp(0.8, 2.5).toDouble(),
+        ),
     );
   }
 
