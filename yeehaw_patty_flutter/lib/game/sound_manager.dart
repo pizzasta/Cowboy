@@ -105,8 +105,23 @@ class SoundManager {
       {}; // base name -> path relative to assets/
   final List<AudioPlayer> _voices = [];
   int _nextVoice = 0;
+  final Set<AudioPlayer> _startingVoices = {};
+  final math.Random _pitchRandom = math.Random();
+  final Stopwatch _audioClock = Stopwatch()..start();
   final Map<Sfx, int> _lastPlayed = {};
   AudioPlayer? _music;
+  AudioPlayer? _outgoingMusic;
+  int _fadeGeneration = 0;
+  bool _ducked = false;
+  double get _musicGain => _data.musicVolume * (_ducked ? 0.2 : 0.6);
+
+  Future<void> _cancelFade() async {
+    _fadeGeneration++;
+    final old = _outgoingMusic;
+    _outgoingMusic = null;
+    if (old != null) await old.dispose();
+  }
+
   AudioPlayer? _fever;
   bool _musicWanted = false;
   bool _musicHeld = false; // stopMusic() (cutscenes) until startMusic()
@@ -288,20 +303,51 @@ class SoundManager {
     if (_suspended) return;
     // Throttle: at most one of each sound every 60ms, so rapid thumb-tapping
     // can't distort or overrun Android's audio buffer.
-    final now = DateTime.now().millisecondsSinceEpoch;
-    if (now - (_lastPlayed[sfx] ?? 0) < 60) return;
+    final now = _audioClock.elapsedMilliseconds;
+    if (now - (_lastPlayed[sfx] ?? -1000) < 60) return;
     _lastPlayed[sfx] = now;
     final path = _source(sfx.file);
     if (path == null || _voices.isEmpty || _data.sfxVolume <= 0) return;
-    final player = _voices[_nextVoice % _voices.length];
-    _nextVoice++;
+    if (!enabled) return;
+    AudioPlayer? selected;
+    for (var i = 0; i < _voices.length; i++) {
+      final candidate = _voices[_nextVoice++ % _voices.length];
+      if (!_startingVoices.contains(candidate)) {
+        selected = candidate;
+        break;
+      }
+    }
+    if (selected == null) return;
+    final player = selected;
+    _startingVoices.add(player);
+    final gain = switch (sfx) {
+      Sfx.revolver => 0.72,
+      Sfx.casingTink || Sfx.hoofstep || Sfx.wind => 0.42,
+      Sfx.burgerSplat || Sfx.propHit => 0.85,
+      _ => 0.9,
+    };
+    final variation = switch (sfx) {
+      Sfx.revolver ||
+      Sfx.burgerSplat ||
+      Sfx.propHit ||
+      Sfx.casingTink => 0.96 + _pitchRandom.nextDouble() * 0.08,
+      _ => 1.0,
+    };
     _safely(() async {
-      await player.stop();
-      await player.setPlaybackRate(rate);
-      await player.play(
-        path,
-        volume: (volume * _data.sfxVolume).clamp(0.0, 1.0),
-      );
+      try {
+        await player.stop();
+        if (_suspended) return;
+        await player.setPlaybackRate(
+          (rate * variation).clamp(0.5, 2.0).toDouble(),
+        );
+        if (_suspended) return;
+        await player.play(
+          path,
+          volume: (volume * _data.sfxVolume * gain).clamp(0.0, 1.0),
+        );
+      } finally {
+        _startingVoices.remove(player);
+      }
     });
   }
 
@@ -313,11 +359,43 @@ class SoundManager {
     final path = _source(file);
     if (path == null) return;
     _safely(() async {
-      _music ??= AudioPlayer()..setReleaseMode(ReleaseMode.loop);
-      await _music!.setVolume(_data.musicVolume * 0.6);
-      if (_loadedTrack != file || _music!.state != PlayerState.playing) {
+      if (_loadedTrack == file && _music?.state == PlayerState.playing) return;
+      await _cancelFade();
+      if (_suspended || _musicHeld || _feverOn) return;
+      if (file != (_paths.containsKey(_track) ? _track : musicFile)) return;
+      final generation = _fadeGeneration;
+      final old = _music;
+      if (old == null ||
+          old.state != PlayerState.playing ||
+          _loadedTrack == file) {
+        _music ??= AudioPlayer()..setReleaseMode(ReleaseMode.loop);
+        await _music!.play(path, volume: _musicGain);
         _loadedTrack = file;
-        await _music!.play(path, volume: _data.musicVolume * 0.6);
+        return;
+      }
+      final incoming = AudioPlayer();
+      _outgoingMusic = old;
+      _music = incoming;
+      _loadedTrack = file;
+      await incoming.setReleaseMode(ReleaseMode.loop);
+      if (generation != _fadeGeneration) return;
+      await incoming.play(path, volume: 0);
+      for (var step = 1; step <= 10; step++) {
+        await Future<void>.delayed(const Duration(milliseconds: 45));
+        if (generation != _fadeGeneration ||
+            _suspended ||
+            _musicHeld ||
+            _feverOn) {
+          return;
+        }
+        final mix = step / 10;
+        await incoming.setVolume(_musicGain * mix);
+        if (generation != _fadeGeneration) return;
+        await old.setVolume(_musicGain * (1 - mix));
+      }
+      if (generation == _fadeGeneration) {
+        _outgoingMusic = null;
+        await old.dispose();
       }
     });
   }
@@ -339,6 +417,8 @@ class SoundManager {
     final feverPath = _source(feverMusicFile);
     _safely(() async {
       if (on) {
+        await _cancelFade();
+        if (_suspended || _musicHeld) return;
         if (feverPath != null) {
           await _music?.pause();
           _fever ??= AudioPlayer()..setReleaseMode(ReleaseMode.loop);
@@ -355,6 +435,7 @@ class SoundManager {
         } else if (_music != null &&
             _music!.state != PlayerState.playing &&
             _data.musicVolume > 0) {
+          await _music!.setVolume(_musicGain);
           await _music!.resume();
         }
       }
@@ -365,6 +446,8 @@ class SoundManager {
   void resetMusic() {
     _feverOn = false;
     _safely(() async {
+      await _cancelFade();
+      await _music?.setVolume(_musicGain);
       await _fever?.stop();
       await _music?.setPlaybackRate(1.0);
     });
@@ -376,6 +459,7 @@ class SoundManager {
     if (_suspended) return;
     _suspended = true;
     _safely(() async {
+      await _cancelFade();
       await _music?.pause();
       await _fever?.pause();
       for (final v in _voices) {
@@ -393,7 +477,13 @@ class SoundManager {
       if (_feverOn && _fever != null) {
         await _fever!.resume();
       } else if (_music != null) {
-        await _music!.resume();
+        if (_loadedTrack != (_paths.containsKey(_track) ? _track : musicFile) ||
+            _music!.state == PlayerState.stopped) {
+          startMusic();
+        } else {
+          await _music!.setVolume(_musicGain);
+          await _music!.resume();
+        }
       } else {
         startMusic();
       }
@@ -403,12 +493,15 @@ class SoundManager {
   void stopMusic() {
     _musicHeld = true;
     _safely(() async {
+      await _cancelFade();
       await _fever?.stop();
       await _music?.pause();
     });
   }
 
   void duckMusic(bool ducked) {
+    _ducked = ducked;
+    if (_outgoingMusic != null) return;
     _safely(
       () async => _music?.setVolume(_data.musicVolume * (ducked ? 0.2 : 0.6)),
     );
@@ -416,7 +509,7 @@ class SoundManager {
 
   void _applyVolumes() {
     _safely(() async {
-      await _music?.setVolume(_data.musicVolume * 0.6);
+      if (_outgoingMusic == null) await _music?.setVolume(_musicGain);
       await _fever?.setVolume(_data.musicVolume * 0.7);
     });
   }

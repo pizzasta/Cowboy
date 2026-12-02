@@ -58,6 +58,7 @@ class SaveManager {
   static const kShiftScores = 'yp.shiftHighScores';
   static const kShakeScale = 'yp.screenShakeScale';
   static const kReducedFlashing = 'yp.reducedFlashing';
+  static const kReducedMotion = 'yp.reducedMotion';
   static const kModifierScores = 'yp.modifierHighScores';
   static const kActiveModifiers = 'yp.activeModifiers';
 
@@ -69,6 +70,7 @@ class SaveManager {
     kNoShake,
     kShakeScale,
     kReducedFlashing,
+    kReducedMotion,
   };
 
   // ------------------------------------------------------------------
@@ -97,7 +99,10 @@ class SaveManager {
     final v = prefs.get(key);
     if (v is double && v.isFinite) return v;
     if (v is int) return v.toDouble();
-    if (v is String) return double.tryParse(v) ?? fallback;
+    if (v is String) {
+      final parsed = double.tryParse(v);
+      return parsed != null && parsed.isFinite ? parsed : fallback;
+    }
     return fallback;
   }
 
@@ -121,7 +126,7 @@ class SaveManager {
       if (decoded is! Map) return {};
       return {
         for (final e in decoded.entries)
-          if (e.key is String && e.value is num)
+          if (e.key is String && e.value is num && (e.value as num).isFinite)
             e.key as String: (e.value as num).round(),
       };
     } on FormatException {
@@ -152,10 +157,10 @@ class SaveManager {
   bool get hasUnlockedNightShift => getBool(kNightShift);
   set hasUnlockedNightShift(bool v) => setBool(kNightShift, v);
 
-  int get completedRuns => getInt(kRuns);
+  int get completedRuns => getInt(kRuns).clamp(0, 0x7fffffff).toInt();
   set completedRuns(int v) => setInt(kRuns, v < 0 ? 0 : v);
 
-  int get greasyGold => getInt(kGold);
+  int get greasyGold => getInt(kGold).clamp(0, 0x7fffffff).toInt();
   set greasyGold(int v) => setInt(kGold, v < 0 ? 0 : v);
 
   List<String> get unlockedEndings => getStringList(kEndings);
@@ -256,6 +261,9 @@ class SaveManager {
   /// Tones down white hit-flashes and the FEVER-DREAM strobe.
   bool get reducedFlashing => getBool(kReducedFlashing);
   set reducedFlashing(bool v) => setBool(kReducedFlashing, v);
+
+  bool get reducedMotion => getBool(kReducedMotion);
+  set reducedMotion(bool v) => setBool(kReducedMotion, v);
 
   // ------------------------------------------------------------------
   // Migration & reset

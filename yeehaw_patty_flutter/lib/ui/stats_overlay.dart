@@ -22,6 +22,7 @@ class StatsOverlay extends StatelessWidget {
       for (final s in Stat.values) (s.label.toUpperCase(), n(data.stat(s))),
       ('HIGHEST WAVE', n(data.highestWave)),
       ('HIGH SCORE', n(data.highScore)),
+      ('CAREER RANK', data.employeeRank),
     ];
     return OverlayScaffold(
       child: Column(
@@ -219,6 +220,14 @@ class StatsOverlay extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
+          Padding(
+            padding: const EdgeInsets.all(8),
+            child: Text(
+              data.lastEmployeeReview,
+              textAlign: TextAlign.center,
+              style: YP.title(14),
+            ),
+          ),
           WoodButton(
             'EMPLOYEE HANDBOOK',
             onTap: () => showDialog<void>(

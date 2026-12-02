@@ -10,26 +10,41 @@ class Haptics {
 
   GameData? data;
   bool get _on => data?.haptics ?? true;
+  final Stopwatch _clock = Stopwatch()..start();
+  int _lastShot = -1000;
+  int _lastImpact = -1000;
+
+  bool _allowImpact(int gap) {
+    if (!_on) return false;
+    final now = _clock.elapsedMilliseconds;
+    if (now - _lastImpact < gap) return false;
+    _lastImpact = now;
+    return true;
+  }
 
   void shot(Weapon weapon) {
     if (!_on) return;
+    final now = _clock.elapsedMilliseconds;
+    if (now - _lastShot < 85) return;
+    _lastShot = now;
     switch (weapon) {
       case Weapon.ketchupCannon:
-        HapticFeedback.heavyImpact();
+        HapticFeedback.mediumImpact();
       case Weapon.mustardRepeater:
         HapticFeedback.selectionClick();
       case Weapon.rustySixShooter:
+        HapticFeedback.lightImpact();
       case Weapon.goldenSpatula:
         HapticFeedback.mediumImpact();
     }
   }
 
   void splat() {
-    if (_on) HapticFeedback.mediumImpact();
+    if (_allowImpact(65)) HapticFeedback.mediumImpact();
   }
 
   void bossHit() {
-    if (_on) HapticFeedback.heavyImpact();
+    if (_allowImpact(90)) HapticFeedback.heavyImpact();
   }
 
   /// Wet thud while shaking a clogged bottle.
@@ -38,7 +53,7 @@ class Haptics {
   }
 
   void warning() {
-    if (_on) HapticFeedback.vibrate();
+    if (_allowImpact(180)) HapticFeedback.vibrate();
   }
 
   void success() {

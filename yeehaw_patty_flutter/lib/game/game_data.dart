@@ -4,6 +4,8 @@ import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'daily_special.dart';
+import 'employee_career.dart';
+import 'motion.dart';
 import 'save_manager.dart';
 import 'shift_modifiers.dart';
 
@@ -321,6 +323,7 @@ class GameData extends ChangeNotifier {
     );
     _shakeScale = save.screenShakeScale;
     _reducedFlashing = save.reducedFlashing;
+    MotionPrefs.reduced = save.reducedMotion;
     _stats.clear();
     for (final s in Stat.values) {
       _stats[s] = save.getInt(_statKey(s));
@@ -689,6 +692,14 @@ class GameData extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Calmer idle animation: breathing, bobbing and wobbles are toned down.
+  bool get reducedMotion => MotionPrefs.reduced;
+  set reducedMotion(bool value) {
+    MotionPrefs.reduced = value;
+    save.reducedMotion = value;
+    notifyListeners();
+  }
+
   /// Settings > Reset All Progress (after the player confirms). Keeps settings.
   Future<void> resetAllProgress() async {
     await save.resetAllProgress();
@@ -713,7 +724,12 @@ class GameData extends ChangeNotifier {
   }
 
   /// Banks a finished run. Returns true on a new high score.
+  String get employeeRank => EmployeeCareer.rank(stat(Stat.burgersBlasted));
+  String get lastEmployeeReview =>
+      save.getString('yp.lastEmployeeReview') ?? 'NO REVIEW YET';
+
   bool recordRun({required int score, required int gold, int wave = 0}) {
+    save.setString('yp.lastEmployeeReview', EmployeeCareer.review(score, wave));
     _advanceDaily(4, score, best: true);
     save.recordShiftScore(wave > 10 ? 'night' : 'day', score);
     greasyGold += gold < 0 ? 0 : gold;

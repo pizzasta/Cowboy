@@ -4,6 +4,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/animation.dart' show Curves;
 import 'package:flutter/painting.dart';
 
+import '../motion.dart';
+
 /// Everything you can (or should not) shoot.
 enum TargetKind {
   classic,
@@ -130,6 +132,32 @@ class Target {
   double flash = 0; // white hit-flash, decays
   double freeze = 0; // hit-stop: motion pauses for a few frames
   double squash = 1; // vertical squash (Double Bacon stomp)
+
+  // ---- Animation (visual only; hit boxes use x/y/scale) ----
+  /// Personal timing offsets so a crowd never moves in lockstep.
+  final double gaitPhase = _rng.nextDouble();
+  final double gaitRate = 0.88 + _rng.nextDouble() * 0.24;
+
+  /// Gait stretch (vertical scale, volume-preserving) and extra tilt.
+  double poseStretch = 1, poseTilt = 0;
+
+  /// Directional knock-back from a hit that didn't kill it (px), settles
+  /// on a spring.
+  final Spring knock = Spring(stiffness: 320, damping: 18);
+
+  /// Wobble after a hit (radians), also a spring.
+  final Spring wobble = Spring(stiffness: 220, damping: 9);
+
+  /// Kick it away from where the shot came from.
+  void hitReact(double fromX, {double strength = 1}) {
+    final dir = x >= fromX ? 1.0 : -1.0;
+    final heavy = kind == TargetKind.doubleBacon || kind == TargetKind.boss;
+    final k = strength * MotionPrefs.scale * (heavy ? 0.45 : 1);
+    knock.impulse(dir * 420 * k);
+    wobble.impulse(dir * 7 * k);
+  }
+
+  static final _rng = math.Random();
   double z = 0;
 
   // Unplug switch
@@ -174,12 +202,19 @@ class Target {
     deathT += dt;
   }
 
+  /// Advances the cosmetic springs (call every frame, even when frozen).
+  void updateAnimation(double dt) {
+    knock.update(dt);
+    wobble.update(dt);
+  }
+
   void render(Canvas canvas, ui.Image image) {
     var drawScale = scale;
     var drawAlpha = alpha;
-    var dx = x + swirlX, dy = y + swirlY;
-    var rot = rotation;
-    var scaleY = squash;
+    var dx = x + swirlX + (dead ? 0 : knock.value), dy = y + swirlY;
+    var rot = rotation + (dead ? 0 : poseTilt + wobble.value);
+    var scaleY = squash * (dead ? 1 : poseStretch);
+    final scaleX = dead ? 1.0 : 1 / math.sqrt(poseStretch);
     if (dead && deathStyle != null) {
       final t = (deathT / _deathLength).clamp(0.0, 1.0);
       switch (deathStyle!) {
@@ -208,10 +243,12 @@ class Target {
     }
     if (drawAlpha <= 0.01) return;
 
-    final w = baseWidth * drawScale;
+    final w = baseWidth * drawScale * scaleX;
     final h = baseHeight * drawScale * scaleY;
     canvas.save();
-    canvas.translate(dx, dy);
+    // Squash and stretch pivot on the bottom edge so it reads as weight
+    // landing, not the sprite shrinking toward its middle.
+    canvas.translate(dx, dy + baseHeight * drawScale * (1 - scaleY) / 2);
     if (rot != 0) canvas.rotate(rot);
     final paint = Paint()
       ..filterQuality = FilterQuality.medium

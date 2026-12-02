@@ -71,6 +71,13 @@ class SettingsOverlay extends StatelessWidget {
                     data.reducedFlashing,
                     (v) => data.reducedFlashing = v,
                   ),
+                  _toggle(
+                    'Reduced Motion',
+                    'Calmer idle animation and wobble',
+                    Icons.motion_photos_off_outlined,
+                    data.reducedMotion,
+                    (v) => data.reducedMotion = v,
+                  ),
                   const SizedBox(height: 14),
                   Center(
                     child: WoodButton('REPLAY LORE', onTap: game.replayIntro),
