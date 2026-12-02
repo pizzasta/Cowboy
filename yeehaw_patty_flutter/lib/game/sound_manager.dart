@@ -100,6 +100,8 @@ class SoundManager {
       {}; // base name -> path relative to assets/
   final List<AudioPlayer> _voices = [];
   int _nextVoice = 0;
+  final Set<AudioPlayer> _startingVoices = {};
+  final Stopwatch _audioClock = Stopwatch()..start();
   final Map<Sfx, int> _lastPlayed = {};
   AudioPlayer? _music;
   AudioPlayer? _fever;
@@ -283,20 +285,42 @@ class SoundManager {
     if (_suspended) return;
     // Throttle: at most one of each sound every 60ms, so rapid thumb-tapping
     // can't distort or overrun Android's audio buffer.
-    final now = DateTime.now().millisecondsSinceEpoch;
-    if (now - (_lastPlayed[sfx] ?? 0) < 60) return;
+    final now = _audioClock.elapsedMilliseconds;
+    if (now - (_lastPlayed[sfx] ?? -1000) < 60) return;
     _lastPlayed[sfx] = now;
     final path = _source(sfx.file);
     if (path == null || _voices.isEmpty || _data.sfxVolume <= 0) return;
-    final player = _voices[_nextVoice % _voices.length];
-    _nextVoice++;
+    if (!enabled) return;
+    AudioPlayer? selected;
+    for (var i = 0; i < _voices.length; i++) {
+      final candidate = _voices[_nextVoice++ % _voices.length];
+      if (!_startingVoices.contains(candidate)) {
+        selected = candidate;
+        break;
+      }
+    }
+    if (selected == null) return;
+    final player = selected;
+    _startingVoices.add(player);
+    final gain = switch (sfx) {
+      Sfx.revolver => 0.72,
+      Sfx.casingTink || Sfx.hoofstep || Sfx.wind => 0.42,
+      Sfx.burgerSplat || Sfx.propHit => 0.85,
+      _ => 0.9,
+    };
     _safely(() async {
-      await player.stop();
-      await player.setPlaybackRate(rate);
-      await player.play(
-        path,
-        volume: (volume * _data.sfxVolume).clamp(0.0, 1.0),
-      );
+      try {
+        await player.stop();
+        if (_suspended) return;
+        await player.setPlaybackRate(rate);
+        if (_suspended) return;
+        await player.play(
+          path,
+          volume: (volume * _data.sfxVolume * gain).clamp(0.0, 1.0),
+        );
+      } finally {
+        _startingVoices.remove(player);
+      }
     });
   }
 
