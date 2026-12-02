@@ -1963,6 +1963,9 @@ class YeehawGame extends FlameGame {
   /// The app went to the background (call, notification shade, app switcher):
   /// pause the run, silence the loops and stop the accelerometer. Nothing about
   /// the run itself is lost; coming back shows the Pause menu.
+  bool _backgrounded = false;
+  double _idleVisualTime = 0;
+
   void appLifecycleChanged(AppLifecycleState lifecycle) {
     switch (lifecycle) {
       case AppLifecycleState.inactive:
@@ -1972,7 +1975,12 @@ class YeehawGame extends FlameGame {
         pause();
         _stopShakeSensor();
         sound.suspend();
+        _backgrounded = true;
+        pauseEngine();
       case AppLifecycleState.resumed:
+        _backgrounded = false;
+        _idleVisualTime = 0;
+        resumeEngine();
         sound.unsuspend();
     }
   }
@@ -2459,8 +2467,18 @@ class YeehawGame extends FlameGame {
 
   @override
   void update(double dt) {
+    if (_backgrounded) return;
     super.update(dt);
     if (!art.isLoaded) return;
+    // Menus retain their ambient animation at a lower simulation cadence.
+    if (state == GameState.title || state == GameState.paused) {
+      _idleVisualTime += dt;
+      if (_idleVisualTime < 1 / 30) return;
+      dt = _idleVisualTime;
+      _idleVisualTime = 0;
+    } else {
+      _idleVisualTime = 0;
+    }
     if (showPerf) _trackPerf(dt);
     _adaptEffects(dt);
     dt = dt.clamp(0.0, 1 / 20) * _simSpeed;
@@ -5378,6 +5396,7 @@ class YeehawGame extends FlameGame {
   void _stopShakeSensor() {
     _accel?.cancel();
     _accel = null;
+    _sensorAlive = false;
   }
 
   void _registerUnclog(double amount, {required bool byShake}) {
