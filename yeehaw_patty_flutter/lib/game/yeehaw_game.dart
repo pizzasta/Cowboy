@@ -1526,6 +1526,7 @@ class YeehawGame extends FlameGame {
   /// Leans a hair toward where the action is (-1 left .. 1 right).
   double _alvieLook = 0;
   double _lastShotX = 0;
+  double _alvieGlance = 0, _alvieGlanceT = 3;
   late final Blinker _alvieBlink = Blinker(_rng.nextDouble);
   late final Blinker _lindaBlink = Blinker(_rng.nextDouble);
 
@@ -3530,14 +3531,27 @@ class YeehawGame extends FlameGame {
     _alvieBlink.update(dt);
     _lindaBlink.update(dt);
     if (_alvieStretch > 0) _alvieStretch = math.max(0, _alvieStretch - dt);
-    // His attention drifts to recent shots, then wanders back.
-    final recent = realTime - lastShotTime < 1.2;
-    _alvieLook = approach(
-      _alvieLook,
-      recent ? ((_lastShotX / math.max(1, size.x)) * 2 - 1) : 0,
-      dt,
-      0.35,
-    );
+    // Cat attention: whatever moves wins. A UFO or Linda beats gunfire;
+    // with nothing going on he glances around now and then. He snaps toward
+    // new movement and drifts back slowly, like a cat losing interest.
+    double toLook(double x) => (x / math.max(1, size.x)) * 2 - 1;
+    double? look;
+    if (_ufo != null) {
+      look = toLook(_ufo!.x);
+    } else if (linda.visible) {
+      look = toLook(linda.x);
+    } else if (realTime - lastShotTime < 1.2) {
+      look = toLook(_lastShotX);
+    } else {
+      _alvieGlanceT -= dt;
+      if (_alvieGlanceT <= 0) {
+        _alvieGlanceT = rand(4, 8);
+        _alvieGlance = _rng.nextDouble() < 0.5 ? 0 : rand(-0.7, 0.7);
+      }
+      look = _alvieGlance;
+    }
+    final snapping = (look - _alvieLook).abs() > 0.3;
+    _alvieLook = approach(_alvieLook, look, dt, snapping ? 0.14 : 0.5);
     _aim = approach(_aim, _aimTarget, dt, 1 / 30);
     _aimTarget *= math.exp(-dt * 4);
     if (frozen > 0) frozen = math.max(0, frozen - dt);
@@ -8336,10 +8350,21 @@ class YeehawGame extends FlameGame {
     canvas.save();
     canvas.translate(dx, feet);
     if (down) {
+      // She topples like a body, not a rotating sign: slow to start,
+      // accelerating as she goes, a small bounce on landing, then still.
       final t = state == GameState.gameOver
           ? 1.0
-          : (1 - (gameOverCountdown! / 1.8)).clamp(0.0, 1.0) * 1.6;
-      canvas.rotate(-math.pi / 2 * 0.95 * t.clamp(0.0, 1.0));
+          : ((1 - (gameOverCountdown! / 1.8)) * 1.6).clamp(0.0, 1.0);
+      const fallEnd = 0.72;
+      final double fall;
+      if (t < fallEnd) {
+        final k = t / fallEnd;
+        fall = k * k; // gravity: accelerates into the ground
+      } else {
+        final k = (t - fallEnd) / (1 - fallEnd);
+        fall = 1 - 0.06 * math.sin(k * math.pi) * (1 - k) * MotionPrefs.scale;
+      }
+      canvas.rotate(-math.pi / 2 * 0.95 * fall);
     }
     canvas.rotate(_aim); // snaps slightly toward the tap
     // Recoil: the shoulders kick back and down from the chest, then settle.
@@ -8825,7 +8850,7 @@ class _VendDrop {
         bounces++;
       } else {
         vy = 0;
-        vx *= 0.8;
+        vx *= decay60(0.8, dt); // ground friction, the same at any frame rate
         spin = 0;
       }
     }

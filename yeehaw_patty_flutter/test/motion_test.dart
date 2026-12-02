@@ -134,4 +134,41 @@ void main() {
     expect(Tuning.tauntHang, 0);
     expect(Tuning.tauntWindow, greaterThanOrEqualTo(0.8));
   });
+
+  test('Linda and the UFO move the same at 30, 60 and 120 FPS', () {
+    // Linda stops to chew at random, so compare the average over many
+    // walks: the same seed rolls differently at different frame rates.
+    double lindaAt(double dt) {
+      var total = 0.0;
+      for (var seed = 0; seed < 300; seed++) {
+        final l = LindaEncounter(rng: math.Random(seed))..wait = 0;
+        l.update(dt, allowed: true, screenWidth: 4000);
+        final x0 = l.x;
+        for (var t = 0.0; t < 3; t += dt) {
+          l.update(dt, allowed: true, screenWidth: 4000);
+        }
+        total += (l.x - x0).abs();
+      }
+      return total / 300;
+    }
+
+    double ufoAt(double dt) {
+      final u = UfoEncounter(
+        variant: UfoVariant.abduct,
+        fromLeft: true,
+        stopX: 200,
+        hoverY: 100,
+        screenW: 400,
+      );
+      for (var t = 0.0; t < 1.2; t += dt) {
+        u.update(dt);
+      }
+      return u.x;
+    }
+
+    for (final dt in [1 / 30, 1 / 120]) {
+      expect(lindaAt(dt), closeTo(lindaAt(1 / 60), 4), reason: 'Linda @ $dt');
+      expect(ufoAt(dt), closeTo(ufoAt(1 / 60), 6), reason: 'UFO @ $dt');
+    }
+  });
 }
