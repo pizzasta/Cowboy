@@ -45,8 +45,8 @@ class Debris {
 
   /// Sets the weight; heavier bits spin slower.
   void weigh(double w) {
-    weight = w;
-    spin /= w;
+    weight = w.isFinite ? w.clamp(0.25, 3.0).toDouble() : 1.0;
+    spin /= weight;
   }
 
   /// Optional "ground" line: bounces off it (shell casings).
@@ -94,16 +94,18 @@ class Debris {
       final drag = math.exp(-dt * 2.6 * (1 - weight));
       vx *= drag;
       vy = math.min(vy, 380 + 400 * weight);
-      x += math.sin(life * 9 + rotation) * 60 * (1 - weight) * dt;
+      x += math.sin(life * 9 + rotation) * 60 * (1 - weight) * dt * MotionPrefs.scale;
+      spin *= math.exp(-dt * (1 - weight) * 1.8);
     }
     x += vx * dt;
     y += vy * dt;
-    rotation += spin * dt;
+    rotation += spin * dt * MotionPrefs.scale;
     if (bounceY != null && y >= bounceY! && vy > 0) {
       y = bounceY!;
       if (_bounces < 3 && vy > 45) {
-        vy *= -0.42;
-        vx *= 0.6;
+        final restitution = (0.30 + 0.12 * weight).clamp(0.32, 0.52);
+        vy *= -restitution;
+        vx *= weight < 1 ? 0.45 : 0.6;
         spin *= 0.5;
         _bounces++;
         onBounce?.call(x, y);
