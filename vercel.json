@@ -1,6 +1,6 @@
 {
   "framework": null,
   "installCommand": "git clone --depth 1 --branch stable https://github.com/flutter/flutter.git /tmp/yp-flutter && cd yeehaw_patty_flutter && /tmp/yp-flutter/bin/flutter pub get",
-  "buildCommand": "cd yeehaw_patty_flutter && /tmp/yp-flutter/bin/flutter build web --release --no-web-resources-cdn",
+  "buildCommand": "cd yeehaw_patty_flutter && /tmp/yp-flutter/bin/flutter build web --release --no-web-resources-cdn --dart-define=YP_LINDA_PLAYTEST=true",
   "outputDirectory": "yeehaw_patty_flutter/build/web"
 }
