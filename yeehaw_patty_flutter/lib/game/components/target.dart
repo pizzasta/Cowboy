@@ -155,7 +155,7 @@ class Target {
   final Spring knock = Spring(stiffness: 320, damping: 18);
 
   /// Wobble after a hit (radians), also a spring.
-  final Spring wobble = Spring(stiffness: 220, damping: 9);
+  final Spring wobble = Spring(stiffness: 220, damping: 13);
 
   /// Kick it away from where the shot came from.
   void hitReact(double fromX, {double strength = 1}) {
@@ -164,6 +164,10 @@ class Target {
     final k = strength * MotionPrefs.scale * (heavy ? 0.45 : 1);
     knock.impulse(dir * 420 * k);
     wobble.impulse(dir * 7 * k);
+    // Limit accumulated angular energy during rapid hits. Translation is
+    // unchanged so the existing visible-center hit testing stays aligned.
+    final spinLimit = (heavy ? 5.0 : 9.0) * MotionPrefs.scale;
+    wobble.velocity = wobble.velocity.clamp(-spinLimit, spinLimit).toDouble();
   }
 
   static final _rng = math.Random();
