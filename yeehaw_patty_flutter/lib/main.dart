@@ -116,23 +116,23 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                   ),
                   overlayBuilderMap: {
                     YeehawGame.ovIntro: (_, g) => IntroOverlay(game: g),
-                    YeehawGame.ovTitle: (_, g) => TitleOverlay(game: g),
-                    YeehawGame.ovPause: (_, g) => PauseOverlay(game: g),
+                    YeehawGame.ovTitle: (_, g) => _MenuEntrance(child: TitleOverlay(game: g)),
+                    YeehawGame.ovPause: (_, g) => _MenuEntrance(child: PauseOverlay(game: g)),
                     YeehawGame.ovGamble: (_, g) =>
-                        DriveThruGambleOverlay(game: g),
+                        _MenuEntrance(child: DriveThruGambleOverlay(game: g)),
                     YeehawGame.ovReceipt: (_, g) =>
-                        DeathReceiptOverlay(game: g),
-                    YeehawGame.ovShop: (_, g) => WeaponShopOverlay(game: g),
-                    YeehawGame.ovBadges: (_, g) => BadgesOverlay(game: g),
-                    YeehawGame.ovSettings: (_, g) => SettingsOverlay(game: g),
+                        _MenuEntrance(child: DeathReceiptOverlay(game: g)),
+                    YeehawGame.ovShop: (_, g) => _MenuEntrance(child: WeaponShopOverlay(game: g)),
+                    YeehawGame.ovBadges: (_, g) => _MenuEntrance(child: BadgesOverlay(game: g)),
+                    YeehawGame.ovSettings: (_, g) => _MenuEntrance(child: SettingsOverlay(game: g)),
                     YeehawGame.ovVictory: (_, g) =>
                         VictoryEndingOverlay(game: g),
-                    YeehawGame.ovStats: (_, g) => StatsOverlay(game: g),
-                    YeehawGame.ovRate: (_, g) => RatePromptOverlay(game: g),
-                    YeehawGame.ovDaily: (_, g) => DailySpecialOverlay(game: g),
-                    YeehawGame.ovSecret: (_, g) => SecretMenuOverlay(game: g),
+                    YeehawGame.ovStats: (_, g) => _MenuEntrance(child: StatsOverlay(game: g)),
+                    YeehawGame.ovRate: (_, g) => _MenuEntrance(child: RatePromptOverlay(game: g)),
+                    YeehawGame.ovDaily: (_, g) => _MenuEntrance(child: DailySpecialOverlay(game: g)),
+                    YeehawGame.ovSecret: (_, g) => _MenuEntrance(child: SecretMenuOverlay(game: g)),
                     YeehawGame.ovShiftModifiers: (_, g) =>
-                        ShiftModifiersOverlay(game: g),
+                        _MenuEntrance(child: ShiftModifiersOverlay(game: g)),
                   },
                 ),
               ),
@@ -143,6 +143,26 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _MenuEntrance extends StatelessWidget {
+  const _MenuEntrance({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.of(context).disableAnimations) return child;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0.0, end: 1.0),
+      duration: const Duration(milliseconds: 160),
+      curve: Curves.easeOut,
+      child: child,
+      builder: (context, value, child) => Opacity(
+        opacity: value,
+        child: child,
       ),
     );
   }
