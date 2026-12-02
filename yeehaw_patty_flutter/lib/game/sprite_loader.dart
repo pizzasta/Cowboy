@@ -119,7 +119,8 @@ class GameArt {
   final Map<String, ui.Image> _images = {};
   final Set<String> _custom = {};
 
-  bool get isLoaded => _images.isNotEmpty;
+  bool _ready = false;
+  bool get isLoaded => _ready;
 
   /// True when a real PNG/JPG with this name is bundled.
   bool hasCustom(String name) => _custom.contains(name);
@@ -133,8 +134,17 @@ class GameArt {
   }
 
   Future<void> load(Images images, Iterable<String> assetList) async {
+    _ready = false;
     final bundled = assetList.toSet();
-    for (final name in names) {
+    // Bounded parallel decoding avoids serial startup waits without launching
+    // every large texture decode at once.
+    for (var i = 0; i < names.length; i += 3) {
+      await Future.wait(names.skip(i).take(3).map((name) => _loadOne(images, bundled, name)));
+    }
+    _ready = true;
+  }
+
+  Future<void> _loadOne(Images images, Set<String> bundled, String name) async {
       String? found;
       for (final ext in const ['png', 'jpg', 'jpeg', 'webp']) {
         if (bundled.contains('assets/images/$name.$ext')) {
@@ -146,7 +156,7 @@ class GameArt {
         try {
           _images[name] = await images.load(found);
           _custom.add(name);
-          continue;
+          return;
         } catch (_) {
           // fall through to the placeholder
         }
@@ -157,10 +167,9 @@ class GameArt {
           name == 'bg_gas_station' ||
           name.startsWith('encounter_') ||
           name == 'bg_county_fair') {
-        continue; // optional outfit art: no placeholder, Patty is tinted instead
+        return; // optional art has no placeholder
       }
       _images[name] = await Placeholders.draw(name);
-    }
   }
 }
 
@@ -404,11 +413,16 @@ class Placeholders {
     int w,
     int h,
     void Function(Canvas, Size) paint,
-  ) {
+  ) async {
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
     paint(canvas, Size(w.toDouble(), h.toDouble()));
-    return recorder.endRecording().toImage(w, h);
+    final picture = recorder.endRecording();
+    try {
+      return await picture.toImage(w, h);
+    } finally {
+      picture.dispose();
+    }
   }
 
   static double _hash(double x) {
