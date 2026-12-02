@@ -23,7 +23,7 @@ class _DeathReceiptOverlayState extends State<DeathReceiptOverlay>
     with SingleTickerProviderStateMixin {
   late final AnimationController _print = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1900),
+    duration: const Duration(milliseconds: 1100),
   )..forward();
   final GlobalKey _paperKey = GlobalKey();
   final GlobalKey _shareKey = GlobalKey();
@@ -87,6 +87,14 @@ class _DeathReceiptOverlayState extends State<DeathReceiptOverlay>
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 30),
             child: Column(
               children: [
+                if (!_hideButtons) ...[
+                  NeonButton(
+                    'RIDE AGAIN',
+                    onTap: widget.game.startRun,
+                    width: 260,
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 // Printer slot
                 Container(
                   width: 330,
@@ -106,9 +114,13 @@ class _DeathReceiptOverlayState extends State<DeathReceiptOverlay>
                   animation: _print,
                   builder: (context, child) {
                     // Thermal printers stutter: advance in little jerks.
-                    final raw = Curves.easeOut.transform(_print.value);
-                    final jerky =
-                        (raw * 24).floor() / 24 + (raw * 24 % 1) * 0.25 / 24;
+                    final raw = MediaQuery.disableAnimationsOf(context) ||
+                            widget.game.data.reducedMotion
+                        ? 1.0
+                        : Curves.easeOut.transform(_print.value);
+                    final jerky = raw >= 1
+                        ? 1.0
+                        : (raw * 24).floor() / 24 + (raw * 24 % 1) * 0.25 / 24;
                     return ClipRect(
                       child: Align(
                         alignment: Alignment.bottomCenter,
@@ -125,10 +137,18 @@ class _DeathReceiptOverlayState extends State<DeathReceiptOverlay>
                 if (!_hideButtons)
                   AnimatedBuilder(
                     animation: _print,
-                    builder: (context, child) => Opacity(
-                      opacity: _print.value > 0.9 ? 1 : 0,
-                      child: child,
-                    ),
+                    builder: (context, child) {
+                      final ready = _print.isCompleted ||
+                          MediaQuery.disableAnimationsOf(context) ||
+                          widget.game.data.reducedMotion;
+                      return IgnorePointer(
+                        ignoring: !ready,
+                        child: ExcludeSemantics(
+                          excluding: !ready,
+                          child: Opacity(opacity: ready ? 1 : 0, child: child),
+                        ),
+                      );
+                    },
                     child: Padding(
                       padding: const EdgeInsets.only(top: 20),
                       child: Column(
@@ -142,12 +162,6 @@ class _DeathReceiptOverlayState extends State<DeathReceiptOverlay>
                                     child: KillCamShareButton(png: png),
                                   ),
                           ),
-                          NeonButton(
-                            'RIDE AGAIN',
-                            onTap: widget.game.startRun,
-                            width: 260,
-                          ),
-                          const SizedBox(height: 12),
                           Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
