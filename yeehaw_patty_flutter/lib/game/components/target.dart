@@ -228,13 +228,17 @@ class Target {
       final t = (deathT / _deathLength).clamp(0.0, 1.0);
       switch (deathStyle!) {
         case DeathStyle.pop:
-          drawScale *= 1 + 0.3 * t;
-          drawAlpha *= 1 - t;
+          // A short impact pulse, then collapse instead of ballooning.
+          final pulse = math.sin(math.pi * t);
+          drawScale *= 1 + (0.09 * pulse - 0.12 * t) * MotionPrefs.scale;
+          drawAlpha *= 1 - t * t;
         case DeathStyle.fling:
-          dx += flingDir * 420 * t;
-          dy -= 300 * t;
-          rot += flingDir * -10 * t;
-          drawAlpha *= 1 - t;
+          // Ballistic arc: fast launch, gravity pulls the body back down.
+          final motion = MotionPrefs.scale;
+          dx += flingDir * 420 * t * motion;
+          dy += (-420 * t + 300 * t * t) * motion;
+          rot += flingDir * -6 * t * motion;
+          drawAlpha *= 1 - t * t;
         case DeathStyle.wilt:
           scaleY = 1 - 0.45 * t;
           dy += 40 * t;

@@ -1410,6 +1410,7 @@ class YeehawGame extends FlameGame {
   double timeScale = 1;
   Offset _shakeOffset = Offset.zero;
   double vignette = 0;
+  double _lastCloseCall = -100;
   double letterbox = 0;
   bool _letterboxWanted = false;
   double sepia = 0;
@@ -1435,6 +1436,10 @@ class YeehawGame extends FlameGame {
   bool _diedBlind = false, _diedGreedy = false;
   String? _lastThrown;
   double lastShotTime = -1;
+  Offset? _bufferedShot;
+  Target? _bufferedTarget;
+  double _bufferedShotAt = 0;
+  static const double _shotBufferWindow = 0.045;
   double shootPose = 0;
   double highNoonRemaining = 0;
   double feverRemaining = 0;
@@ -1551,6 +1556,8 @@ class YeehawGame extends FlameGame {
     _activePointer = null;
     _pendingTapAt = null;
     _pendingTapTravel = 0;
+    _bufferedShot = null;
+    _bufferedTarget = null;
   }
 
   int saladsThisWave = 0;
@@ -2453,6 +2460,8 @@ class YeehawGame extends FlameGame {
     final prev = state;
     if (prev == next) return;
     state = next;
+    _bufferedShot = null;
+    _bufferedTarget = null;
     if (next == GameState.title) _tellNews(); // back on the menu: catch up
 
     final keep = _stateOverlays[next] ?? const <String>[];
@@ -2610,6 +2619,7 @@ class YeehawGame extends FlameGame {
     feverBg = 0;
     sepia = 0;
     vignette = 0;
+    _lastCloseCall = -100;
     letterbox = 0;
     _letterboxWanted = false;
     deathPan = 0;
@@ -3566,6 +3576,7 @@ class YeehawGame extends FlameGame {
       _updateRevengeSalads(gdt);
       _updateIceCreamMachine(gdt);
     }
+    _flushBufferedShot();
     if (_demoAutoFire && realTime - lastShotTime > (_demoSoak ? 0.3 : 0.45)) {
       final live = targets
           .where((t) => !t.dead && _isBurgerish(t) && t.y > size.y * 0.15)
@@ -3595,11 +3606,11 @@ class YeehawGame extends FlameGame {
         : wave;
     final (bright, r, g, b, night) = switch (w) {
       <= 3 => (0.16, 1.0, 1.0, 1.0, 0.0), // bright, dusty High Noon
-      <= 6 => (0.0, 1.0, 0.86, 0.62, 0.0), // warm Golden Hour
-      <= 9 => (0.0, 0.92, 0.52, 0.42, 0.0), // deep blood-orange Sunset
+      <= 6 => (0.0, 1.0, 0.92, 0.78, 0.0), // warm Golden Hour
+      <= 9 => (0.0, 0.98, 0.76, 0.65, 0.0), // sunset, preserve sprite detail
       _ => (0.0, 1.0, 1.0, 1.0, 1.0), // Night Shift
     };
-    final k = math.min(1.0, dt * 1.2); // ~2 second crossfade
+    final k = 1 - math.exp(-dt * 1.2); // frame-rate independent crossfade
     _skyBright += (bright - _skyBright) * k;
     _skyR += (r - _skyR) * k;
     _skyG += (g - _skyG) * k;
@@ -5041,7 +5052,9 @@ class YeehawGame extends FlameGame {
       _pendingTapTravel = 0;
       return;
     }
-    if (!_tapVending(p) && !_tapLinda(p) && !_tapRareWitness(p)) _fire(p);
+    if (!_tapVending(p) && !_tapLinda(p) && !_tapRareWitness(p)) {
+      _fire(p, allowBuffer: true);
+    }
   }
 
   void pointerUp(Offset p, {int? pointer}) {
@@ -5059,7 +5072,7 @@ class YeehawGame extends FlameGame {
         !_tapVending(tap) &&
         !_tapLinda(tap) &&
         !_tapRareWitness(tap)) {
-      _fire(tap);
+      _fire(tap, allowBuffer: true);
     }
   }
 
@@ -5109,8 +5122,51 @@ class YeehawGame extends FlameGame {
   // Shooting
   // ------------------------------------------------------------------
 
-  void _fire(Offset p) {
-    if (realTime - lastShotTime < weapon.cooldown) return;
+  void _flushBufferedShot() {
+    final p = _bufferedShot;
+    if (p == null) return;
+    final age = (_gestureClock.elapsedMicroseconds / 1000000) - _bufferedShotAt;
+    if (!_inRun ||
+        _backgrounded ||
+        gameOverCountdown != null ||
+        clogged ||
+        frozen > 0 ||
+        ranchGlobs.any((g) => g.opacity > 0.1) ||
+        age > 0.09) {
+      _bufferedShot = null;
+      _bufferedTarget = null;
+      return;
+    }
+    if (realTime - lastShotTime >= weapon.cooldown) {
+      final intended = _bufferedTarget;
+      _bufferedShot = null;
+      _bufferedTarget = null;
+      // Never redirect a queued tap to a different enemy.
+      final target = _targetAt(p);
+      if (target != null && identical(target, intended)) {
+        _fire(p);
+      }
+    }
+  }
+
+  void _fire(Offset p, {bool allowBuffer = false}) {
+    final remaining = weapon.cooldown - (realTime - lastShotTime);
+    if (remaining > 0) {
+      if (allowBuffer &&
+          remaining <= _shotBufferWindow &&
+          !clogged &&
+          frozen <= 0 &&
+          !ranchGlobs.any((g) => g.opacity > 0.1)) {
+        final target = _targetAt(p);
+        if (target == null || !target.kind.isBurger) return;
+        _bufferedTarget = target;
+        _bufferedShot = p;
+        _bufferedShotAt = _gestureClock.elapsedMicroseconds / 1000000;
+      }
+      return;
+    }
+    _bufferedShot = null;
+    _bufferedTarget = null;
     _shotGap = realTime - lastShotTime;
     lastShotTime = realTime;
     _lastShotX = p.dx;
@@ -5140,18 +5196,25 @@ class YeehawGame extends FlameGame {
       return;
     }
 
+    // Presentation only: preserve cooldowns, damage and economy.
+    final (shotGain, pitchScale, poseDuration, recoil) = switch (weapon) {
+      Weapon.rustySixShooter => (0.9, 1.0, 0.10, 9.0),
+      Weapon.ketchupCannon => (1.0, 0.86, 0.14, 13.0),
+      Weapon.mustardRepeater => (0.76, 1.12, 0.075, 5.5),
+      Weapon.goldenSpatula => (0.95, 0.94, 0.13, 11.0),
+    };
     sound.play(
       weapon == Weapon.goldenSpatula ? Sfx.spatulaClang : Sfx.revolver,
-      volume: 0.9,
-      rate: weapon.soundRate,
+      volume: shotGain,
+      rate: weapon.soundRate * pitchScale,
     );
     haptics.shot(weapon);
-    shootPose = 0.1;
+    shootPose = poseDuration;
     final chest = Offset(size.x / 2, _pattyFeet - _pattyHeight * 0.6);
     _aimTarget = math
         .atan2(p.dx - chest.dx, chest.dy - p.dy)
         .clamp(-0.14, 0.14);
-    _pattyKick.impulse(9 * (0.6 + 0.4 * MotionPrefs.scale));
+    _pattyKick.impulse(recoil * MotionPrefs.scale);
     final m = muzzle;
     flashes.add(
       _obtainMuzzleFlash(
@@ -5240,32 +5303,34 @@ class YeehawGame extends FlameGame {
 
   Target? _targetAt(Offset p) {
     Target? best;
+    var bestPriority = 4;
     var bestScore = double.infinity;
     for (final t in targets) {
-      if (t.dead) continue;
-      if (identical(t, _ufoVictim)) continue; // in the tractor beam
-      // Aim at what's drawn: include the knock-back spring and taunt hop.
+      if (t.dead || identical(t, _ufoVictim)) continue;
+      // Match the visible center, including recoil and the taunt hop.
       final delta =
           Offset(t.x + t.swirlX + t.knock.value, t.y + t.swirlY - t.hopY) - p;
+      final radius = t.radius;
       // The customer gets no forgiveness margin: only a tap on her counts,
       // so a near-miss aimed at a burger never costs a hat.
       final r = t.kind == TargetKind.customer
-          ? t.radius * 0.85
-          : t.radius + Tuning.touchSlop;
-      if (delta.distanceSquared > r * r) continue;
-      final d = delta.distance;
-      // Prefer direct contact over a nearby target's forgiveness margin.
-      var s = d / r - t.z * 0.001;
-      if (d > t.radius) s += 0.25;
-      if (t.kind == TargetKind.customer ||
-          t.kind == TargetKind.iceCreamMachine) {
-        s += 1; // anything else wins
-      }
-      if (t.kind == TargetKind.salad) {
-        s += 0.6; // a burger in range always beats a salad
-      }
-      if (s < bestScore) {
-        bestScore = s;
+          ? radius * 0.85
+          : radius + Tuning.touchSlop;
+      final distanceSquared = delta.distanceSquared;
+      if (distanceSquared > r * r) continue;
+      final direct = distanceSquared <= radius * radius;
+      // Explicit priority prevents a nearby salad or customer from stealing
+      // a valid shot. Direct safe hits beat the forgiveness margin.
+      final priority = switch (t.kind) {
+        TargetKind.customer || TargetKind.iceCreamMachine => 3,
+        TargetKind.salad => 2,
+        _ => direct ? 0 : 1,
+      };
+      if (priority > bestPriority) continue;
+      final score = distanceSquared / (r * r) - t.z * 0.001;
+      if (priority < bestPriority || score < bestScore) {
+        bestPriority = priority;
+        bestScore = score;
         best = t;
       }
     }
@@ -5430,6 +5495,29 @@ class YeehawGame extends FlameGame {
           ),
         );
       }
+    }
+    // Reward a genuinely last-second save with a quiet, local cue.
+    // No bonus score, extra damage, global flash or interruption.
+    final closeCall = t.motion == Motion.road
+        ? t.progress >= 0.9
+        : t.motion == Motion.lob &&
+              t.vy > 0 &&
+              groundY - t.y <= t.vy * 0.18 &&
+              t.y < groundY;
+    if (_inAction &&
+        t.kind.isBurger &&
+        closeCall &&
+        realTime - _lastCloseCall >= 2.5) {
+      _lastCloseCall = realTime;
+      popups.add(
+        _obtainPopup(
+          'CLOSE CALL!',
+          t.x,
+          t.y - 38,
+          color: const Color(0xFFFFCC4D),
+          size: 15,
+        ),
+      );
     }
     _explode(t.kind, Offset(t.x, t.y));
     _weaponSplat(p, 1);
@@ -8007,10 +8095,21 @@ class YeehawGame extends FlameGame {
 
   /// A soft contact shadow so characters sit on the ground.
   void _contactShadow(Canvas canvas, Offset at, double width, {double a = 1}) {
+    final warmth = ((1 - _skyB) * (1 - feverBg)).clamp(0.0, 1.0);
+    final night = (_skyNight * (1 - feverBg)).clamp(0.0, 1.0);
     canvas.drawOval(
-      Rect.fromCenter(center: at, width: width, height: width * 0.16),
+      Rect.fromCenter(
+        center: at + Offset(width * warmth * 0.12, 0),
+        width: width * (1 + warmth * 0.35),
+        height: width * (0.16 + warmth * 0.035),
+      ),
       Paint()
-        ..color = Color.fromRGBO(30, 14, 4, 0.28 * a)
+        ..color = Color.fromRGBO(
+          30,
+          14,
+          4,
+          (0.28 * a * (1 - night * 0.3)).clamp(0.0, 1.0),
+        )
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
     );
   }
@@ -8136,6 +8235,15 @@ class YeehawGame extends FlameGame {
   void _drawHud(Canvas canvas) {
     final w = size.x;
     final top = _hudTop;
+    final hudWidth = math.max(0.0, w - safeArea.horizontal - 16);
+    // Stable contrast across bright skies and busy scenery.
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(safeArea.left + 8, top - 8, hudWidth, 108),
+        const Radius.circular(12),
+      ),
+      Paint()..color = const Color(0x661A120A),
+    );
     // Weathered wanted-board scoreboard: rattles and drops dust on damage / boss kills.
     final board = art['sign_score'];
     final rattle = _boardRattle > 0
@@ -8307,6 +8415,7 @@ class YeehawGame extends FlameGame {
         status,
         Offset(w / 2, top + 110),
         size: 17,
+        maxWidth: math.max(1.0, w - safeArea.horizontal - 24),
         color: statusColor,
       );
     }
@@ -8373,8 +8482,9 @@ class YeehawGame extends FlameGame {
     // CLOGGED! SHAKE THE BOTTLE!
     if (clogged) {
       final cy = size.y * 0.42;
-      final blink =
-          0.4 + 0.6 * (0.5 + 0.5 * math.cos(realTime * math.pi * 2 / 0.44));
+      final blink = data.reducedFlashing
+          ? 1.0
+          : 0.4 + 0.6 * (0.5 + 0.5 * math.cos(realTime * math.pi * 2 / 0.44));
       canvas.drawRect(
         Rect.fromCenter(center: Offset(w / 2, cy), width: w, height: 150),
         Paint()..color = const Color(0xE0990805),
@@ -8384,7 +8494,7 @@ class YeehawGame extends FlameGame {
         final img = art[icon];
         canvas.save();
         canvas.translate(w * 0.17, cy);
-        canvas.rotate(math.sin(realTime * 40) * 0.3);
+        canvas.rotate(math.sin(realTime * 40) * 0.3 * MotionPrefs.scale);
         _drawImage(
           canvas,
           img,
@@ -8413,6 +8523,7 @@ class YeehawGame extends FlameGame {
             : 'SHAKE THE BOTTLE!',
         Offset(w / 2 + 30, cy + 4),
         size: 19,
+        maxWidth: math.max(1.0, w - safeArea.horizontal - 100),
         color: const Color(0xFFFFD94D),
         font: GameText.deadpan,
       );

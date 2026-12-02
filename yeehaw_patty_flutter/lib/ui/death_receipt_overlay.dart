@@ -23,7 +23,7 @@ class _DeathReceiptOverlayState extends State<DeathReceiptOverlay>
     with SingleTickerProviderStateMixin {
   late final AnimationController _print = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1900),
+    duration: const Duration(milliseconds: 1100),
   )..forward();
   final GlobalKey _paperKey = GlobalKey();
   final GlobalKey _shareKey = GlobalKey();
@@ -87,6 +87,14 @@ class _DeathReceiptOverlayState extends State<DeathReceiptOverlay>
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 30),
             child: Column(
               children: [
+                if (!_hideButtons) ...[
+                  NeonButton(
+                    'RIDE AGAIN',
+                    onTap: widget.game.startRun,
+                    width: 260,
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 // Printer slot
                 Container(
                   width: 330,
@@ -106,9 +114,14 @@ class _DeathReceiptOverlayState extends State<DeathReceiptOverlay>
                   animation: _print,
                   builder: (context, child) {
                     // Thermal printers stutter: advance in little jerks.
-                    final raw = Curves.easeOut.transform(_print.value);
-                    final jerky =
-                        (raw * 24).floor() / 24 + (raw * 24 % 1) * 0.25 / 24;
+                    final raw =
+                        MediaQuery.disableAnimationsOf(context) ||
+                            widget.game.data.reducedMotion
+                        ? 1.0
+                        : Curves.easeOut.transform(_print.value);
+                    final jerky = raw >= 1
+                        ? 1.0
+                        : (raw * 24).floor() / 24 + (raw * 24 % 1) * 0.25 / 24;
                     return ClipRect(
                       child: Align(
                         alignment: Alignment.bottomCenter,
@@ -125,10 +138,19 @@ class _DeathReceiptOverlayState extends State<DeathReceiptOverlay>
                 if (!_hideButtons)
                   AnimatedBuilder(
                     animation: _print,
-                    builder: (context, child) => Opacity(
-                      opacity: _print.value > 0.9 ? 1 : 0,
-                      child: child,
-                    ),
+                    builder: (context, child) {
+                      final ready =
+                          _print.isCompleted ||
+                          MediaQuery.disableAnimationsOf(context) ||
+                          widget.game.data.reducedMotion;
+                      return IgnorePointer(
+                        ignoring: !ready,
+                        child: ExcludeSemantics(
+                          excluding: !ready,
+                          child: Opacity(opacity: ready ? 1 : 0, child: child),
+                        ),
+                      );
+                    },
                     child: Padding(
                       padding: const EdgeInsets.only(top: 20),
                       child: Column(
@@ -142,12 +164,6 @@ class _DeathReceiptOverlayState extends State<DeathReceiptOverlay>
                                     child: KillCamShareButton(png: png),
                                   ),
                           ),
-                          NeonButton(
-                            'RIDE AGAIN',
-                            onTap: widget.game.startRun,
-                            width: 260,
-                          ),
-                          const SizedBox(height: 12),
                           Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
@@ -286,14 +302,31 @@ class _ReceiptPaper extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 _rule,
-                // Everything else, quietly, on one line.
-                _center(
-                  run.isNewHighScore
-                      ? 'WAVE ${run.wave}  ·  \$${run.score}  ·  NEW HIGH SCORE'
-                      : 'WAVE ${run.wave}  ·  \$${run.score}  ·  +${run.gold} GOLD',
-                  11,
-                  color: run.isNewHighScore ? _fatal : _ink,
-                ),
+                if (run.isNewHighScore) ...[
+                  Semantics(
+                    liveRegion: true,
+                    child: Center(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          border: Border.all(color: _fatal, width: 2),
+                          borderRadius: BorderRadius.circular(3),
+                        ),
+                        child: Text(
+                          'NEW PERSONAL BEST',
+                          textAlign: TextAlign.center,
+                          style: _mono(15, color: _fatal),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                _center('WAVE ${run.wave}  ·  SCORE ${run.score}', 12),
+                _center('+ ${run.gold} GREASY GOLD', 11),
                 const SizedBox(height: 10),
                 SizedBox(
                   height: 40,

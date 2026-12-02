@@ -98,13 +98,20 @@ class Debris {
     x += vx * dt;
     y += vy * dt;
     rotation += spin * dt;
-    if (bounceY != null && y > bounceY! && vy > 0 && _bounces < 3) {
+    if (bounceY != null && y >= bounceY! && vy > 0) {
       y = bounceY!;
-      vy *= -0.42;
-      vx *= 0.6;
-      spin *= 0.5;
-      _bounces++;
-      onBounce?.call(x, y);
+      if (_bounces < 3 && vy > 45) {
+        vy *= -0.42;
+        vx *= 0.6;
+        spin *= 0.5;
+        _bounces++;
+        onBounce?.call(x, y);
+      } else {
+        // Rest on the dirt instead of falling through after the last bounce.
+        vy = 0;
+        vx *= math.exp(-dt * 12);
+        spin *= math.exp(-dt * 15);
+      }
     }
     return life > 0;
   }
@@ -462,12 +469,14 @@ class Scrap {
   bool update(double dt, double screenW) {
     age += dt;
     x += vx * dt * (0.8 + 0.4 * math.sin(age * 3 + phase).abs());
-    rotation += vx.sign * dt * 4;
+    rotation += vx.sign * dt * (2.4 + 1.6 * math.sin(age * 3 + phase).abs());
     return x > -size * 2 && x < screenW + size * 2;
   }
 
   void render(Canvas canvas) {
-    final hop = math.sin(age * 6 + phase).abs() * 10;
+    final hop =
+        math.sin(age * 6 + phase).abs() *
+        (4 + 6 * math.sin(age * 1.7 + phase).abs());
     canvas.save();
     canvas.translate(x, y - hop);
     canvas.rotate(rotation);

@@ -21,7 +21,7 @@ Supporting documents:
 - [`docs/VOICE_RECORDING.md`](yeehaw_patty_flutter/docs/VOICE_RECORDING.md): the six voice lines to record.
 - [`store/`](yeehaw_patty_flutter/store): store listing text, screenshots and the privacy policy.
 
-**CI** (`.github/workflows/`) runs automatically on every pull request and on every push to `main`. Pushes to other branches aren't built unless they have an open pull request.
+**CI** (`.github/workflows/`) runs automatically on every pull request. On push, `game-validation` runs for `main`, `stability-polish` and the integration branch (`ccr-41822538-qi9ysb`). `stability-checks` and `asset-audit` run on pushes to `main`. Pushes to any other branch aren't built until they have a pull request.
 
 | Workflow | What it checks |
 |---|---|
@@ -30,7 +30,10 @@ Supporting documents:
 | `asset-audit` | images and audio (only when `assets/` changes) |
 | `web-build` | the playable web version (on `main` only, see below) |
 
-**Play it in a browser:** every push to `main` publishes a test build at **https://pizzasta.github.io/Cowboy/**. It's also attached to each run as a downloadable `yeehaw-patty-web` artifact. The web build is separate from the store builds: it never touches the Android or iOS projects, signing or store settings. You can also start it by hand: Actions → *Yeehaw Patty web build* → Run workflow.
+**Play it in a browser.** There are two hosting options. Both are separate from the store builds and never touch the Android or iOS projects, signing or store settings.
+
+- **GitHub Pages:** every push to `main` publishes a test build at **https://pizzasta.github.io/Cowboy/**. It's also attached to each run as a downloadable `yeehaw-patty-web` artifact. You can start it by hand too: Actions → *Yeehaw Patty web build* → Run workflow.
+- **Vercel:** import the repository in Vercel and set **Root Directory** to `yeehaw_patty_flutter`. Its `vercel.json` installs Flutter and runs `flutter build web --release`.
 
 > **One-time setup for the live page:** in the repository, open **Settings → Pages** and set **Source** to **GitHub Actions**. Until then, use the `yeehaw-patty-web` artifact from the run. It's built for the `/Cowboy/` address, so:
 >
