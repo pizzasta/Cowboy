@@ -2782,8 +2782,14 @@ class YeehawGame extends FlameGame {
         _spawnInterval *
         (isFever ? 0.6 : 1) *
         (supersized ? Tuning.supersizeSpawn : 1);
-    spawnTimer = (_isBossOnScreen ? base * 2.4 : base * rand(0.8, 1.2));
-    if (targets.where((t) => !t.dead).length >= Tuning.maxTargets) return;
+    final activeCount = targets.where((t) => !t.dead).length;
+    // Give dense normal waves a little breathing room; challenge modifiers
+    // and Fever Dream deliberately retain their original pressure.
+    final crowded = !_isBossOnScreen && !isFever && !supersized &&
+        !_mod(ShiftModifier.blackFriday) && activeCount >= Tuning.maxTargets - 2;
+    spawnTimer = (_isBossOnScreen ? base * 2.4 : base * rand(0.8, 1.2)) *
+        (crowded ? 1.15 : 1.0);
+    if (activeCount >= Tuning.maxTargets) return;
 
     if (wavePart == WavePart.angryCustomer) {
       _spawn(
@@ -6506,19 +6512,20 @@ class YeehawGame extends FlameGame {
       Paint()..filterQuality = FilterQuality.medium,
     );
     canvas.restore();
+    final scoreFont = math.min(32.0, math.max(12.0, (w - 180) / math.max(1, '$score'.length) * 1.35));
     GameText.draw(
       canvas,
       '$score',
       Offset(12 + boardW + 8, top),
-      size: 32,
+      size: scoreFont,
       anchor: TextAnchor.topLeft,
     );
     GameText.draw(
       canvas,
       'BEST ${math.max(data.highScore, score)}',
       Offset(12 + boardW + 10, top + 38),
-      size: 12,
-      color: const Color(0xCCFFFFFF),
+      size: math.min(12.0, math.max(8.0, (w - 170) / ('BEST ${math.max(data.highScore, score)}'.length) * 1.5)),
+      color: const Color(0xFFFFFFFF),
       anchor: TextAnchor.topLeft,
     );
     final hat = art['ui_cowboy_hat_life'];
@@ -6615,7 +6622,9 @@ class YeehawGame extends FlameGame {
     if (isFever) {
       status =
           'FEVER-DREAM · x${Tuning.feverMultiplier} · ${feverRemaining.ceil()}';
-      statusColor = _neonColors[(realTime * 8).floor() % _neonColors.length];
+      statusColor = data.reducedFlashing
+          ? const Color(0xFFFFCC4D)
+          : _neonColors[(realTime * 8).floor() % _neonColors.length];
     } else if (isHighNoon) {
       status = 'HIGH NOON · 2X · ${highNoonRemaining.ceil()}';
       statusColor = const Color(0xFFFFCC4D);
