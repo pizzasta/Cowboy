@@ -105,6 +105,17 @@ class SoundManager {
   final Stopwatch _audioClock = Stopwatch()..start();
   final Map<Sfx, int> _lastPlayed = {};
   AudioPlayer? _music;
+  AudioPlayer? _outgoingMusic;
+  int _fadeGeneration = 0;
+  bool _ducked = false;
+  double get _musicGain => _data.musicVolume * (_ducked ? 0.2 : 0.6);
+
+  Future<void> _cancelFade() async {
+    _fadeGeneration++;
+    final old = _outgoingMusic;
+    _outgoingMusic = null;
+    if (old != null) await old.dispose();
+  }
   AudioPlayer? _fever;
   bool _musicWanted = false;
   bool _musicHeld = false; // stopMusic() (cutscenes) until startMusic()
@@ -338,11 +349,35 @@ class SoundManager {
     final path = _source(file);
     if (path == null) return;
     _safely(() async {
-      _music ??= AudioPlayer()..setReleaseMode(ReleaseMode.loop);
-      await _music!.setVolume(_data.musicVolume * 0.6);
-      if (_loadedTrack != file || _music!.state != PlayerState.playing) {
+      if (_loadedTrack == file && _music?.state == PlayerState.playing) return;
+      await _cancelFade();
+      if (_suspended || _musicHeld || _feverOn) return;
+      final generation = _fadeGeneration;
+      final old = _music;
+      if (old == null || old.state != PlayerState.playing || _loadedTrack == file) {
+        _music ??= AudioPlayer()..setReleaseMode(ReleaseMode.loop);
+        await _music!.play(path, volume: _musicGain);
         _loadedTrack = file;
-        await _music!.play(path, volume: _data.musicVolume * 0.6);
+        return;
+      }
+      final incoming = AudioPlayer();
+      _outgoingMusic = old;
+      _music = incoming;
+      _loadedTrack = file;
+      await incoming.setReleaseMode(ReleaseMode.loop);
+      if (generation != _fadeGeneration) return;
+      await incoming.play(path, volume: 0);
+      for (var step = 1; step <= 10; step++) {
+        await Future<void>.delayed(const Duration(milliseconds: 45));
+        if (generation != _fadeGeneration || _suspended || _musicHeld || _feverOn) return;
+        final mix = step / 10;
+        await incoming.setVolume(_musicGain * mix);
+        if (generation != _fadeGeneration) return;
+        await old.setVolume(_musicGain * (1 - mix));
+      }
+      if (generation == _fadeGeneration) {
+        _outgoingMusic = null;
+        await old.dispose();
       }
     });
   }
@@ -364,6 +399,8 @@ class SoundManager {
     final feverPath = _source(feverMusicFile);
     _safely(() async {
       if (on) {
+        await _cancelFade();
+        if (_suspended || _musicHeld) return;
         if (feverPath != null) {
           await _music?.pause();
           _fever ??= AudioPlayer()..setReleaseMode(ReleaseMode.loop);
@@ -380,6 +417,7 @@ class SoundManager {
         } else if (_music != null &&
             _music!.state != PlayerState.playing &&
             _data.musicVolume > 0) {
+          await _music!.setVolume(_musicGain);
           await _music!.resume();
         }
       }
@@ -390,6 +428,8 @@ class SoundManager {
   void resetMusic() {
     _feverOn = false;
     _safely(() async {
+      await _cancelFade();
+      await _music?.setVolume(_musicGain);
       await _fever?.stop();
       await _music?.setPlaybackRate(1.0);
     });
@@ -401,6 +441,7 @@ class SoundManager {
     if (_suspended) return;
     _suspended = true;
     _safely(() async {
+      await _cancelFade();
       await _music?.pause();
       await _fever?.pause();
       for (final v in _voices) {
@@ -418,6 +459,7 @@ class SoundManager {
       if (_feverOn && _fever != null) {
         await _fever!.resume();
       } else if (_music != null) {
+        await _music!.setVolume(_musicGain);
         await _music!.resume();
       } else {
         startMusic();
@@ -428,12 +470,15 @@ class SoundManager {
   void stopMusic() {
     _musicHeld = true;
     _safely(() async {
+      await _cancelFade();
       await _fever?.stop();
       await _music?.pause();
     });
   }
 
   void duckMusic(bool ducked) {
+    _ducked = ducked;
+    if (_outgoingMusic != null) return;
     _safely(
       () async => _music?.setVolume(_data.musicVolume * (ducked ? 0.2 : 0.6)),
     );
@@ -441,7 +486,7 @@ class SoundManager {
 
   void _applyVolumes() {
     _safely(() async {
-      await _music?.setVolume(_data.musicVolume * 0.6);
+      if (_outgoingMusic == null) await _music?.setVolume(_musicGain);
       await _fever?.setVolume(_data.musicVolume * 0.7);
     });
   }
