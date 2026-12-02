@@ -103,7 +103,16 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                   loadingBuilder: (_) => Container(
                     color: Colors.black,
                     alignment: Alignment.center,
-                    child: Text('Unloadin\' the wagon...', style: YP.body(16)),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text('YEEHAW PATTY', style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold, color: YP.gold)),
+                        const SizedBox(height: 24),
+                        const SizedBox(width: 120, child: LinearProgressIndicator(color: YP.gold)),
+                        const SizedBox(height: 16),
+                        Text('Unloadin\' the wagon...', style: YP.body(16)),
+                      ],
+                    ),
                   ),
                   overlayBuilderMap: {
                     YeehawGame.ovIntro: (_, g) => IntroOverlay(game: g),
