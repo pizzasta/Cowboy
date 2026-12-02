@@ -221,3 +221,34 @@ The same balance harness now also records gold, burgers and run length per run (
 - **A. Re-price the shop.** For example 100 / 600 / 1,500. With the measured income, average players would finish the shop around run 7 (about 25 minutes) and beginners around run 18, so each weapon becomes a real goal. Owned weapons stay owned. This means updating the pinned price test.
 - **B. Leave prices, and quiet the gold.** Once every weapon is owned, show gold as part of the score rather than as a currency.
 - **C. Add a sink.** Not recommended now, because it is a new feature. Any sink should be cosmetic and deterministic (never a random prize for gold).
+
+### Follow-up: is each weapon worth unlocking?
+
+Measured with the balance bot: 80 runs per weapon per profile, after the weapon-advantage commits.
+
+| Weapon (price) | Beginner: mean wave | Average: mean wave | Average: reached Wave 7+ |
+|---|---|---|---|
+| Rusty Six-Shooter (free) | 4.36 | 6.30 | 30 / 80 |
+| Ketchup Cannon (50) | 4.35 | 6.61 | 45 / 80 |
+| Mustard Repeater (180) | 4.34 | 6.25 | 29 / 80 |
+| Golden Spatula (400) | 4.44 | 6.31 | 37 / 80 |
+
+**Findings:**
+- Each weapon's advantage is real, but it only matters in specific moments:
+  - **Burger aim forgiveness:** +4, +6 or +10 px.
+  - **Ketchup Cannon:** double boss damage.
+  - **Golden Spatula:** never clogs.
+- The averages overlap within one standard deviation.
+- The Ketchup Cannon's double boss damage shows the clearest gain for average players.
+- **The bot cannot measure aim forgiveness.** Its misses land 40–90 px away, so it never benefits from a 4–10 px margin. Human near-misses cluster much closer, so real players will feel it more than this table shows.
+
+**The problem:** the player could see none of these advantages. A forgiven shot looked like any other hit, and double boss damage was silent. Weapons felt like reskins.
+
+**Changed (feedback only; no stats or prices touched):**
+- A burger hit that lands only because of the weapon's extra margin shows **CLOSE ENOUGH** in the weapon's colour. It is shown at most once every 1.5 s, so it never spams.
+- The receipt adds one line, e.g. **THE GOLDEN SPATULA SAVED 6 SHOTS**.
+- Ketchup Cannon boss hits show **x2**.
+- **Tests:**
+  - Paid forgiveness lands and is counted.
+  - A dead-centre hit is not counted.
+  - The free gun misses at the same distance.

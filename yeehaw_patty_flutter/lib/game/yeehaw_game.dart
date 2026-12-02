@@ -77,6 +77,7 @@ class RunSummary {
     required this.reviewer,
     this.traitor = false,
     this.nextGoal,
+    this.weaponNote,
   }) : orderNumber = 1000 + math.Random().nextInt(9000),
        printedAt = DateTime.now();
 
@@ -96,6 +97,9 @@ class RunSummary {
 
   /// The closest thing still to earn (see [GameData.nextGoal]).
   final String? nextGoal;
+
+  /// What the equipped weapon's advantage did this run, if anything.
+  final String? weaponNote;
   final int orderNumber;
   final DateTime printedAt;
 }
@@ -1270,6 +1274,10 @@ class YeehawGame extends FlameGame {
   // 5-star polish pack
   bool lowBatteryOutlaw = false;
   double _goldAccum = 0;
+
+  /// Burger hits this run that only landed thanks to the weapon's aim bonus.
+  int aimSaves = 0;
+  double _aimSaveShownAt = -9;
 
   /// Career rank when this run started (for the promotion announcement).
   String _rankAtStart = '';
@@ -2684,6 +2692,7 @@ class YeehawGame extends FlameGame {
     score = 0;
     goldEarned = 0;
     _goldAccum = 0;
+    aimSaves = 0;
     lives = Tuning.startingLives;
     streak = 0;
     wave = 0;
@@ -5421,6 +5430,7 @@ class YeehawGame extends FlameGame {
     if (_hitGoldenBun(p)) {
       // Bonus target handled without a miss penalty.
     } else if (hit != null) {
+      _noteAimSave(hit, p);
       _hit(hit, p);
     } else {
       // Props only catch shots that missed every target.
@@ -5443,6 +5453,27 @@ class YeehawGame extends FlameGame {
         }
       }
     }
+  }
+
+  /// A burger that only counted because of the weapon's aim forgiveness:
+  /// tell the player, so the upgrade they bought is something they can see.
+  void _noteAimSave(Target t, Offset p) {
+    if (!t.kind.isBurger || weapon.burgerAimBonus <= 0) return;
+    final c = Offset(t.x + t.swirlX + t.knock.value, t.y + t.swirlY - t.hopY);
+    final base = t.radius + Tuning.touchSlop;
+    if ((c - p).distanceSquared <= base * base) return;
+    aimSaves++;
+    if (realTime - _aimSaveShownAt < 1.5) return; // never spammy
+    _aimSaveShownAt = realTime;
+    popups.add(
+      _obtainPopup(
+        'CLOSE ENOUGH',
+        p.dx,
+        p.dy - 28,
+        size: 13,
+        color: weapon.flashColor,
+      ),
+    );
   }
 
   Target? _targetAt(Offset p) {
@@ -6063,6 +6094,10 @@ class YeehawGame extends FlameGame {
       review: _review(),
       traitor: traitor,
       nextGoal: data.nextGoal(),
+      weaponNote: aimSaves > 0
+          ? '${weapon.title.toUpperCase()} SAVED $aimSaves '
+                '${aimSaves == 1 ? 'SHOT' : 'SHOTS'}'
+          : null,
       reviewer: const [
         'disgruntled_patron78',
         'ranchlover_1987',
@@ -6470,6 +6505,18 @@ class YeehawGame extends FlameGame {
     }
     t.hp -= weapon.bossDamage;
     t.hitReact(p.dx, strength: 0.6); // heavy: barely budges
+    if (weapon.bossDamage > 1) {
+      // The Ketchup Cannon's heavy shot: show it doing double.
+      popups.add(
+        _obtainPopup(
+          'x${weapon.bossDamage}',
+          p.dx + rand(-10, 10),
+          p.dy - 30,
+          size: 15,
+          color: weapon.flashColor,
+        ),
+      );
+    }
     if (_secretBoss == 3 && _secretPhase == 0 && t.hp <= _bossHp ~/ 2) {
       _secretPhase = 1;
       t.asset = 'fever_burger_alt';
