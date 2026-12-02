@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:flutter/widgets.dart' show AppLifecycleState;
+import 'package:flutter/widgets.dart' show AppLifecycleState, Curves;
 
 import 'package:flame/game.dart';
 import 'package:flutter/painting.dart';
@@ -255,7 +255,7 @@ class YeehawGame extends FlameGame {
     _rareAge = 0;
     // The UFO only shows up once its art exists.
     final kinds = [if (art.hasCustom('encounter_ufo')) 1, 3, 4, 5, 6];
-    _rareKind = kinds[_rng.nextInt(kinds.length)];
+    _rareKind = _demoRareKind ?? kinds[_rng.nextInt(kinds.length)];
     if (_rareKind == 1) {
       final candidates = targets.where(
         (t) => !t.dead && t.kind == TargetKind.classic,
@@ -407,27 +407,97 @@ class YeehawGame extends FlameGame {
           art[TargetSprites.of(TargetKind.classic).normal],
           Rect.fromCenter(center: pos, width: 42, height: 42),
         );
-        if (_rareKind == 6) {
-          final ink = Paint()..color = const Color(0xFF30241E);
-          canvas.drawOval(
-            Rect.fromCenter(center: pos.translate(-5, 5), width: 13, height: 6),
-            ink,
-          );
-          canvas.drawOval(
-            Rect.fromCenter(center: pos.translate(5, 5), width: 13, height: 6),
-            ink,
-          );
-        } else {
-          canvas.drawRect(
-            Rect.fromCenter(
-              center: pos.translate(0, -25),
-              width: 25,
-              height: 14,
+        _drawRareProp(canvas, pos);
+      }
+    }
+  }
+
+  /// Props on rare-event burgers: an ON BREAK sign (walkout), a "psst..."
+  /// bubble (the snitch), shades and a fake mustache (witness protection).
+  void _drawRareProp(Canvas canvas, Offset pos) {
+    final ink = Paint()..color = const Color(0xFF241812);
+    switch (_rareKind) {
+      case 4:
+        final stick = Paint()
+          ..color = const Color(0xFF8A5A2E)
+          ..strokeWidth = 2.5;
+        canvas.drawLine(pos.translate(14, -4), pos.translate(14, -30), stick);
+        final sign = Rect.fromCenter(
+          center: pos.translate(14, -38),
+          width: 40,
+          height: 16,
+        );
+        canvas.drawRect(sign, Paint()..color = const Color(0xFFF4EBD8));
+        canvas.drawRect(
+          sign,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.2
+            ..color = const Color(0xFF241812),
+        );
+        GameText.draw(
+          canvas,
+          'ON BREAK',
+          sign.center,
+          size: 7.5,
+          color: const Color(0xFFB3160F),
+        );
+      case 5:
+        final box = Rect.fromCenter(
+          center: pos.translate(18, -34),
+          width: 40,
+          height: 18,
+        );
+        final paint = Paint()..color = const Color(0xF2FAF0D7);
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(box, const Radius.circular(8)),
+          paint,
+        );
+        canvas.drawPath(
+          Path()
+            ..moveTo(box.left + 6, box.bottom - 1)
+            ..lineTo(box.left + 14, box.bottom - 1)
+            ..lineTo(pos.dx + 4, pos.dy - 16)
+            ..close(),
+          paint,
+        );
+        GameText.draw(
+          canvas,
+          'psst...',
+          box.center,
+          size: 9,
+          font: GameText.deadpan,
+          color: const Color(0xFF241812),
+        );
+      case 6:
+        // Sunglasses
+        for (final dx in [-6.5, 6.5]) {
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(
+              Rect.fromCenter(
+                center: pos.translate(dx, 1),
+                width: 11,
+                height: 7,
+              ),
+              const Radius.circular(3),
             ),
-            Paint()..color = const Color(0xFFFFE6B0),
+            ink,
           );
         }
-      }
+        canvas.drawLine(
+          pos.translate(-1, 0),
+          pos.translate(1, 0),
+          ink..strokeWidth = 1.5,
+        );
+        // A very convincing mustache
+        final m = Path()
+          ..moveTo(pos.dx, pos.dy + 7)
+          ..quadraticBezierTo(pos.dx - 6, pos.dy + 4, pos.dx - 11, pos.dy + 9)
+          ..quadraticBezierTo(pos.dx - 5, pos.dy + 12, pos.dx, pos.dy + 9)
+          ..quadraticBezierTo(pos.dx + 5, pos.dy + 12, pos.dx + 11, pos.dy + 9)
+          ..quadraticBezierTo(pos.dx + 6, pos.dy + 4, pos.dx, pos.dy + 7)
+          ..close();
+        canvas.drawPath(m, Paint()..color = const Color(0xFF241812));
     }
   }
 
@@ -855,6 +925,15 @@ class YeehawGame extends FlameGame {
   double _pendingTapTime = 0, _pendingTapTravel = 0;
   int saladsThisWave = 0;
   bool _demoAutoFire = false; // demo mode only (store screenshots)
+  bool _demoSoak = false; // demo: hands-free full playthrough (QA)
+  double _lastFrozenPopup = -1;
+
+  /// Kill-cam: slow-motion zoom on the final blow to a boss (the clip moment).
+  double _killCam = 0;
+  Offset _killCamAt = Offset.zero;
+  static const _killCamLength = 1.6;
+  double flashWhite = 0;
+  int? _demoRareKind; // demo: force one rare event
 
   // Living scenery
   final List<Stain> stains = [];
@@ -978,6 +1057,23 @@ class YeehawGame extends FlameGame {
     _enter(GameState.title);
     switch (demo) {
       case 'title':
+        return;
+      case 'rare':
+        // ?kind=4 walkout, 5 snitch, 6 witness protection, 3 golden bun
+        _demoRareKind =
+            int.tryParse(Uri.base.queryParameters['kind'] ?? '') ?? 5;
+        startRun();
+        _beginWave(2);
+        intercom.value = null;
+        _rareWait = 1;
+        return;
+      case 'soak':
+        // Hands-free playthrough for QA: ?wave=N picks the starting wave.
+        final w = int.tryParse(Uri.base.queryParameters['wave'] ?? '') ?? 1;
+        _demoSoak = true;
+        _demoAutoFire = true;
+        startRun();
+        if (w > 1) _beginWave(w);
         return;
       case 'outfit_goldenHour':
       case 'outfit_accounting':
@@ -1533,6 +1629,8 @@ class YeehawGame extends FlameGame {
     spawnTimer = 1.2;
     elapsed = 0;
     timeScale = 1;
+    _killCam = 0;
+    flashWhite = 0;
     highNoonRemaining = 0;
     feverRemaining = 0;
     feverBg = 0;
@@ -1920,8 +2018,10 @@ class YeehawGame extends FlameGame {
           if (secret != null ||
               (wave == finalWave && !data.hasUnlockedNightShift)) {
             _startVictory(secret ?? Ending.justice);
+          } else if (_bossWave) {
+            _showGamble(); // the speaker only talks after a boss
           } else {
-            _showGamble();
+            _beginWave(wave + 1);
           }
         }
     }
@@ -1958,6 +2058,9 @@ class YeehawGame extends FlameGame {
     }
     victoryReplay = false;
     _enter(GameState.victory);
+    if (_demoSoak) {
+      Future<void>.delayed(const Duration(seconds: 4), keepBlasting);
+    }
   }
 
   /// Secret joke ending: three salads in one run. Patty hangs up her spurs.
@@ -2024,6 +2127,12 @@ class YeehawGame extends FlameGame {
     sound.play(Sfx.speakerCrackle);
     haptics.tap();
     _enter(GameState.gamble);
+    if (_demoSoak) {
+      Future<void>.delayed(
+        const Duration(seconds: 2),
+        () => answerSupersize(_rng.nextBool()),
+      );
+    }
   }
 
   /// Called by the drive-thru speaker overlay.
@@ -2241,13 +2350,18 @@ class YeehawGame extends FlameGame {
     if (frozenPhase) return;
 
     // Slow-mo, sepia, letterbox, fever crossfade
-    final wantScale = isHighNoon
-        ? Tuning.highNoonTimeScale
-        : (tutorialStep == 1 ? 0.5 : 1.0);
-    timeScale += (wantScale - timeScale) * math.min(1, dt * 8);
+    if (_killCam > 0) _killCam = math.max(0, _killCam - dt);
+    if (flashWhite > 0) flashWhite = math.max(0, flashWhite - dt * 3);
+    final wantScale = _killCam > 0
+        ? 0.18
+        : (isHighNoon
+              ? Tuning.highNoonTimeScale
+              : (tutorialStep == 1 ? 0.5 : 1.0));
+    timeScale +=
+        (wantScale - timeScale) * math.min(1, dt * (_killCam > 0 ? 20 : 8));
     final gdt = dt * timeScale;
     sepia += ((isHighNoon && !isFever ? 1 : 0) - sepia) * math.min(1, dt * 5);
-    final lbWant = (_letterboxWanted || isHighNoon) ? 1.0 : 0.0;
+    final lbWant = (_letterboxWanted || isHighNoon || _killCam > 0) ? 1.0 : 0.0;
     letterbox += (lbWant - letterbox) * math.min(1, dt * 7);
     feverBg += ((isFever ? 1 : 0) - feverBg) * math.min(1, dt * 4);
     if (vignette > 0) vignette = math.max(0, vignette - dt * 1.8);
@@ -2280,6 +2394,22 @@ class YeehawGame extends FlameGame {
     splats.removeWhere((s) => !s.update(dt));
     popups.removeWhere((p) => !p.update(dt));
     banners.removeWhere((b) => !b.update(dt));
+    // Stack new banners below any already on screen instead of overlapping.
+    for (final b in banners) {
+      if (b.placed) continue;
+      b.placed = true;
+      for (var tries = 0; tries < 4; tries++) {
+        final clash = banners.any(
+          (o) =>
+              !identical(o, b) &&
+              o.placed &&
+              o.age < o.duration &&
+              (o.y - b.y).abs() < 0.15,
+        );
+        if (!clash) break;
+        b.shift += b.y > 0.7 ? -0.16 : 0.16;
+      }
+    }
     tracers.removeWhere((t) => !t.update(dt));
     flashes.removeWhere((f) => !f.update(dt));
     for (final s in smudges) {
@@ -2345,12 +2475,20 @@ class YeehawGame extends FlameGame {
       _updateRevengeSalads(gdt);
       _updateIceCreamMachine(gdt);
     }
-    if (_demoAutoFire && realTime - lastShotTime > 0.45) {
+    if (_demoAutoFire && realTime - lastShotTime > (_demoSoak ? 0.3 : 0.45)) {
       final live = targets
           .where((t) => !t.dead && _isBurgerish(t) && t.y > size.y * 0.15)
           .toList();
       if (live.isNotEmpty) _fire(Offset(live.first.x, live.first.y));
-      if (targets.where((t) => !t.dead).length < 4) _spawn(TargetKind.classic);
+      if (!_demoSoak && targets.where((t) => !t.dead).length < 4) {
+        _spawn(TargetKind.classic);
+      }
+    }
+    if (_demoSoak) {
+      if (clogged && realTime - _lastHazard > 1.5) _unclog();
+      if (ranchGlobs.isNotEmpty && realTime - _lastHazard > 2.5) {
+        ranchGlobs.clear();
+      }
     }
     _updateTargets(gdt);
   }
@@ -3526,6 +3664,8 @@ class YeehawGame extends FlameGame {
     lastShotTime = realTime;
 
     if (frozen > 0) {
+      if (realTime - _lastFrozenPopup < 0.7) return; // no popup pile-ups
+      _lastFrozenPopup = realTime;
       popups.add(
         Popup(
           'FROZEN.',
@@ -4020,6 +4160,10 @@ class YeehawGame extends FlameGame {
 
   void _loseLife(DeathCause cause, {bool quiet = false}) {
     if (lives <= 0 || gameOverCountdown != null) return;
+    if (_demoSoak) {
+      _boardRattle = 1; // QA soak: show the hit, never die
+      return;
+    }
     lives -= 1;
     if (!quiet) sound.play(Sfx.hatLost);
     alvieSay(AlvieMoment.hatLost);
@@ -4557,6 +4701,12 @@ class YeehawGame extends FlameGame {
 
     _boardRattle = 1; // the wanted board rattles when a boss goes down
     sound.play(Sfx.bossDown);
+    // KILL-CAM: freeze-frame-ish slow-mo and a punch-in on the final blow.
+    _killCam = _killCamLength;
+    _killCamAt = Offset(t.x, t.y);
+    flashWhite = data.reducedFlashing ? 0.25 : 0.9;
+    _shakeHeavy();
+    haptics.success();
     _gust(4); // ...and the wind picks up the wreckage
     final reward = TargetKind.boss.reward;
     final points = reward.$1 * multiplier;
@@ -5414,16 +5564,7 @@ class YeehawGame extends FlameGame {
     badgesThisRun.add(badge);
     sound.play(Sfx.alvieMeow);
     if (announce) {
-      banners.add(
-        GameBanner(
-          'BADGE: ${badge.title.toUpperCase()}',
-          font: GameText.western,
-          size: 22,
-          color: const Color(0xFFFFCC4D),
-          duration: 1.8,
-          yFraction: 0.62,
-        ),
-      );
+      _announce('BADGE: ${badge.title.toUpperCase()}', badge.requirement);
       popups.add(
         Popup(
           '*mrrow*',
@@ -5663,6 +5804,17 @@ class YeehawGame extends FlameGame {
 
     canvas.save();
     canvas.translate(_shakeOffset.dx, _shakeOffset.dy - deathPan);
+    if (_killCam > 0) {
+      // Ease in fast, hold, ease back out.
+      final t = 1 - _killCam / _killCamLength;
+      final z = t < 0.15
+          ? t / 0.15
+          : (t > 0.75 ? (1 - (t - 0.75) / 0.25) : 1.0);
+      final zoom = 1 + 0.28 * Curves.easeOut.transform(z.clamp(0.0, 1.0));
+      canvas.translate(_killCamAt.dx, _killCamAt.dy);
+      canvas.scale(zoom);
+      canvas.translate(-_killCamAt.dx, -_killCamAt.dy);
+    }
 
     final locBg = propField.location.backdrop;
     _drawImage(
@@ -5805,6 +5957,13 @@ class YeehawGame extends FlameGame {
             ],
             const [0, 0.45, 1],
           ),
+      );
+    }
+    if (flashWhite > 0.01) {
+      canvas.drawRect(
+        full,
+        Paint()
+          ..color = Color.fromRGBO(255, 250, 235, flashWhite.clamp(0.0, 1.0)),
       );
     }
     // Cinematic letterbox bars

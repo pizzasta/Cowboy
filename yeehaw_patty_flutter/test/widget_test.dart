@@ -1,9 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:yeehaw_patty/game/sound_manager.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yeehaw_patty/game/game_data.dart';
 import 'package:yeehaw_patty/main.dart';
 
 void main() {
+  SoundManager.enabled = false; // no audio plugin in tests
+
   group('GameData', () {
     setUp(() => SharedPreferences.setMockInitialValues({}));
 

@@ -126,6 +126,7 @@ class SoundManager {
     ]) {
       if (!_paths.containsKey(name)) _generated[name] = _synthesize(name);
     }
+    if (!enabled) return; // tests: no audio plugin
     // Preload every sound at boot so the first splat never stutters.
     try {
       await AudioCache.instance.loadAll(_paths.values.toList());
@@ -410,7 +411,11 @@ class SoundManager {
     });
   }
 
+  /// False in widget tests, where the audio plugin doesn't exist.
+  static bool enabled = true;
+
   void _safely(Future<void> Function() action) {
+    if (!enabled) return;
     action().catchError((Object _) {});
   }
 }

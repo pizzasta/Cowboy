@@ -200,6 +200,12 @@ class GameBanner {
   final bool blink;
   double age = 0;
 
+  /// Extra vertical offset (fraction of screen height) so this banner never
+  /// lands on top of one already showing. Set once, when it first appears.
+  double shift = 0;
+  bool placed = false;
+  double get y => yFraction + shift;
+
   bool update(double dt) {
     age += dt;
     return age < duration + 0.25;
@@ -214,7 +220,7 @@ class GameBanner {
     }
     opacity = opacity.clamp(0.0, 1.0);
     final scale = age < 0.15 ? 0.7 + 2 * age : 1.0;
-    final center = Offset(screen.width / 2, screen.height * yFraction);
+    final center = Offset(screen.width / 2, screen.height * y);
     if (band != null) {
       final lines = '\n'.allMatches(title).length + 1;
       final h = size * 1.3 * lines + (subtitle == null ? 40 : 76);
