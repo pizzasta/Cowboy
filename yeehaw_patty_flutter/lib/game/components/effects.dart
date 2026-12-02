@@ -32,16 +32,39 @@ class Debris {
     vy = -math.sin(angle) * speed; // screen y goes down
   }
 
-  final ui.Image image;
+  ui.Image image;
   double x, y;
-  final double size;
-  final Color? tint;
+  double size;
+  Color? tint;
   double vx = 0, vy = 0, rotation, spin, life;
 
   /// Optional "ground" line: bounces off it (shell casings).
-  final double? bounceY;
-  final void Function(double x, double y)? onBounce;
+  double? bounceY;
+  void Function(double x, double y)? onBounce;
   int _bounces = 0;
+
+  void reset(ui.Image image, double x, double y, double size, {
+    Color? tint, required double speedMin, required double speedMax,
+    double? life, double angleMin = 0.1 * math.pi,
+    double angleMax = 0.9 * math.pi, double? bounceY,
+    void Function(double x, double y)? onBounce,
+  }) {
+    this.image = image;
+    this.x = x;
+    this.y = y;
+    this.size = size;
+    this.tint = tint;
+    this.bounceY = bounceY;
+    this.onBounce = onBounce;
+    _bounces = 0;
+    this.life = life ?? rand(0.8, 1.3);
+    rotation = rand(0, math.pi * 2);
+    spin = rand(-10, 10);
+    final angle = rand(angleMin, angleMax);
+    final speed = rand(speedMin, speedMax);
+    vx = math.cos(angle) * speed;
+    vy = -math.sin(angle) * speed;
+  }
 
   bool update(double dt) {
     life -= dt;
