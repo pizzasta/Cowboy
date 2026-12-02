@@ -67,7 +67,7 @@ class ArtImage extends StatelessWidget {
 }
 
 /// A weathered wooden plank button.
-class WoodButton extends StatelessWidget {
+class WoodButton extends StatefulWidget {
   const WoodButton(
     this.label, {
     super.key,
@@ -83,17 +83,30 @@ class WoodButton extends StatelessWidget {
   final IconData? icon;
 
   @override
+  State<WoodButton> createState() => _WoodButtonState();
+}
+
+class _WoodButtonState extends State<WoodButton> {
+  bool _pressed = false;
+  @override
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
-      label: label,
+      label: widget.label,
       child: GestureDetector(
+        onTapDown: (_) => setState(() => _pressed = true),
+        onTapUp: (_) => setState(() => _pressed = false),
+        onTapCancel: () => setState(() => _pressed = false),
         onTap: () {
           SoundManager.instance.play(Sfx.uiTap);
-          onTap();
+          widget.onTap();
         },
-        child: Container(
-          width: width,
+        child: AnimatedContainer(
+          duration: MediaQuery.of(context).disableAnimations
+              ? Duration.zero
+              : const Duration(milliseconds: 80),
+          transform: Matrix4.translationValues(0, _pressed ? 2 : 0, 0),
+          width: widget.width,
           padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 14),
           decoration: BoxDecoration(
             gradient: const LinearGradient(
@@ -112,14 +125,18 @@ class WoodButton extends StatelessWidget {
             children: [
               Flexible(
                 child: Text(
-                  label,
+                  widget.label,
                   textAlign: TextAlign.center,
-                  style: YP.title(fontSize),
+                  style: YP.title(widget.fontSize),
                 ),
               ),
-              if (icon != null) ...[
+              if (widget.icon != null) ...[
                 const SizedBox(width: 8),
-                Icon(icon, color: YP.parchment, size: fontSize + 2),
+                Icon(
+                  widget.icon,
+                  color: YP.parchment,
+                  size: widget.fontSize + 2,
+                ),
               ],
             ],
           ),

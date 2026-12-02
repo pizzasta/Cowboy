@@ -1,0 +1,30 @@
+name: Artwork size audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [stability-polish]
+    paths:
+      - 'yeehaw_patty_flutter/assets/**'
+      - 'yeehaw_patty_flutter/tools/audit_assets.py'
+      - '.github/workflows/asset-audit.yml'
+  pull_request:
+    paths:
+      - 'yeehaw_patty_flutter/assets/**'
+      - 'yeehaw_patty_flutter/tools/audit_assets.py'
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install Pillow
+      - run: |
+          set -o pipefail
+          python yeehaw_patty_flutter/tools/audit_assets.py | tee asset-audit.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: artwork-audit
+          path: asset-audit.txt

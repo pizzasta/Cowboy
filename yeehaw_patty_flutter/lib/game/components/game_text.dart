@@ -10,6 +10,22 @@ class GameText {
   static const deadpan = 'SpecialElite';
   static const receipt = 'CourierPrime';
 
+  static const _cacheLimit = 128;
+
+  /// Release native paragraph resources between runs or on memory pressure.
+  static void clearCache() {
+    for (final painter in _cache.values) {
+      painter.dispose();
+    }
+    _cache.clear();
+  }
+
+  static final _cache =
+      <
+        (String, double, Color, String, TextAnchor, double, bool),
+        TextPainter
+      >{};
+
   static Size draw(
     Canvas canvas,
     String text,
@@ -23,6 +39,41 @@ class GameText {
     bool shadow = true,
   }) {
     if (opacity <= 0.01 || text.isEmpty) return Size.zero;
+    final key = (text, size, color, font, anchor, maxWidth, shadow);
+    final cacheable = opacity == 1;
+    TextPainter? cached = cacheable ? _cache.remove(key) : null;
+    if (cached != null) _cache[key] = cached;
+    final painter =
+        cached ??
+        _layout(text, size, color, font, anchor, maxWidth, opacity, shadow);
+    if (cacheable && cached == null) {
+      if (_cache.length >= _cacheLimit) {
+        _cache.remove(_cache.keys.first)?.dispose();
+      }
+      _cache[key] = painter;
+    }
+    final Offset origin = switch (anchor) {
+      TextAnchor.center =>
+        position - Offset(painter.width / 2, painter.height / 2),
+      TextAnchor.topLeft => position,
+      TextAnchor.topRight => position - Offset(painter.width, 0),
+    };
+    painter.paint(canvas, origin);
+    final result = Size(painter.width, painter.height);
+    if (!cacheable) painter.dispose();
+    return result;
+  }
+
+  static TextPainter _layout(
+    String text,
+    double size,
+    Color color,
+    String font,
+    TextAnchor anchor,
+    double maxWidth,
+    double opacity,
+    bool shadow,
+  ) {
     final style = TextStyle(
       fontFamily: font,
       fontSize: size,
@@ -38,20 +89,12 @@ class GameText {
             ]
           : null,
     );
-    final painter = TextPainter(
+    return TextPainter(
       text: TextSpan(text: text, style: style),
       textAlign: anchor == TextAnchor.center
           ? TextAlign.center
           : (anchor == TextAnchor.topLeft ? TextAlign.left : TextAlign.right),
       textDirection: TextDirection.ltr,
     )..layout(maxWidth: maxWidth);
-    final Offset origin = switch (anchor) {
-      TextAnchor.center =>
-        position - Offset(painter.width / 2, painter.height / 2),
-      TextAnchor.topLeft => position,
-      TextAnchor.topRight => position - Offset(painter.width, 0),
-    };
-    painter.paint(canvas, origin);
-    return Size(painter.width, painter.height);
   }
 }

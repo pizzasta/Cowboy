@@ -32,16 +32,47 @@ class Debris {
     vy = -math.sin(angle) * speed; // screen y goes down
   }
 
-  final ui.Image image;
+  ui.Image image;
   double x, y;
-  final double size;
-  final Color? tint;
+  double size;
+  Color? tint;
   double vx = 0, vy = 0, rotation, spin, life;
 
   /// Optional "ground" line: bounces off it (shell casings).
-  final double? bounceY;
-  final void Function(double x, double y)? onBounce;
+  double? bounceY;
+  void Function(double x, double y)? onBounce;
   int _bounces = 0;
+
+  void reset(
+    ui.Image image,
+    double x,
+    double y,
+    double size, {
+    Color? tint,
+    required double speedMin,
+    required double speedMax,
+    double? life,
+    double angleMin = 0.1 * math.pi,
+    double angleMax = 0.9 * math.pi,
+    double? bounceY,
+    void Function(double x, double y)? onBounce,
+  }) {
+    this.image = image;
+    this.x = x;
+    this.y = y;
+    this.size = size;
+    this.tint = tint;
+    this.bounceY = bounceY;
+    this.onBounce = onBounce;
+    _bounces = 0;
+    this.life = life ?? rand(0.8, 1.3);
+    rotation = rand(0, math.pi * 2);
+    spin = rand(-10, 10);
+    final angle = rand(angleMin, angleMax);
+    final speed = rand(speedMin, speedMax);
+    vx = math.cos(angle) * speed;
+    vy = -math.sin(angle) * speed;
+  }
 
   bool update(double dt) {
     life -= dt;
@@ -93,11 +124,29 @@ class Splat {
     this.tint,
     this.additive = false,
   }) : rotation = rand(0, math.pi * 2);
-  final ui.Image image;
-  final double x, y, size, rotation;
-  final Color? tint;
-  final bool additive;
+  ui.Image image;
+  double x, y, size, rotation;
+  Color? tint;
+  bool additive;
   double age = 0;
+
+  void reset(
+    ui.Image image,
+    double x,
+    double y,
+    double size, {
+    Color? tint,
+    bool additive = false,
+  }) {
+    this.image = image;
+    this.x = x;
+    this.y = y;
+    this.size = size;
+    this.tint = tint;
+    this.additive = additive;
+    rotation = rand(0, math.pi * 2);
+    age = 0;
+  }
 
   bool update(double dt) {
     age += dt;
@@ -146,11 +195,28 @@ class Popup {
     this.size = 24,
     this.font = GameText.western,
   });
-  final String text;
-  final double x, y, size;
-  final Color color;
-  final String font;
+  String text;
+  double x, y, size;
+  Color color;
+  String font;
   double age = 0;
+
+  void reset(
+    String text,
+    double x,
+    double y, {
+    Color color = const Color(0xFFFFFFFF),
+    double size = 24,
+    String font = GameText.western,
+  }) {
+    this.text = text;
+    this.x = x;
+    this.y = y;
+    this.color = color;
+    this.size = size;
+    this.font = font;
+    age = 0;
+  }
 
   bool update(double dt) {
     age += dt;
@@ -271,14 +337,31 @@ class Tracer {
     this.sag = 0,
     this.life = 0.09,
   });
-  final Offset from, to;
-  final Color color;
-  final double width;
+  Offset from, to;
+  Color color;
+  double width;
 
   /// Gravity droop (the Mustard Repeater's messy squeeze-bottle arcs).
-  final double sag;
-  final double life;
+  double sag;
+  double life;
   double age = 0;
+  void reset(
+    Offset from,
+    Offset to,
+    Color color,
+    double width, {
+    double sag = 0,
+    double life = 0.09,
+  }) {
+    this.from = from;
+    this.to = to;
+    this.color = color;
+    this.width = width;
+    this.sag = sag;
+    this.life = life;
+    age = 0;
+  }
+
   bool update(double dt) => (age += dt) < life;
   void render(Canvas canvas) {
     final paint = Paint()
@@ -398,11 +481,20 @@ class HatFlight {
 class MuzzleFlash {
   MuzzleFlash(this.image, this.at, this.size, this.color)
     : rotation = rand(0, math.pi * 2);
-  final ui.Image image;
-  final Offset at;
-  final double size, rotation;
-  final Color color;
+  ui.Image image;
+  Offset at;
+  double size, rotation;
+  Color color;
   double age = 0;
+  void reset(ui.Image image, Offset at, double size, Color color) {
+    this.image = image;
+    this.at = at;
+    this.size = size;
+    this.color = color;
+    age = 0;
+    rotation = rand(0, math.pi * 2);
+  }
+
   bool update(double dt) => (age += dt) < 0.09;
   void render(Canvas canvas) {
     final t = age / 0.09;
