@@ -1527,6 +1527,15 @@ class YeehawGame extends FlameGame {
       art.hasCustom('encounter_linda_walk_3') &&
       art.hasCustom('encounter_linda_walk_4');
 
+  /// The chair's rock: two unrelated rhythms, so it drifts like someone
+  /// idly rocking rather than a metronome. Stays within -1..1.
+  double _alvieRock(bool asleep) {
+    final t = realTime;
+    return asleep
+        ? math.sin(t * 1.2) * 0.8 + math.sin(t * 0.47 + 1.3) * 0.2
+        : math.sin(t * 2.6) * 0.7 + math.sin(t * 1.07 + 0.6) * 0.3;
+  }
+
   void _alvieStartled([double strength = 1]) {
     _alvieStartle.impulse(-28 * strength * (0.5 + 0.5 * MotionPrefs.scale));
   }
@@ -1562,7 +1571,11 @@ class YeehawGame extends FlameGame {
   /// The latest boss kill-cam frame this run, as a branded PNG to share.
   final ValueNotifier<Uint8List?> killCamPng = ValueNotifier<Uint8List?>(null);
 
+  /// Bumped on every new run, so late callbacks can't touch the next one.
+  int _runSerial = 0;
+
   Future<void> _captureKillCam() async {
+    final run = _runSerial;
     try {
       final w = size.x, h = size.y;
       const s = 2.0;
@@ -1571,12 +1584,14 @@ class YeehawGame extends FlameGame {
       c.scale(s);
       render(c);
       _brandKillCam(c, w, h);
-      final img = await rec.endRecording().toImage(
-        (w * s).round(),
-        (h * s).round(),
-      );
+      final picture = rec.endRecording();
+      final img = await picture.toImage((w * s).round(), (h * s).round());
+      picture.dispose();
       final bytes = await img.toByteData(format: ui.ImageByteFormat.png);
-      if (bytes != null) killCamPng.value = bytes.buffer.asUint8List();
+      img.dispose(); // GPU memory: one snapshot per boss kill adds up
+      if (bytes != null && run == _runSerial) {
+        killCamPng.value = bytes.buffer.asUint8List();
+      }
     } catch (_) {
       // A missed snapshot never interrupts the game.
     }
@@ -2686,6 +2701,7 @@ class YeehawGame extends FlameGame {
   }
 
   void startRun() {
+    _runSerial++;
     haptics.tap();
     _resetRunState();
     _checkBattery();
@@ -6279,7 +6295,9 @@ class YeehawGame extends FlameGame {
       ..y = t.baseY;
     targets.add(t);
     customer = t;
-    customerThrowTotal = Tuning.customerThrows + (wave >= 9 ? 4 : 0);
+    customerThrowTotal = wave >= 9
+        ? Tuning.customerThrows + 4
+        : Tuning.customerFirstThrows;
     customerThrowsLeft = customerThrowTotal;
     customerShotDown = 0;
     customerThrowTimer = 1;
@@ -6296,6 +6314,9 @@ class YeehawGame extends FlameGame {
       ),
     );
   }
+
+  int get _complaintsPerHat =>
+      wave >= 9 ? Tuning.complaintsPerHat : Tuning.complaintsPerHatFirst;
 
   void _updateCustomer(double dt) {
     final c = customer;
@@ -6438,7 +6459,7 @@ class YeehawGame extends FlameGame {
     );
     vignette = math.max(vignette, 0.35);
     haptics.splat();
-    if (complaints >= Tuning.complaintsPerHat) {
+    if (complaints >= _complaintsPerHat) {
       complaints = 0;
       _lastThrown = t.lookAsset;
       _loseLife(DeathCause.customer);
@@ -7782,9 +7803,7 @@ class YeehawGame extends FlameGame {
     // The rocking chair, plus a lean toward the action (or away, startled).
     final startle = _alvieStartle.value; // negative = up
     canvas.rotate(
-      (math.sin(realTime * (asleep ? 1.2 : 2.6)) * (asleep ? 0.04 : 0.087) -
-                  _alvieBounce * 0.12) *
-              m +
+      (_alvieRock(asleep) * (asleep ? 0.04 : 0.087) - _alvieBounce * 0.12) * m +
           _alvieLook * 0.035 * m +
           startle * 0.004,
     );
@@ -8281,7 +8300,7 @@ class YeehawGame extends FlameGame {
         const Color(0xFF4DCC66),
       );
       final dots = List.generate(
-        Tuning.complaintsPerHat,
+        _complaintsPerHat,
         (i) => i < complaints ? '●' : '○',
       ).join();
       GameText.draw(

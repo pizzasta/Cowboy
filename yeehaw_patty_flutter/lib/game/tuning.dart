@@ -55,6 +55,11 @@ class Tuning {
   // The Angry Customer
   static const int customerThrows = 14;
   static const int complaintsPerHat = 4;
+
+  /// Her first visit (Wave 5) was the wall in the bot runs (5 of 7 average
+  /// players died there): fewer throws, more patience per hat.
+  static const int customerFirstThrows = 11;
+  static const int complaintsPerHatFirst = 5;
   static const int customerBaseGold = 20;
   static const int customerCalmBonusGold = 30;
 

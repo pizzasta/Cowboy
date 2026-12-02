@@ -26,15 +26,13 @@ The title theme is the closest. The revolver's level was raised for this.
 
 Play one full wave the way you'd actually hold the phone.
 
-**Measured here.** On a 390 × 844 screen:
-- Patty fills the bottom center: x 106–284, y 587–804.
-- Burgers "arrive" at y ≈ 696, which is her chest.
-- Road burgers end their run anywhere from x 78 to 312.
+**What changed.** Burgers used to finish their run on Patty's chest, so a thumb coming up from below covered her face.
 
-So the last part of every approach happens on top of her, and a thumb coming up from below covers her face. This is the most likely "no".
+- **Above her hat: ruled out.** The desert's horizon sits right at her hat line (y 585 vs 587 on a 390 × 844 screen), so arriving above the hat would erase the road.
+- **Beside her: done.** Burgers now finish their run beside her, 26–36% of the screen width off center. Mini sliders land at her sides too. The arrival height and timing are unchanged, so reaction time is the same.
 
 - **Yes:** done.
-- **No:** the fix is one line. Burgers would arrive just above her hat, not at her chest. The runs get shorter on screen but keep the same timing. It's ready to make as soon as you confirm it on the phone.
+- **No:** say where your thumb was when it happened.
 
 ## 3. After High Noon, did the screen feel quiet, or did a banner talk?
 
@@ -47,3 +45,12 @@ Get an 8-hit streak and watch the five seconds after it ends.
 
 - **Quiet:** done.
 - **A banner talked:** say which one.
+
+## Before submitting to the stores (separate from the three questions)
+
+These can't be checked in a browser, so tick them on the phone once:
+- [ ] **Notch / Dynamic Island / punch-hole:** the HUD, the pause button and the menu clear it.
+- [ ] **Small phone (iPhone SE size):** the death receipt's buttons all fit.
+- [ ] **Backgrounding:** send the app home mid-run, then return. The run pauses, and the music comes back on the right track.
+- [ ] **Shake to unclog:** it works, and No-Shake Mode taps work too.
+- [ ] **Haptics:** you can feel them, and they aren't annoying.

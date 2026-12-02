@@ -41,6 +41,7 @@ class _DeathReceiptOverlayState extends State<DeathReceiptOverlay>
       if (boundary == null) return;
       final image = await boundary.toImage(pixelRatio: 3);
       final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose(); // release the GPU copy as soon as it's encoded
       if (bytes == null) return;
       final box = _shareKey.currentContext?.findRenderObject() as RenderBox?;
       final origin = box == null
@@ -153,7 +154,7 @@ class _DeathReceiptOverlayState extends State<DeathReceiptOverlay>
                               WoodButton(
                                 'SHARE RECEIPT',
                                 key: _shareKey,
-                                width: 165,
+                                width: _narrow(context) ? 148 : 165,
                                 fontSize: 14,
                                 icon: Icons.ios_share,
                                 onTap: _share,
@@ -161,7 +162,7 @@ class _DeathReceiptOverlayState extends State<DeathReceiptOverlay>
                               const SizedBox(width: 10),
                               WoodButton(
                                 'WEAPON SHOP',
-                                width: 150,
+                                width: _narrow(context) ? 136 : 150,
                                 fontSize: 14,
                                 onTap: () =>
                                     widget.game.openOverlay(YeehawGame.ovShop),
@@ -205,6 +206,9 @@ class _DeathReceiptOverlayState extends State<DeathReceiptOverlay>
     );
   }
 }
+
+/// Small phones (iPhone SE, 320 pt wide) need tighter buttons.
+bool _narrow(BuildContext context) => MediaQuery.sizeOf(context).width < 350;
 
 class _ReceiptPaper extends StatelessWidget {
   const _ReceiptPaper({required this.run});
