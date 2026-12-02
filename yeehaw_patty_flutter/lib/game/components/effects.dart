@@ -183,7 +183,7 @@ class Splat {
 
   void render(Canvas canvas) {
     final grow = (age / 0.07).clamp(0.0, 1.0);
-    final scale = 0.35 + 0.65 * grow;
+    final scale = 1 - 0.65 * (1 - easeOutCubic(grow)) * MotionPrefs.scale;
     final alpha = age < 0.6
         ? 0.92
         : (0.92 * (1 - (age - 0.6) / 0.6)).clamp(0.0, 1.0);
@@ -433,8 +433,10 @@ class Stain {
       0.0,
       1.0,
     );
-    final slide = 34 * t;
-    final drip = size * 0.9 * math.min(1, age / 4);
+    // Viscous runoff starts slowly, then settles as the stain dries.
+    final runoff = t * t * (3 - 2 * t);
+    final slide = 34 * runoff * MotionPrefs.scale;
+    final drip = size * 0.9 * easeOutCubic(age / 4) * MotionPrefs.scale;
     canvas.drawLine(
       Offset(x, y),
       Offset(x, y + slide + drip),
@@ -445,8 +447,9 @@ class Stain {
     );
     canvas.save();
     canvas.translate(x, y + slide);
+    // Stretch in world-space gravity direction, not the decal's rotation.
+    canvas.scale(1, 1 + 0.35 * runoff * MotionPrefs.scale);
     canvas.rotate(rotation);
-    canvas.scale(1, 1 + 0.35 * t);
     canvas.drawImageRect(
       image,
       Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
