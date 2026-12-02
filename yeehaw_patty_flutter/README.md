@@ -28,7 +28,7 @@ You need the [Flutter SDK](https://docs.flutter.dev/get-started/install) (3.50 o
 cd yeehaw_patty_flutter
 flutter pub get
 flutter run            # pick an iPhone simulator, Android emulator or a plugged-in phone
-flutter test           # 79 tests: every sound has a real file, Linda's timing, taps and saves
+flutter test           # 94 tests: endings (Healthy Choices played through), saves, economy, taps, sounds, animation
 ```
 
 **Tip:** shaking only works on a real phone. Simulators, emulators and the web build automatically fall back to "TAP THE GUN 4 TIMES".
