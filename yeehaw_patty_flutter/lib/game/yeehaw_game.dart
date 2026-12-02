@@ -1778,6 +1778,9 @@ class YeehawGame extends FlameGame {
   /// MENU and CASH OUT so nothing leaks from one run into the next.
   void _resetRunState() {
     _announceQueue.clear();
+    _dustQueue.clear();
+    _chainQueue.clear();
+    _spawnQueue.clear();
     _announceBusy = 0;
     alvieSays.value = null;
     _lastTipWave = -1;
@@ -2766,6 +2769,7 @@ class YeehawGame extends FlameGame {
     const litter = ['thrown_receipt', 'thrown_fries', 'thrown_bag'];
     for (var i = 0; i < count; i++) {
       final sz = size.x * rand(0.08, 0.13);
+      if (scraps.length >= 24) scraps.removeAt(0);
       scraps.add(
         Scrap(
           art[litter[_rng.nextInt(litter.length)]],
@@ -3780,6 +3784,7 @@ class YeehawGame extends FlameGame {
         if (machineActive) 'M',
         if (supersized) 'S',
       ].join();
+      if (_botHits.length >= 1000) _botHits.removeAt(0);
       _botHits.add('w$wave:${t.kind.name}${why.isEmpty ? '' : '/$why'}');
     }
     if (state == GameState.tutorial) {
@@ -3890,6 +3895,7 @@ class YeehawGame extends FlameGame {
       }
     }
     if (!scrubbed) return;
+    if (smudges.length >= 96) smudges.removeAt(0);
     smudges.add(Smudge(p - delta, p, 26));
     _scrubSound += distance;
     if (_scrubSound > 80) {
@@ -5821,7 +5827,10 @@ class YeehawGame extends FlameGame {
       _toastTimer = 3;
     } else if (_announceBusy > 0 || _intercomTimer > 0) {
       final entry = (title, subtitle);
-      if (!_announceQueue.contains(entry)) _announceQueue.add(entry);
+      if (!_announceQueue.contains(entry)) {
+        if (_announceQueue.length >= 8) _announceQueue.removeAt(0);
+        _announceQueue.add(entry);
+      }
     } else {
       _announceBusy = 2.3;
       banners.add(
