@@ -1437,6 +1437,7 @@ class YeehawGame extends FlameGame {
   String? _lastThrown;
   double lastShotTime = -1;
   Offset? _bufferedShot;
+  Target? _bufferedTarget;
   double _bufferedShotAt = 0;
   static const double _shotBufferWindow = 0.045;
   double shootPose = 0;
@@ -1556,6 +1557,7 @@ class YeehawGame extends FlameGame {
     _pendingTapAt = null;
     _pendingTapTravel = 0;
     _bufferedShot = null;
+    _bufferedTarget = null;
   }
 
   int saladsThisWave = 0;
@@ -2459,6 +2461,7 @@ class YeehawGame extends FlameGame {
     if (prev == next) return;
     state = next;
     _bufferedShot = null;
+    _bufferedTarget = null;
     if (next == GameState.title) _tellNews(); // back on the menu: catch up
 
     final keep = _stateOverlays[next] ?? const <String>[];
@@ -5110,15 +5113,16 @@ class YeehawGame extends FlameGame {
         clogged || frozen > 0 || ranchGlobs.any((g) => g.opacity > 0.1) ||
         age > 0.09) {
       _bufferedShot = null;
+      _bufferedTarget = null;
       return;
     }
     if (realTime - lastShotTime >= weapon.cooldown) {
+      final intended = _bufferedTarget;
       _bufferedShot = null;
-      // Never turn a delayed tap into an accidental hazard hit or miss.
+      _bufferedTarget = null;
+      // Never redirect a queued tap to a different enemy.
       final target = _targetAt(p);
-      if (target != null && target.kind != TargetKind.salad &&
-          target.kind != TargetKind.customer &&
-          target.kind != TargetKind.iceCreamMachine) {
+      if (target != null && identical(target, intended)) {
         _fire(p);
       }
     }
@@ -5129,12 +5133,16 @@ class YeehawGame extends FlameGame {
     if (remaining > 0) {
       if (allowBuffer && remaining <= _shotBufferWindow && !clogged &&
           frozen <= 0 && !ranchGlobs.any((g) => g.opacity > 0.1)) {
+        final target = _targetAt(p);
+        if (target == null || !target.kind.isBurger) return;
+        _bufferedTarget = target;
         _bufferedShot = p;
         _bufferedShotAt = _gestureClock.elapsedMicroseconds / 1000000;
       }
       return;
     }
     _bufferedShot = null;
+    _bufferedTarget = null;
     _shotGap = realTime - lastShotTime;
     lastShotTime = realTime;
     _lastShotX = p.dx;
