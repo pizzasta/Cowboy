@@ -58,6 +58,7 @@ class SaveManager {
   static const kShiftScores = 'yp.shiftHighScores';
   static const kShakeScale = 'yp.screenShakeScale';
   static const kReducedFlashing = 'yp.reducedFlashing';
+  static const kReducedMotion = 'yp.reducedMotion';
   static const kModifierScores = 'yp.modifierHighScores';
   static const kActiveModifiers = 'yp.activeModifiers';
 
@@ -69,6 +70,7 @@ class SaveManager {
     kNoShake,
     kShakeScale,
     kReducedFlashing,
+    kReducedMotion,
   };
 
   // ------------------------------------------------------------------
@@ -256,6 +258,9 @@ class SaveManager {
   /// Tones down white hit-flashes and the FEVER-DREAM strobe.
   bool get reducedFlashing => getBool(kReducedFlashing);
   set reducedFlashing(bool v) => setBool(kReducedFlashing, v);
+
+  bool get reducedMotion => getBool(kReducedMotion);
+  set reducedMotion(bool v) => setBool(kReducedMotion, v);
 
   // ------------------------------------------------------------------
   // Migration & reset

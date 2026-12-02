@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'daily_special.dart';
+import 'motion.dart';
 import 'save_manager.dart';
 import 'shift_modifiers.dart';
 
@@ -321,6 +322,7 @@ class GameData extends ChangeNotifier {
     );
     _shakeScale = save.screenShakeScale;
     _reducedFlashing = save.reducedFlashing;
+    MotionPrefs.reduced = save.reducedMotion;
     _stats.clear();
     for (final s in Stat.values) {
       _stats[s] = save.getInt(_statKey(s));
@@ -686,6 +688,14 @@ class GameData extends ChangeNotifier {
   set reducedFlashing(bool value) {
     _reducedFlashing = value;
     save.reducedFlashing = value;
+    notifyListeners();
+  }
+
+  /// Calmer idle animation: breathing, bobbing and wobbles are toned down.
+  bool get reducedMotion => MotionPrefs.reduced;
+  set reducedMotion(bool value) {
+    MotionPrefs.reduced = value;
+    save.reducedMotion = value;
     notifyListeners();
   }
 

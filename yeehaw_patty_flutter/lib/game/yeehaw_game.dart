@@ -29,6 +29,7 @@ import 'game_state.dart';
 import 'haptics.dart';
 import 'interactive_props.dart';
 import 'linda.dart';
+import 'motion.dart';
 import 'shift_modifiers.dart';
 import 'sound_manager.dart';
 import 'sprite_loader.dart';
@@ -3529,6 +3530,7 @@ class YeehawGame extends FlameGame {
         t.updateDeath(dt);
         continue;
       }
+      t.updateAnimation(dt);
       if (t.freeze > 0) {
         t.freeze -= dt; // hit-stop
         if (t.flash > 0) t.flash = math.max(0, t.flash - dt * 25);
@@ -3547,15 +3549,13 @@ class YeehawGame extends FlameGame {
           t.progress = math.min(1, t.progress + dt / t.duration);
           final p = t.progress;
           final eased = math.pow(p, 1.4).toDouble();
-          final double gallop;
-          if (t.kind == TargetKind.doubleBacon) {
-            // Heavy, stomping bounce with a squash on every landing.
-            final stomp = (math.sin(t.age * 7)).abs();
-            gallop = stomp * 14 * p;
-            t.squash = 1 - 0.1 * (1 - stomp) * p;
-          } else {
-            gallop = (math.sin(t.age * 14)).abs() * 5 * p;
-          }
+          // Each kind has its own gait (see motion.dart): classics bounce
+          // unevenly, Double Bacons hop heavily and land hard, sliders
+          // skitter, bosses stomp.
+          final gait = roadGait(t.kind, t.age, t.gaitPhase, t.gaitRate, p);
+          final gallop = gait.lift;
+          t.poseStretch = gait.stretch;
+          t.poseTilt = gait.tilt;
           t.x = t.startX + (t.endX - t.startX) * p;
           t.y = horizonY + (groundY - horizonY) * eased - gallop;
           t.scale = t.minScale + (1 - t.minScale) * p;
@@ -3581,6 +3581,9 @@ class YeehawGame extends FlameGame {
             if (t.tauntT <= 0) _endTaunt(t);
           } else {
             t.rotation += t.spin * dt;
+            final air = airGait(t.kind, t.age, t.gaitPhase, t.gaitRate);
+            t.poseStretch = air.stretch;
+            t.poseTilt = air.tilt;
           }
           t.vy += t.gravity * dt * hang;
           t.x += t.vx * dt * hang;
@@ -3661,8 +3664,9 @@ class YeehawGame extends FlameGame {
         t.swirlY =
             math.sin(t.age * 7.1 + t.swirlPhase) * Tuning.feverSwirl * 0.7;
       } else {
-        t.swirlX *= 0.9;
-        t.swirlY *= 0.9;
+        final k = decay60(0.9, dt);
+        t.swirlX *= k;
+        t.swirlY *= k;
       }
     }
     targets.removeWhere((t) => t.finished); // off-screen / finished cleanup
@@ -4268,6 +4272,7 @@ class YeehawGame extends FlameGame {
   void _ripFoil(Target t, Offset p) {
     t.cracked = true;
     t.hp -= 1;
+    t.hitReact(p.dx); // knocked back away from the shot, then settles
     t.lookAsset = TargetSprites.of(t.kind).assetFor(TargetLook.damaged);
     _applyLook(t);
     t.freeze = 0.04; // hit-stop
@@ -5541,6 +5546,7 @@ class YeehawGame extends FlameGame {
       return;
     }
     t.hp -= 1;
+    t.hitReact(p.dx, strength: 0.6); // heavy: barely budges
     if (_secretBoss == 3 && _secretPhase == 0 && t.hp <= _bossHp ~/ 2) {
       _secretPhase = 1;
       t.asset = 'fever_burger_alt';
