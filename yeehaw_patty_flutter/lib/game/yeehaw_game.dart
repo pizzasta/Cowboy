@@ -8182,6 +8182,15 @@ class YeehawGame extends FlameGame {
   void _drawHud(Canvas canvas) {
     final w = size.x;
     final top = _hudTop;
+    final hudWidth = math.max(0.0, w - safeArea.horizontal - 16);
+    // Stable contrast across bright skies and busy scenery.
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(safeArea.left + 8, top - 8, hudWidth, 108),
+        const Radius.circular(12),
+      ),
+      Paint()..color = const Color(0x661A120A),
+    );
     // Weathered wanted-board scoreboard: rattles and drops dust on damage / boss kills.
     final board = art['sign_score'];
     final rattle = _boardRattle > 0
@@ -8353,6 +8362,7 @@ class YeehawGame extends FlameGame {
         status,
         Offset(w / 2, top + 110),
         size: 17,
+        maxWidth: math.max(1.0, w - safeArea.horizontal - 24),
         color: statusColor,
       );
     }
@@ -8419,8 +8429,9 @@ class YeehawGame extends FlameGame {
     // CLOGGED! SHAKE THE BOTTLE!
     if (clogged) {
       final cy = size.y * 0.42;
-      final blink =
-          0.4 + 0.6 * (0.5 + 0.5 * math.cos(realTime * math.pi * 2 / 0.44));
+      final blink = data.reducedFlashing
+          ? 1.0
+          : 0.4 + 0.6 * (0.5 + 0.5 * math.cos(realTime * math.pi * 2 / 0.44));
       canvas.drawRect(
         Rect.fromCenter(center: Offset(w / 2, cy), width: w, height: 150),
         Paint()..color = const Color(0xE0990805),
@@ -8430,7 +8441,7 @@ class YeehawGame extends FlameGame {
         final img = art[icon];
         canvas.save();
         canvas.translate(w * 0.17, cy);
-        canvas.rotate(math.sin(realTime * 40) * 0.3);
+        canvas.rotate(math.sin(realTime * 40) * 0.3 * MotionPrefs.scale);
         _drawImage(
           canvas,
           img,
@@ -8459,6 +8470,7 @@ class YeehawGame extends FlameGame {
             : 'SHAKE THE BOTTLE!',
         Offset(w / 2 + 30, cy + 4),
         size: 19,
+        maxWidth: math.max(1.0, w - safeArea.horizontal - 100),
         color: const Color(0xFFFFD94D),
         font: GameText.deadpan,
       );
