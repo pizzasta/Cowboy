@@ -195,10 +195,12 @@ class _WeaponShopOverlayState extends State<WeaponShopOverlay> {
                 const SizedBox(height: 2),
                 Text(weapon.tagline, style: YP.body(11, color: YP.ink)),
                 const SizedBox(height: 4),
-                Row(
+                // Wraps onto two lines on narrow phones instead of overflowing.
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 2,
                   children: [
                     _rating('RATE', weapon.fireRating),
-                    const SizedBox(width: 10),
                     _rating('MESS', weapon.messRating),
                   ],
                 ),
@@ -446,6 +448,7 @@ class _WeaponShopOverlayState extends State<WeaponShopOverlay> {
 
   Widget _rating(String title, int value) {
     return Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
         Text(title, style: YP.body(9, color: YP.ink)),
         const SizedBox(width: 3),

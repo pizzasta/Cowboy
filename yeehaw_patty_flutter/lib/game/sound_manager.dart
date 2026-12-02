@@ -392,6 +392,7 @@ class SoundManager {
         _appliedMusicGain = _musicGain;
         await _music!.play(path, volume: _appliedMusicGain);
         _loadedTrack = file;
+        await _holdIfSilenced(_music);
         return;
       }
       // Fade the old loop out from wherever it is now (it may itself have
@@ -404,6 +405,10 @@ class SoundManager {
       await incoming.setReleaseMode(ReleaseMode.loop);
       if (generation != _fadeGeneration) return;
       await incoming.play(path, volume: 0);
+      if (await _holdIfSilenced(incoming)) {
+        await old.pause();
+        return;
+      }
       for (var step = 1; step <= 10; step++) {
         await Future<void>.delayed(const Duration(milliseconds: 45));
         if (generation != _fadeGeneration ||
@@ -450,6 +455,11 @@ class SoundManager {
           _fever ??= AudioPlayer()..setReleaseMode(ReleaseMode.loop);
           _appliedFeverGain = _feverGain;
           await _fever!.play(feverPath, volume: _appliedFeverGain);
+          if (!_feverOn) {
+            await _fever!.stop(); // the fever ended while it was starting
+          } else {
+            await _holdIfSilenced(_fever);
+          }
         } else {
           await _music?.setPlaybackRate(1.45);
         }
@@ -464,6 +474,7 @@ class SoundManager {
             _data.musicVolume > 0) {
           _appliedMusicGain = _musicGain; // keep later ramps in step
           await _music!.setVolume(_appliedMusicGain);
+          if (_suspended || _musicHeld || _feverOn) return;
           await _music!.resume();
         }
       }
@@ -503,6 +514,7 @@ class SoundManager {
     if (!_musicWanted || _musicHeld) return;
     _safely(() async {
       if (_feverOn && _fever != null) {
+        if (_suspended) return; // backgrounded again already
         await _fever!.resume();
       } else if (_music != null) {
         if (_loadedTrack != (_paths.containsKey(_track) ? _track : musicFile) ||
@@ -511,6 +523,7 @@ class SoundManager {
         } else {
           _appliedMusicGain = _musicGain; // keep later ramps in step
           await _music!.setVolume(_appliedMusicGain);
+          if (_suspended || _musicHeld) return; // backgrounded again already
           await _music!.resume();
         }
       } else {
@@ -582,6 +595,17 @@ class SoundManager {
 
   /// False in widget tests, where the audio plugin doesn't exist.
   static bool enabled = true;
+
+  /// Starting playback is a slow platform call, and these calls aren't
+  /// serialized: the app can be backgrounded (or a cutscene can stop the
+  /// music) while it is in flight, and the pause that ran meanwhile would be
+  /// undone when play() finishes. Re-check afterwards and pause if so.
+  /// Returns true when it paused.
+  Future<bool> _holdIfSilenced(AudioPlayer? p) async {
+    if (p == null || !(_suspended || _musicHeld)) return false;
+    await p.pause();
+    return true;
+  }
 
   void _safely(Future<void> Function() action) {
     if (!enabled) return;
