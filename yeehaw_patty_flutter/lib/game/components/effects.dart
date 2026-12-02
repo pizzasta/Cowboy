@@ -187,11 +187,15 @@ class Splat {
   }
 
   void render(Canvas canvas) {
+    // Impact: the sauce bursts out a touch past its size in ~70 ms and
+    // settles back over the next ~110 ms (a liquid overshoot, not a pop).
     final grow = (age / 0.07).clamp(0.0, 1.0);
-    final scale = 1 - 0.65 * (1 - easeOutCubic(grow)) * MotionPrefs.scale;
-    final alpha = age < 0.6
-        ? 0.92
-        : (0.92 * (1 - (age - 0.6) / 0.6)).clamp(0.0, 1.0);
+    final settle = ((age - 0.07) / 0.11).clamp(0.0, 1.0);
+    final over = 0.06 * math.sin(math.pi * settle) * (1 - settle);
+    final scale =
+        1 - (0.65 * (1 - easeOutCubic(grow)) - over) * MotionPrefs.scale;
+    // Fade eases out instead of a linear ramp, so it doesn't "switch off".
+    final alpha = age < 0.6 ? 0.92 : 0.92 * (1 - easeInQuad((age - 0.6) / 0.6));
     final s = size * scale;
     canvas.save();
     canvas.translate(x, y);

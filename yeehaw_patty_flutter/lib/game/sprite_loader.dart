@@ -104,6 +104,7 @@ class GameArt {
     'encounter_linda_walk_2',
     'encounter_linda_walk_3',
     'encounter_linda_walk_4',
+    'encounter_linda_graze',
     // Optional outfit art (falls back to a color treatment)
     'patty_idle_ranch',
     'patty_shoot_ranch',

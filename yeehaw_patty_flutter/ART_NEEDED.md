@@ -88,6 +88,7 @@ What it can't fake is a body part moving on its own: eyelids, legs, a tail, hair
 | `encounter_linda_walk_2.png` | 322 × 520 | Walk 2: passing pose, legs under the body |
 | `encounter_linda_walk_3.png` | 322 × 520 | Walk 3: left foreleg and right hind leg forward |
 | `encounter_linda_walk_4.png` | 322 × 520 | Walk 4: passing pose; head and tail slightly swung |
+| `encounter_linda_graze.png` | 322 × 520 | Standing, head lowered to the grass (shown while she chews; same feet position as `encounter_linda.png`) |
 
 Blinks play every 2.5–6 seconds, with an occasional double blink. Linda's walk frames advance with the distance she covers, so her legs never skate.
 

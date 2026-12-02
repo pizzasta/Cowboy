@@ -171,4 +171,26 @@ void main() {
       expect(ufoAt(dt), closeTo(ufoAt(1 / 60), 6), reason: 'UFO @ $dt');
     }
   });
+
+  test('Linda head turn and grazing ease the same at 30 and 120 FPS', () {
+    double run(double fps, LindaMode mode, double Function(LindaEncounter) v) {
+      final l = LindaEncounter(rng: math.Random(1))..wait = 0;
+      l.update(0.01, allowed: true, screenWidth: 400); // she enters
+      l.mode = mode;
+      l.modeT = 99;
+      final dt = 1 / fps;
+      for (var t = 0.0; t < 0.3 - 1e-9; t += dt) {
+        l.update(dt, allowed: true, screenWidth: 400);
+      }
+      return v(l);
+    }
+
+    final look30 = run(30, LindaMode.look, (l) => l.look);
+    final look120 = run(120, LindaMode.look, (l) => l.look);
+    expect((look30 - look120).abs(), lessThan(0.02));
+    final g30 = run(30, LindaMode.chew, (l) => l.graze);
+    final g120 = run(120, LindaMode.chew, (l) => l.graze);
+    expect((g30 - g120).abs(), lessThan(0.02));
+    expect(g120, inInclusiveRange(0.5, 0.65)); // eased, not snapped
+  });
 }

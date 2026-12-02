@@ -1089,11 +1089,16 @@ class YeehawGame extends FlameGame {
         math.sin(realTime * 1.6 + 0.18 * math.sin(realTime * 0.43)) * 0.006 * m;
     var sy = 1 + lindaBreath;
     sx *= 1 - lindaBreath * 0.35;
-    if (linda.mode == LindaMode.chew) {
-      // Small jaw movements: a quick, uneven chew rhythm.
-      final chew = math.sin(realTime * 9) * 0.5 + math.sin(realTime * 13) * 0.5;
-      sy += chew.abs() * 0.008 * m;
-      rot += math.sin(realTime * 1.3) * 0.015 * m;
+    if (linda.graze > 0.01) {
+      // Grazing: head dips toward the grass (eased in and out), then a slow
+      // cud-chewing rhythm of two chews per *chew* sound (~1.8 chews/s),
+      // with the sideways grind cows actually do.
+      final g = linda.graze;
+      final beat = (realTime / 0.55) % 1.0;
+      final chew = math.pow(math.sin(math.pi * beat), 2).toDouble();
+      sy += chew * 0.006 * m * g;
+      rot += 0.035 * (linda.dir < 0 ? -1 : 1) * g * m;
+      rot += math.sin(realTime * math.pi * 2 / 1.1) * 0.006 * m * g;
     }
     // Head turn toward the player: a slight lean and swell, eased in.
     sx *= 1 + 0.05 * linda.look;
@@ -1101,7 +1106,11 @@ class YeehawGame extends FlameGame {
     rot += -0.03 * linda.look * (linda.dir < 0 ? -1 : 1);
     if (linda.mode == LindaMode.look &&
         linda.taps >= LindaEncounter.annoyedFrom) {
-      rot += math.sin(realTime * 40) * 0.02 * m; // seething
+      // Seething: a sharp snort-and-toss every ~0.9 s, not a buzz.
+      final huff = (realTime / 0.9) % 1.0;
+      final toss = huff < 0.18 ? math.sin(math.pi * huff / 0.18) : 0.0;
+      rot -= toss * 0.03 * (linda.dir < 0 ? -1 : 1) * m;
+      sy += toss * 0.012 * m;
     }
     if (_lindaFever) rot = math.sin(realTime * 1.5) * 0.12; // floating
     canvas.translate(0, dy);
@@ -1113,6 +1122,9 @@ class YeehawGame extends FlameGame {
       if (!_lindaFever && !linda.sunglasses) {
         if (pace > 0.15 && _lindaWalkFrames) {
           name = 'encounter_linda_walk_${CowGait.frame(linda.distance) + 1}';
+        } else if (linda.graze > 0.6 &&
+            art.hasCustom('encounter_linda_graze')) {
+          name = 'encounter_linda_graze'; // optional head-down pose
         } else if (_lindaBlink.closed &&
             art.hasCustom('encounter_linda_blink')) {
           name = 'encounter_linda_blink';

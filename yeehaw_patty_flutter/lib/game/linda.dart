@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'motion.dart';
+
 /// Linda from Accounting: a rare, harmless secret character.
 ///
 /// She is not an enemy: she can't be hurt, can't hurt Patty, and tapping her
@@ -52,6 +54,9 @@ class LindaEncounter {
 
   /// 0 = facing along her path, 1 = head turned to the player. Eased.
   double look = 0;
+
+  /// 0 = head up, 1 = head down grazing. Eased, never snaps.
+  double graze = 0;
   int taps = 0; // taps this appearance
   int _lastLine = -1;
 
@@ -105,7 +110,10 @@ class LindaEncounter {
     distance += step;
     // Head turns toward the player when she's poked, a bit slower back.
     final lookWant = mode == LindaMode.look ? 1.0 : 0.0;
-    look += (lookWant - look) * math.min(1, dt * (lookWant > look ? 7 : 3));
+    // Frame-rate independent: the same turn at 30, 60 or 120 FPS.
+    look = approach(look, lookWant, dt, lookWant > look ? 1 / 7 : 1 / 3);
+    // She lowers her head to graze, and lifts it again, over ~0.35 s.
+    graze = approach(graze, mode == LindaMode.chew ? 1 : 0, dt, 0.35);
     switch (mode) {
       case LindaMode.walk:
         // Now and then she stops to chew grass.
@@ -137,6 +145,7 @@ class LindaEncounter {
     speed = 1; // she enters already walking
     distance = 0;
     look = 0;
+    graze = 0;
     taps = 0;
     line = null;
   }
