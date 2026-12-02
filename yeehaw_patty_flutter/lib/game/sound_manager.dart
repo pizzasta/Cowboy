@@ -101,6 +101,7 @@ class SoundManager {
   final List<AudioPlayer> _voices = [];
   int _nextVoice = 0;
   final Set<AudioPlayer> _startingVoices = {};
+  final math.Random _pitchRandom = math.Random();
   final Stopwatch _audioClock = Stopwatch()..start();
   final Map<Sfx, int> _lastPlayed = {};
   AudioPlayer? _music;
@@ -308,11 +309,16 @@ class SoundManager {
       Sfx.burgerSplat || Sfx.propHit => 0.85,
       _ => 0.9,
     };
+    final variation = switch (sfx) {
+      Sfx.revolver || Sfx.burgerSplat || Sfx.propHit || Sfx.casingTink =>
+        0.96 + _pitchRandom.nextDouble() * 0.08,
+      _ => 1.0,
+    };
     _safely(() async {
       try {
         await player.stop();
         if (_suspended) return;
-        await player.setPlaybackRate(rate);
+        await player.setPlaybackRate((rate * variation).clamp(0.5, 2.0).toDouble());
         if (_suspended) return;
         await player.play(
           path,
