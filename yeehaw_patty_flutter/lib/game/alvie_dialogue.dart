@@ -23,10 +23,10 @@ enum AlvieMoment {
 
 /// Alvie the Cat's deadpan running commentary.
 ///
-/// - **Rate-limited:** at most one line every [cooldown] seconds, so she never
+/// - **Rate-limited:** at most one line every [cooldown] seconds, so he never
 ///   talks over the action.
-/// - **No repeats:** she won't reuse any of her last [memory] lines.
-/// - **Promotion-aware:** from Wave 8 she wears the MANAGER badge and talks like it.
+/// - **No repeats:** he won't reuse any of his last [memory] lines.
+/// - **Promotion-aware:** from Wave 8 he wears the MANAGER badge and talks like it.
 class AlvieDialogue {
   AlvieDialogue({this.cooldown = 6, this.memory = 4, math.Random? rng})
     : _rng = rng ?? math.Random();
@@ -146,7 +146,7 @@ class AlvieDialogue {
     ],
   };
 
-  /// What she says instead once she's been promoted (Wave 8+).
+  /// What he says instead once he's been promoted (Wave 8+).
   static const Map<AlvieMoment, List<String>> managerLines = {
     AlvieMoment.miss: [
       "As your manager, I'm writing that up.",

@@ -77,7 +77,7 @@ Without `key.properties`, release builds fall back to debug keys so `flutter run
 | `lib/main.dart` | App entry. Portrait lock, Back-button handling, auto-pause when backgrounded, and wiring for every overlay. |
 | `lib/game/game_state.dart` | The one `GameState` enum: `boot`, `intro`, `title`, `tutorial`, `playing`, `paused`, `boss`, `gamble`, `victory`, `gameOver`. |
 | `lib/game/yeehaw_game.dart` | The game: the state machine (`_enter`), waves, bosses, tutorial, HIGH NOON, FEVER-DREAM, clogging, ranch, ice cream machine, gamble, endings, Night Shift and the HUD. |
-| `lib/game/alvie_dialogue.dart` | Alvie's lines: rate-limited (one every 6 s), never repeats her last 4, talks like a manager from Wave 8. |
+| `lib/game/alvie_dialogue.dart` | Alvie's lines: rate-limited (one every 6 s), never repeats his last 4, talks like a manager from Wave 8. |
 | `lib/game/shift_modifiers.dart` | The 7 optional house rules, their gold bonuses, and the per-combination high-score key. |
 | `lib/game/interactive_props.dart` | Locations (Drive-Thru, Gas Station, County Fair), their breakable props, chain reactions and hidden collectibles. |
 | `lib/game/daily_special.dart` | Today's Special: one challenge per calendar day. |
@@ -154,7 +154,7 @@ Without `key.properties`, release builds fall back to debug keys so `flutter run
 
 - **The intercom:** at the start of every wave a crackling speaker banner slides in for 2.5 s (it never blocks taps): *"Ma'am, you're holding up the line."* … *"Alvie has betrayed us."* … *"Empty the freezer. Give her everything."*
 - **The sun sets as you fight:** bright High Noon (Waves 1–3), warm Golden Hour (4–6), blood-orange Sunset (7–9), then Night Shift with a glowing neon DRIVE-THRU sign (10+).
-- **Alvie defects:** a glinting gold MANAGER badge from Wave 8. She trembles during bosses, hops and tips her hat in FEVER-DREAM, and dozes off (Zzz) if you stop shooting.
+- **Alvie defects:** a glinting gold MANAGER badge from Wave 8. He trembles during bosses, hops and tips his hat in FEVER-DREAM, and dozes off (Zzz) if you stop shooting.
 
 **Title screen extras**
 - **DAILY SPECIAL:** one challenge per day, different for each player. Some build up over the day (*Blast 40 burgers today*), some must happen in one run (*Side of Sliders: splat 6 mini sliders*). It pays 50–200 Greasy Gold; tap CLAIM once it's done.
@@ -216,14 +216,14 @@ Bonuses multiply, capped at ×5.
 
 - Scenery pays a little Greasy Gold, always less than combat.
 - Effects respect Reduced Flashing, Screen Shake and Haptics.
-- Alvie comments now and then without repeating herself. If Linda is on screen, Linda comments instead.
+- Alvie comments now and then without repeating himself. If Linda is on screen, Linda comments instead.
 - Six hidden **collectibles** (two per location, e.g. the 1987 Gas Coupon and the Blue Ribbon for pickles) turn up in broken props. They're tracked on the Secret Menu.
 - **Property achievements:** Property Damage, Insurance Nightmare (25 props), Not My Truck, Extra Ketchup (3 burgers with one barrel), Fairground Menace (5 props at the fair), Road Trip (visit all three locations) and Financial Liability (100 props).
 
 **Animation**
 - **Characters:**
   - Patty breathes, crossfades between idle and shooting poses, and her shoulders kick on a spring when she fires.
-  - Alvie breathes, leans toward the action and reacts to events: she startles at explosions, the boss and the UFO, and stretches after a wave.
+  - Alvie breathes, leans toward the action and reacts to events: he startles at explosions, the boss and the UFO, and stretches after a wave.
   - Linda eases to a stop and back up to speed, with a bob timed to her steps.
 - **Burgers:** each type has its own gait:
   - classics bounce unevenly;
@@ -319,7 +319,7 @@ Each one plays its own title cards, then slowly pans across its illustration bef
 </p>
 
 - **Low Battery Outlaw:** if the phone's real battery is at or below 15% when a run starts, a golden banner announces 1.5× Greasy Gold for the run.
-- **Petting Alvie:** tap Alvie on the title screen or mid-run (taps on her pet her, they don't fire). She meows, hops and tips her hat. **10 rapid taps** give her tiny sunglasses and flash "EMPLOYEE OF THE MONTH". The first time, you also get the secret **Certified Cat Petter** badge and 10 free Greasy Gold.
+- **Petting Alvie:** tap Alvie on the title screen or mid-run (taps on him pet him, they don't fire). He meows, hops and tips his hat. **10 rapid taps** give him tiny sunglasses and flash "EMPLOYEE OF THE MONTH". The first time, you also get the secret **Certified Cat Petter** badge and 10 free Greasy Gold.
 - **Hats & Cosmetics (100% free):** a **HATS** tab in the shop. Hats are drawn on Patty in-game, and all of them cost 0 Gold.
 
   | Hat | How to unlock |

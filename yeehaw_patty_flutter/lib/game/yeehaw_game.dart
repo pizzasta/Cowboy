@@ -110,7 +110,7 @@ class YeehawGame extends FlameGame {
   final GameArt art = GameArt.instance;
   final SoundManager sound = SoundManager.instance;
   final Haptics haptics = Haptics.instance;
-  final math.Random _rng = math.Random();
+  math.Random _rng = math.Random(); // re-seeded by the test bot (?seed=)
 
   // ------------------------------------------------------------------
   // The broken vending machine. Tokens are EARNED ONLY (1 per 20 burgers):
@@ -1547,6 +1547,10 @@ class YeehawGame extends FlameGame {
   int saladsThisWave = 0;
   bool _demoAutoFire = false; // demo mode only (store screenshots)
   bool _demoSoak = false; // demo: hands-free full playthrough (QA)
+
+  // Test bot skill (average by default).
+  (double, double) _botReact = (0.25, 0.45);
+  double _botMiss = 0.15, _botGreed = 0.02;
   double _lastFrozenPopup = -1;
 
   /// Kill-cam: slow-motion zoom on the final blow to a boss (the clip moment).
@@ -1715,7 +1719,9 @@ class YeehawGame extends FlameGame {
     final candidates = targets.where((t) {
       if (t.dead || t.y < size.y * 0.1 || t.x < 0 || t.x > size.x) return false;
       if (identical(t, _ufoVictim)) return false;
-      if (t.kind == TargetKind.salad) return _rng.nextDouble() < 0.02; // greedy
+      if (t.kind == TargetKind.salad) {
+        return _rng.nextDouble() < _botGreed; // greedy
+      }
       return !avoid.contains(t.kind);
     }).toList();
     if (candidates.isEmpty) {
@@ -1733,11 +1739,11 @@ class YeehawGame extends FlameGame {
       // Noticing a new target takes a human 0.25-0.45 s.
       _botAim = pick;
       _botAimSince = realTime;
-      _botReadyAt = realTime + rand(0.25, 0.45);
+      _botReadyAt = realTime + rand(_botReact.$1, _botReact.$2);
       return;
     }
     // Aim: usually close, sometimes a flat miss (~15%).
-    final miss = _rng.nextDouble() < 0.15;
+    final miss = _rng.nextDouble() < _botMiss;
     final spread = miss ? rand(50, 90) : rand(0, pick.radius * 0.55);
     final a = rand(0, math.pi * 2);
     // Humans aim at what they see (including the Fever-Dream swirl).
@@ -1931,6 +1937,20 @@ class YeehawGame extends FlameGame {
         return;
       case 'humanbot':
         _demoHuman = true;
+        // ?skill=novice|average|good, ?seed=N for repeatable runs.
+        final q = Uri.base.queryParameters;
+        final seed = int.tryParse(q['seed'] ?? '');
+        if (seed != null) _rng = math.Random(seed);
+        switch (q['skill']) {
+          case 'novice':
+            _botReact = (0.35, 0.6);
+            _botMiss = 0.25;
+            _botGreed = 0.05;
+          case 'good':
+            _botReact = (0.18, 0.3);
+            _botMiss = 0.07;
+            _botGreed = 0.01;
+        }
         _simSpeed =
             double.tryParse(Uri.base.queryParameters['speed'] ?? '') ?? 1;
         startRun();
@@ -3011,7 +3031,7 @@ class YeehawGame extends FlameGame {
     data.unlockNightShift();
     data.markEndingSeen(which.name);
     if (which == Ending.alvie || alviePetsThisRun >= Tuning.alvieEndingPets) {
-      data.crownAlvie(); // she owns the franchise now
+      data.crownAlvie(); // he owns the franchise now
     }
     if (which == Ending.flawless) {
       _earn(Badge.perfectOrder, announce: false);
@@ -3376,7 +3396,7 @@ class YeehawGame extends FlameGame {
     _alvieBlink.update(dt);
     _lindaBlink.update(dt);
     if (_alvieStretch > 0) _alvieStretch = math.max(0, _alvieStretch - dt);
-    // Her attention drifts to recent shots, then wanders back.
+    // His attention drifts to recent shots, then wanders back.
     final recent = realTime - lastShotTime < 1.2;
     _alvieLook = approach(
       _alvieLook,
@@ -3853,7 +3873,7 @@ class YeehawGame extends FlameGame {
                   hp: isDouble ? 2 : 1,
                 )
                 ..startX = vanishX + rand(-w * 0.04, w * 0.04)
-                ..endX = w / 2 + rand(-w * 0.3, w * 0.3)
+                ..endX = _besidePatty()
                 ..duration = 5.2 / _speed * (isDouble ? 1.2 : 1) / pace;
           t
             ..x = t.startX
@@ -3874,7 +3894,7 @@ class YeehawGame extends FlameGame {
             t,
             x0: fromLeft ? -width * 0.6 : w + width * 0.6,
             y0: h * rand(0.3, 0.45),
-            x1: w * rand(0.22, 0.78),
+            x1: _besidePatty(),
             apexY: _safeTop + h * rand(0.2, 0.32),
             flight: 3.7 / _speed / pace,
           );
@@ -4745,6 +4765,16 @@ class YeehawGame extends FlameGame {
       ..vy = -math.sqrt(2 * g * rise);
   }
 
+  /// Where a burger finishes its run: beside Patty, never on her face.
+  /// (The desert's horizon sits at her hat line, so arriving above her would
+  /// erase the road. Same arrival height and timing; it just comes in at her
+  /// side, so the thumb that stops it never covers her.)
+  double _besidePatty() {
+    final w = size.x;
+    final side = _rng.nextBool() ? 1 : -1;
+    return w / 2 + side * w * rand(0.26, 0.36);
+  }
+
   /// Below the HUD and the intercom banner.
   double get _safeTop => _hudTop + 40;
 
@@ -4876,7 +4906,8 @@ class YeehawGame extends FlameGame {
         motion: Motion.lob,
       )..gravity = gravity;
       final flight = rand(2.0, 2.4) / _speed / pace;
-      final x1 = size.x * (0.3 + 0.2 * i) + rand(-20, 20);
+      // Land beside Patty, not on her face (where the thumb would go).
+      final x1 = size.x * const [0.2, 0.8, 0.31][i % 3] + rand(-14, 14);
       m
         ..x = t.x + (i - 1) * width * 0.6
         ..y = t.y
@@ -5180,7 +5211,9 @@ class YeehawGame extends FlameGame {
     for (final t in targets) {
       if (t.dead) continue;
       if (identical(t, _ufoVictim)) continue; // in the tractor beam
-      final delta = Offset(t.x + t.swirlX, t.y + t.swirlY) - p;
+      // Aim at what's drawn: include the knock-back spring and taunt hop.
+      final delta =
+          Offset(t.x + t.swirlX + t.knock.value, t.y + t.swirlY - t.hopY) - p;
       final r = t.radius + Tuning.touchSlop;
       if (delta.distanceSquared > r * r) continue;
       final d = delta.distance;
@@ -5635,7 +5668,7 @@ class YeehawGame extends FlameGame {
     )..layout(maxWidth: 150);
   }
 
-  /// Alvie says something, if she isn't on cooldown and has a fresh line.
+  /// Alvie says something, if he isn't on cooldown and has a fresh line.
   void alvieSay(AlvieMoment moment, {bool force = false}) {
     if (!force &&
         (_intercomTimer > 0 ||
@@ -7620,7 +7653,7 @@ class YeehawGame extends FlameGame {
     if (_skyNight > 0.01 && calm > 0.01) _drawNight(canvas, _skyNight * calm);
   }
 
-  /// Alvie owns the franchise (secret ending): a tiny golden crown on her hat.
+  /// Alvie owns the franchise (secret ending): a tiny golden crown on his hat.
   void _drawAlvieCrown(Canvas canvas, double aw, double ah) {
     final cx = -aw / 2 + aw * Tuning.alvieCrownX;
     final base = -ah + ah * Tuning.alvieCrownY;
@@ -7735,7 +7768,7 @@ class YeehawGame extends FlameGame {
   void _drawSidekicks(Canvas canvas) {
     final w = size.x;
     final feet = size.y - safeArea.bottom - 4;
-    // Alvie rocks in her chair, bottom-left.
+    // Alvie rocks in his chair, bottom-left.
     final blink = _alvieBlink.closed && art.hasCustom('sidekick_alvie_blink');
     final alvie = art[blink ? 'sidekick_alvie_blink' : 'sidekick_alvie'];
     final aw = math.min(w * 0.26, 140.0);
@@ -7757,7 +7790,7 @@ class YeehawGame extends FlameGame {
     );
     final hop = math.sin(_alvieBounce * math.pi) * 10;
     canvas.translate(0, -hop + math.min(0, startle));
-    // Breathing: slow and deep asleep, quicker awake; anchored at her feet.
+    // Breathing: slow and deep asleep, quicker awake; anchored at his feet.
     final breathe =
         math.sin(realTime * (asleep ? 1.4 : 2.4)) * (asleep ? 0.018 : 0.01) * m;
     // A post-wave stretch: up tall, then back down (eased both ways).

@@ -114,7 +114,7 @@ class Tuning {
   static const double maxGoldMultiplier = 5;
 
   // Alvie
-  static const double alvieLineCooldown = 6; // seconds between her lines
+  static const double alvieLineCooldown = 6; // seconds between his lines
   static const double alvieLineDuration = 2.6;
   static const double alvieSpareHatChance = 0.5; // once per run, at 1 hat
 
@@ -137,7 +137,7 @@ class Tuning {
   static const double alvieRightEyeX = 0.45;
   static const double alvieEyesY = 0.16;
 
-  /// Where Alvie's secret-ending crown sits on her hat, as fractions of her sprite.
+  /// Where Alvie's secret-ending crown sits on his hat, as fractions of his sprite.
   static const double alvieCrownX = 0.33;
   static const double alvieCrownY = 0.05;
 }

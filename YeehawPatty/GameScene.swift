@@ -307,7 +307,7 @@ final class GameScene: SKScene {
     private let goldIcon = SKSpriteNode()
 
     // Set 2 extras
-    private let alvie = SKSpriteNode()        // the sidekick, in her rocking chair
+    private let alvie = SKSpriteNode()        // the sidekick, in his rocking chair
     private let pony = SKSpriteNode()         // the drive-thru mount
     private let ranchLayer = SKNode()         // ranch dressing covering the screen
 
@@ -2892,7 +2892,7 @@ final class GameScene: SKScene {
         Haptics.shared.success()
     }
 
-    /// Alvie offers deadpan commentary from her rocking chair.
+    /// Alvie offers deadpan commentary from his rocking chair.
     private func alvieSays(_ line: String) {
         let label = ShadowLabel(font: Fonts.deadpan, size: 14, color: .white)
         label.text = line

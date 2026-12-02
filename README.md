@@ -1,18 +1,28 @@
 # Yeehaw Patty
 ### Cowgirl vs. Cheeseburger
 
-A deadpan, hyper-realistic quick-draw arcade game for iPhone. Think gritty Western meets a glossy fast-food commercial.
+A deadpan quick-draw arcade game: gritty Western meets a glossy fast-food commercial. Tap the burgers. Never the salad. Never the customer.
 
-- Native **Swift + SwiftUI + SpriteKit**. Portrait only, one-handed thumb play.
-- **No third-party packages, no SDKs, no servers.** Works fully offline. Saves to `UserDefaults`.
-- Playable right away with drawn placeholder art. Drop in photorealistic PNGs to get the full joke.
+## The shipping version: Flutter
 
+**[`yeehaw_patty_flutter/`](yeehaw_patty_flutter/README.md) is the official game.** One Flutter + Flame codebase builds for the **App Store and Google Play** (and the web, for testing). Build, test and store instructions are in its README.
 
-<p align="center"><img src="docs/screen_mockup.png" width="300" alt="Yeehaw Patty gameplay mockup"></p>
+```bash
+cd yeehaw_patty_flutter
+flutter pub get
+flutter analyze && flutter test
+flutter run --release
+```
 
-**The art is already installed.** That covers the Drive-Thru backdrop, Yeehaw Patty, all three burgers, the curly fry, the salad and the splatter effects. It also covers the Set 2 extras: Alvie, the pony, Greasy Gold, the weapon art, the tumbleweed, ranch, the chili, the badges, the signposts and the red hats. Everything is in `YeehawPatty/Assets.xcassets`. To swap any of them, replace the PNG in its image set with one of the same name.
+Supporting documents:
+- [`docs/DEVICE_TEST_CHECKLIST.md`](yeehaw_patty_flutter/docs/DEVICE_TEST_CHECKLIST.md): the three-question phone pass before release.
+- [`docs/AUDIT_REPORT.md`](yeehaw_patty_flutter/docs/AUDIT_REPORT.md): performance, accessibility, store compliance and saves.
+- [`ART_NEEDED.md`](yeehaw_patty_flutter/ART_NEEDED.md): remaining art, including the frames and layers that unlock more animation.
+- [`docs/VOICE_RECORDING.md`](yeehaw_patty_flutter/docs/VOICE_RECORDING.md): the six voice lines to record.
+- [`store/`](yeehaw_patty_flutter/store): store listing text, screenshots and the privacy policy.
 
+CI (`.github/workflows/`) runs `flutter analyze`, the test suite, an Android debug APK build and an iOS simulator build on every push.
 
-> **The game to play and ship** is the Flutter + Flame edition in [`yeehaw_patty_flutter/`](yeehaw_patty_flutter/README.md). One codebase for the **App Store and Google Play**. Lore intro, Drive-Thru menu, tutorial, weapon shop, Wave 10 "Justice Was Served" plus Night Shift, and a shareable Death Receipt. The run leaves the Drive-Thru for an abandoned gas station and a county fair, with breakable props, a rare UFO abduction, and a broken vending machine that only takes tokens you earned. Boss kills can be shared. This folder (`YeehawPatty/`) is the original Swift/SpriteKit prototype.
+## Legacy prototype: Swift
 
----
+`YeehawPatty/` and `YeehawPatty.xcodeproj` hold the original native Swift / SwiftUI / SpriteKit prototype. It's kept for reference only: it isn't maintained, doesn't have the Flutter edition's content or fixes, and isn't what ships. `APP_STORE_KIT.md` and `GAMEPLAY_REVISIONS.md` describe that prototype.
