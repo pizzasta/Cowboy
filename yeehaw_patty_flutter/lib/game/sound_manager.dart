@@ -68,7 +68,12 @@ enum Sfx {
   pattyYeehaw('vo_patty_yeehaw'),
   pattyEatMustard('vo_patty_eat_mustard'),
   karenManager('vo_karen_manager'),
-  karenUnacceptable('vo_karen_unacceptable');
+  karenUnacceptable('vo_karen_unacceptable'),
+  // Optional extra voice moments (silent until recorded)
+  pattyBossKill('vo_patty_boss_kill'),
+  pattyGameOver('vo_patty_game_over'),
+  pattySalad('vo_patty_salad'),
+  lindaClassified('vo_linda_classified');
 
   const Sfx(this.file);
   final String file;

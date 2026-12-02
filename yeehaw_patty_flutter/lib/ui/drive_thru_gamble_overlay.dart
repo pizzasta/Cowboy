@@ -67,7 +67,7 @@ class _DriveThruGambleOverlayState extends State<DriveThruGambleOverlay>
           ),
           const SizedBox(height: 8),
           Text(
-            'YES: 2X burgers, faster, ${Tuning.supersizeGold}X Greasy Gold.\nNO: ...fine. Suit yourself.',
+            'YES: More burgers, faster, ${Tuning.supersizeGold}X Greasy Gold.\nNO: ...fine. Suit yourself.',
             textAlign: TextAlign.center,
             style: YP.body(13, color: Colors.white70),
           ),

@@ -598,6 +598,7 @@ class YeehawGame extends FlameGame {
     if (_targetAt(p) != null) return false; // never blocks a real shot
     final t = linda.tap();
     haptics.tap();
+    if (t.line == 'THAT IS CLASSIFIED.') sound.play(Sfx.lindaClassified);
     sound.play(
       t.annoyed ? Sfx.lindaMooAnnoyed : Sfx.lindaMoo,
       volume: 0.8,
@@ -933,7 +934,112 @@ class YeehawGame extends FlameGame {
   Offset _killCamAt = Offset.zero;
   static const _killCamLength = 1.6;
   double flashWhite = 0;
+
+  // Performance overlay for device testing: --dart-define=YP_PERF=true
+  static const showPerf = bool.fromEnvironment('YP_PERF');
+  final List<double> _frameTimes = [];
+  double _perfFps = 0, _perfWorstMs = 0, _perfAvgMs = 0;
+  double _perfTimer = 0;
+
+  void _trackPerf(double dt) {
+    _frameTimes.add(dt);
+    _perfTimer += dt;
+    if (_perfTimer < 0.5) return;
+    final n = _frameTimes.length;
+    final sum = _frameTimes.fold(0.0, (a, b) => a + b);
+    _perfFps = n / sum;
+    _perfAvgMs = sum / n * 1000;
+    _perfWorstMs = _frameTimes.reduce(math.max) * 1000;
+    _frameTimes.clear();
+    _perfTimer = 0;
+  }
+
+  void _drawPerf(Canvas canvas) {
+    final color = _perfWorstMs > 33
+        ? const Color(0xFFFF5040)
+        : (_perfWorstMs > 20
+              ? const Color(0xFFFFCC4D)
+              : const Color(0xFF7CFF8A));
+    final text =
+        '${_perfFps.toStringAsFixed(0)} FPS  avg ${_perfAvgMs.toStringAsFixed(1)}ms  '
+        'worst ${_perfWorstMs.toStringAsFixed(0)}ms  '
+        'obj ${targets.length}/${debris.length}/${popups.length}';
+    final r = Rect.fromLTWH(8, size.y - safeArea.bottom - 26, 300, 20);
+    canvas.drawRect(r, Paint()..color = const Color(0xAA000000));
+    GameText.draw(
+      canvas,
+      text,
+      r.topLeft + const Offset(6, 4),
+      size: 11,
+      color: color,
+      font: GameText.deadpan,
+      anchor: TextAnchor.topLeft,
+    );
+  }
+
   int? _demoRareKind; // demo: force one rare event
+
+  // ------------------------------------------------------------------
+  // Human-like test bot (YP_DEMO=humanbot): plays fair, can lose, and logs
+  // where it dies so difficulty can be judged with data.
+  // ------------------------------------------------------------------
+  bool _demoHuman = false;
+  double _simSpeed = 1; // demo only: run the simulation faster
+  double _botReadyAt = 0;
+  Target? _botAim;
+  double _botAimSince = 0;
+  double _runStartedAt = 0;
+  int _botRuns = 0;
+  final List<String> _botHits = []; // 'w4:miniSlider' etc.
+
+  void _updateHumanBot() {
+    if (!_inAction || gameOverCountdown != null) return;
+    // Thumbs aren't instant: shake ~1.5 s after a clog, wipe ranch ~2 s.
+    if (clogged && realTime - _lastHazard > 1.5) _unclog();
+    if (ranchGlobs.isNotEmpty && realTime - _lastHazard > 2.0) {
+      ranchGlobs.clear();
+      smudges.clear();
+    }
+    if (realTime < _botReadyAt) return;
+    const avoid = {
+      TargetKind.salad,
+      TargetKind.customer,
+      TargetKind.iceCreamMachine,
+    };
+    final candidates = targets.where((t) {
+      if (t.dead || t.y < size.y * 0.1 || t.x < 0 || t.x > size.x) return false;
+      if (t.kind == TargetKind.salad) return _rng.nextDouble() < 0.02; // greedy
+      return !avoid.contains(t.kind);
+    }).toList();
+    if (candidates.isEmpty) {
+      _botAim = null;
+      return;
+    }
+    // Most urgent first: the unplug switch, then whatever is closest to Patty.
+    candidates.sort((a, b) {
+      int pri(Target t) => t.kind == TargetKind.unplugSwitch ? 0 : 1;
+      final c = pri(a).compareTo(pri(b));
+      return c != 0 ? c : b.y.compareTo(a.y);
+    });
+    final pick = candidates.first;
+    if (!identical(pick, _botAim)) {
+      // Noticing a new target takes a human 0.25-0.45 s.
+      _botAim = pick;
+      _botAimSince = realTime;
+      _botReadyAt = realTime + rand(0.25, 0.45);
+      return;
+    }
+    // Aim: usually close, sometimes a flat miss (~15%).
+    final miss = _rng.nextDouble() < 0.15;
+    final spread = miss ? rand(50, 90) : rand(0, pick.radius * 0.55);
+    final a = rand(0, math.pi * 2);
+    // Humans aim at what they see (including the Fever-Dream swirl).
+    final seen = Offset(pick.x + pick.swirlX, pick.y + pick.swirlY);
+    _fire(seen + Offset(math.cos(a) * spread, math.sin(a) * spread));
+    // About 4 taps a second at best.
+    _botReadyAt = realTime + rand(0.2, 0.34);
+    if (realTime - _botAimSince > 3) _botAim = null; // re-evaluate
+  }
 
   // Living scenery
   final List<Stain> stains = [];
@@ -1066,6 +1172,13 @@ class YeehawGame extends FlameGame {
         _beginWave(2);
         intercom.value = null;
         _rareWait = 1;
+        return;
+      case 'humanbot':
+        _demoHuman = true;
+        _simSpeed =
+            double.tryParse(Uri.base.queryParameters['speed'] ?? '') ?? 1;
+        startRun();
+        _runStartedAt = realTime;
         return;
       case 'soak':
         // Hands-free playthrough for QA: ?wave=N picks the starting wave.
@@ -2058,7 +2171,13 @@ class YeehawGame extends FlameGame {
     }
     victoryReplay = false;
     _enter(GameState.victory);
-    if (_demoSoak) {
+    if (_demoHuman) {
+      debugPrint(
+        'HUMANBOT run=${_botRuns + 1} CLEARED_WAVE_10 ending=${which.name} '
+        'time=${(realTime - _runStartedAt).toStringAsFixed(0)}s',
+      );
+    }
+    if (_demoSoak || _demoHuman) {
       Future<void>.delayed(const Duration(seconds: 4), keepBlasting);
     }
   }
@@ -2127,7 +2246,7 @@ class YeehawGame extends FlameGame {
     sound.play(Sfx.speakerCrackle);
     haptics.tap();
     _enter(GameState.gamble);
-    if (_demoSoak) {
+    if (_demoSoak || _demoHuman) {
       Future<void>.delayed(
         const Duration(seconds: 2),
         () => answerSupersize(_rng.nextBool()),
@@ -2263,7 +2382,8 @@ class YeehawGame extends FlameGame {
   void update(double dt) {
     super.update(dt);
     if (!art.isLoaded) return;
-    dt = dt.clamp(0.0, 1 / 20);
+    if (showPerf) _trackPerf(dt);
+    dt = dt.clamp(0.0, 1 / 20) * _simSpeed;
     realTime += dt;
     _updateLinda(dt);
     _updateRare(dt);
@@ -2484,6 +2604,7 @@ class YeehawGame extends FlameGame {
         _spawn(TargetKind.classic);
       }
     }
+    if (_demoHuman) _updateHumanBot();
     if (_demoSoak) {
       if (clogged && realTime - _lastHazard > 1.5) _unclog();
       if (ranchGlobs.isNotEmpty && realTime - _lastHazard > 2.5) {
@@ -2654,7 +2775,10 @@ class YeehawGame extends FlameGame {
     spawnTimer -= dt;
     if (spawnTimer > 0) return;
 
-    final base = _spawnInterval * (isFever ? 0.6 : 1) * (supersized ? 0.5 : 1);
+    final base =
+        _spawnInterval *
+        (isFever ? 0.6 : 1) *
+        (supersized ? Tuning.supersizeSpawn : 1);
     spawnTimer = (_isBossOnScreen ? base * 2.4 : base * rand(0.8, 1.2));
     if (targets.where((t) => !t.dead).length >= Tuning.maxTargets) return;
 
@@ -2704,7 +2828,7 @@ class YeehawGame extends FlameGame {
       return _spawn(TargetKind.ninetyNine);
     }
     if (wave >= Tuning.sliderBoxFromWave &&
-        pick(wave >= 7 ? 0.1 : Tuning.sliderBoxChance)) {
+        pick(wave >= 7 ? 0.07 : Tuning.sliderBoxChance)) {
       return _spawn(TargetKind.sliderBox);
     }
     if (wave >= 3 && pick(wave >= 7 ? 0.3 : 0.18)) {
@@ -3509,7 +3633,7 @@ class YeehawGame extends FlameGame {
         width,
         motion: Motion.lob,
       )..gravity = gravity;
-      final flight = rand(1.5, 1.9) / _speed / pace;
+      final flight = rand(2.0, 2.4) / _speed / pace;
       final x1 = size.x * (0.3 + 0.2 * i) + rand(-20, 20);
       m
         ..x = t.x + (i - 1) * width * 0.6
@@ -3519,13 +3643,27 @@ class YeehawGame extends FlameGame {
         ..spin = rand(-4, 4)
         ..z = 13
         ..group = group
-        ..tauntUsed = true;
+        ..tauntUsed = true
+        // They hop out and hang by the box, then charge one at a time:
+        // readable, and each one can be picked off before it launches.
+        ..freeze = Tuning.sliderHang + i * Tuning.sliderStagger;
       _spawnQueue.add(m);
     }
   }
 
   void _reachedPatty(Target t) {
     if (t.dead) return;
+    if (_demoHuman && _inAction) {
+      final why = [
+        if (isFever) 'F',
+        if (ranchGlobs.isNotEmpty) 'R',
+        if (clogged) 'C',
+        if (frozen > 0) 'Z',
+        if (machineActive) 'M',
+        if (supersized) 'S',
+      ].join();
+      _botHits.add('w$wave:${t.kind.name}${why.isEmpty ? '' : '/$why'}');
+    }
     if (state == GameState.tutorial) {
       // Tutorial burgers get a do-over instead of costing a hat.
       t.kill(DeathStyle.fade);
@@ -4054,6 +4192,7 @@ class YeehawGame extends FlameGame {
     streak = 0;
     highNoonRemaining = 0;
     sound.play(Sfx.saladFail);
+    sound.play(Sfx.pattySalad);
     haptics.warning();
     _shakeHeavy();
     vignette = 1;
@@ -4249,6 +4388,7 @@ class YeehawGame extends FlameGame {
 
   void _triggerGameOver() {
     sound.play(Sfx.gameOver);
+    sound.play(Sfx.pattyGameOver);
     gameOverCountdown = 1.8;
     highNoonRemaining = 0;
     if (isFever) _endFever();
@@ -4264,6 +4404,19 @@ class YeehawGame extends FlameGame {
   }
 
   void _finishGameOver() {
+    if (_demoHuman) {
+      _botRuns += 1;
+      debugPrint(
+        'HUMANBOT run=$_botRuns wave=$wave part=${wavePart.name} '
+        'score=$score time=${(realTime - _runStartedAt).toStringAsFixed(0)}s '
+        'cause=${lastDeathCause.name} salads=$saladsShot hits=${_botHits.join(',')}',
+      );
+      _botHits.clear();
+      Future<void>.delayed(const Duration(milliseconds: 600), () {
+        startRun();
+        _runStartedAt = realTime;
+      });
+    }
     _checkOutfits();
     data.save.recordModifierScore(ShiftModifier.keyFor(runModifiers), score);
     gameOverCountdown = null;
@@ -4701,6 +4854,7 @@ class YeehawGame extends FlameGame {
 
     _boardRattle = 1; // the wanted board rattles when a boss goes down
     sound.play(Sfx.bossDown);
+    sound.play(Sfx.pattyBossKill);
     // KILL-CAM: freeze-frame-ish slow-mo and a punch-in on the final blow.
     _killCam = _killCamLength;
     _killCamAt = Offset(t.x, t.y);
@@ -5978,6 +6132,7 @@ class YeehawGame extends FlameGame {
     _drawRanch(canvas);
 
     if (state != GameState.title && state != GameState.boot) _drawHud(canvas);
+    if (showPerf) _drawPerf(canvas);
     for (final b in banners) {
       b.render(canvas, screen);
     }

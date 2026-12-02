@@ -63,7 +63,11 @@ class Tuning {
 
   // Drive-thru speaker gamble
   static const int supersizeGold = 3;
-  static const double supersizePace = 1.35;
+  static const double supersizePace = 1.15;
+
+  /// Spawn-interval multiplier while supersized (0.7 = ~1.4x the burgers).
+  /// Tuned with the human-like bot: 0.5 + 1.35x pace made YES nearly fatal.
+  static const double supersizeSpawn = 0.7;
   static const int revengeSalads = 6;
 
   // Chaos guardrails
@@ -97,8 +101,12 @@ class Tuning {
   static const int pettyCritGold = 3;
 
   /// Slider Stampede box: first wave, base spawn chance, sliders inside.
-  static const int sliderBoxFromWave = 4;
-  static const double sliderBoxChance = 0.06;
+  static const int sliderBoxFromWave = 5;
+  static const double sliderBoxChance = 0.04;
+
+  /// Mini sliders hang by the box for this long, then launch one at a time.
+  static const double sliderHang = 0.35;
+  static const double sliderStagger = 0.4;
   static const int slidersPerBox = 3;
 
   /// The 99¢ Special: spawn chance (Wave 2+) and bonus Greasy Gold.

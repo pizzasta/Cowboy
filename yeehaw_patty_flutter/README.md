@@ -211,7 +211,7 @@ Bonuses multiply, capped at ×5.
 2. **Ranch on the lens:** ranch packets fly at the camera. Pop one far away and it's harmless. Close up, 2–3 globs splat on the lens; scrub them with your thumb and they leave smudged streaks.
 3. **Ice cream machine broken:** guaranteed on Wave 6 (the story's soft-serve breach), then a 15% chance per wave. A siren sounds, the machine drops in and starts spraying. Tap the red **UNPLUG!** switch 5 times. Hitting the ice cream instead freezes your weapon for 1.5 seconds.
 4. **Drive-thru speaker gamble:** shown after every boss.
-   - **YES:** 2× burgers, faster, a red edge glow and **3× Greasy Gold**.
+   - **YES:** about 1.4× the burgers, a bit faster, a red edge glow and **3× Greasy Gold**.
    - **NO:** "Suit yourself..." and a **Salad Revenge** wave of offended salads that block your shots.
 5. **Death receipt:**
    - it prints down from a slot, itemizing your run with a red FATAL line;
