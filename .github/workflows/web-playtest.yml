@@ -1,0 +1,27 @@
+name: Web playtest
+on:
+  push:
+    branches: [web-playtest]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  web:
+    if: github.ref == 'refs/heads/web-playtest'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: yeehaw_patty_flutter
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+      - run: flutter build web --release --no-web-resources-cdn
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yeehaw-patty-playtest
+          path: yeehaw_patty_flutter/build/web
