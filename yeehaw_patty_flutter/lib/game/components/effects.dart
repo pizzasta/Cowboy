@@ -38,6 +38,16 @@ class Debris {
   Color? tint;
   double vx = 0, vy = 0, rotation, spin, life;
 
+  /// How heavy it feels: 0.5 = lettuce leaf (drifts, flutters, spins
+  /// lazily), 1 = default, 1.6 = metal (drops fast, barely spins).
+  double weight = 1;
+
+  /// Sets the weight; heavier bits spin slower.
+  void weigh(double w) {
+    weight = w;
+    spin /= w;
+  }
+
   /// Optional "ground" line: bounces off it (shell casings).
   double? bounceY;
   void Function(double x, double y)? onBounce;
@@ -65,6 +75,7 @@ class Debris {
     this.bounceY = bounceY;
     this.onBounce = onBounce;
     _bounces = 0;
+    weight = 1;
     this.life = life ?? rand(0.8, 1.3);
     rotation = rand(0, math.pi * 2);
     spin = rand(-10, 10);
@@ -76,7 +87,14 @@ class Debris {
 
   bool update(double dt) {
     life -= dt;
-    vy += 1100 * dt;
+    vy += 1100 * weight * dt;
+    if (weight < 1) {
+      // Light pieces catch the air: drag, a capped fall speed and a flutter.
+      final drag = math.exp(-dt * 2.6 * (1 - weight));
+      vx *= drag;
+      vy = math.min(vy, 380 + 400 * weight);
+      x += math.sin(life * 9 + rotation) * 60 * (1 - weight) * dt;
+    }
     x += vx * dt;
     y += vy * dt;
     rotation += spin * dt;

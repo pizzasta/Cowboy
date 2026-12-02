@@ -59,12 +59,41 @@ Each outfit currently tints Patty. For real clothes, supply both poses at the sa
 | Ketchup-Stained Apron | `patty_idle_ketchupApron.png`, `patty_shoot_ketchupApron.png` |
 | Corporate Cowgirl | `patty_idle_manager.png`, `patty_shoot_manager.png` |
 
-## 4. Only if you want these effects later
+## 4. Animation frames and layers (optional, but they unlock real movement)
 
-These need art split into layers, so they aren't built yet:
-- **Parallax:** separate sky / far mesas / mid ground / road layers.
-- **Hat and bandana flutter:** Patty's hat and bandana as their own pieces.
-- **Alvie's eyes following targets:** Alvie without pupils, plus a separate pupil.
+The game already animates everything it can without distorting your art:
+- breathing, recoil, pose blending and contact shadows;
+- each burger's gait, plus hit springs;
+- Linda's eased walk, Alvie's reactions;
+- the UFO's banking and the vending machine's rocking;
+- debris weight and wind.
+
+What it **can't** do convincingly is move part of a character, such as eyelids, legs, a tail or hair. Those need the extra art below. Each file switches on automatically when it's in `assets/images/`.
+
+**Wired up already:** drop the file in and it works. Draw each frame at the same size, framing and feet position as the base sprite, so frames line up exactly.
+
+| File | What it is | Matches |
+|---|---|---|
+| `patty_idle_blink.png` | Patty's idle pose with her eyes closed (nothing else changed) | `patty_idle.png` (538 × 653) |
+| `sidekick_alvie_blink.png` | Alvie with her eyes closed | `sidekick_alvie.png` |
+| `encounter_linda_blink.png` | Linda with her eyes closed | `encounter_linda.png` |
+| `encounter_linda_walk_1.png` … `_4.png` | A 4-frame walk cycle: (1) right fore and left hind legs forward, (2) passing, (3) left fore and right hind legs forward, (4) passing. Head bob and tail swing included. | `encounter_linda.png` |
+
+The walk frames are timed by the distance Linda walks, so her legs never skate. They're used while she walks; blinks are used when she stands still.
+
+**Needs a little code once the art exists** (each is about an hour of work):
+
+| What | Files | Why |
+|---|---|---|
+| Patty's hair, bandana and coat moving on their own | Patty without them (`patty_idle_body.png`), plus each piece as its own layer at the same canvas size (`patty_hair.png`, `patty_bandana.png`, `patty_coat_tail.png`) | Each piece swings on a spring from its pivot (neck, shoulders, waist) |
+| Patty's facial expressions | `patty_face_grin.png`, `patty_face_squint.png`, `patty_face_shock.png`: just the face area, same canvas | Swapped on events: streaks, near-death, the boss |
+| Alvie's ears, tail and eyes | Alvie without ears, tail or pupils, plus `alvie_ear_left.png`, `alvie_ear_right.png`, `alvie_tail.png`, `alvie_pupil.png` | Ear twitches, tail flicks, eyes following the action |
+| Alvie's poses | `sidekick_alvie_stretch.png`, `sidekick_alvie_sleep.png`, `sidekick_alvie_startled.png` | Real poses instead of scaling the sitting one |
+| Linda's head turn, ears, tail and jaw | `encounter_linda_look.png` (head turned to camera), plus `linda_tail.png` and `linda_jaw.png` layers | A true head turn, tail swish, chewing |
+| Burger toppings that move separately | Per burger: `burger_classic_bun_top.png`, `_patty.png`, `_cheese.png`, `_lettuce.png`, `_bun_bottom.png` | Toppings wobble and fly apart on impact |
+| Foil that moves and tears | `burger_foil_flap_1.png`, `_2.png` (a loose corner), plus a 3-frame tear: `burger_foil_tear_1.png` … `_3.png` | The foil flutters, then rips in stages |
+| Pickle tongue | `burger_taunt_1.png` … `_3.png` (tongue in, halfway, all the way out) | An expressive taunt instead of a pop |
+| Parallax | Separate sky, far mesas, mid ground and road layers for each backdrop | Depth when the camera moves |
 
 ## Done
 

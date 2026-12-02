@@ -110,6 +110,13 @@ class YeehawGame extends FlameGame {
   int _vendingWave = -1;
   double _vendingTime = 0;
   double _vendingJiggle = 0;
+
+  /// The cabinet rocks on its base after a tap (radians), underdamped so it
+  /// wobbles a few times and settles.
+  final Spring _vendRock = Spring(stiffness: 140, damping: 5);
+
+  /// Prizes falling out of the slot: (asset, x, y, vx, vy, spin, rot, age).
+  final List<_VendDrop> _vendDrops = [];
   int _vendingTaps = 0;
   bool _vendingHatGiven = false; // at most one hat per run: no farming
   String? _lastVendMsg;
@@ -141,6 +148,12 @@ class YeehawGame extends FlameGame {
   void _updateVending(double dt) {
     if (!_inAction || gameOverCountdown != null) return;
     _vendingJiggle = math.max(0.0, _vendingJiggle - dt);
+    _vendRock.update(dt);
+    if (_vendDrops.isNotEmpty) {
+      // Drops only exist once the machine (and its art) has appeared.
+      final floor = _vendingRect.bottom - 4;
+      _vendDrops.removeWhere((d) => !d.update(dt, floor));
+    }
     _vendingTime = math.max(0.0, _vendingTime - dt);
     if (_vendingShowing && _rng.nextDouble() < dt * 0.6) {
       // An occasional spark from the coin slot.
@@ -199,6 +212,9 @@ class YeehawGame extends FlameGame {
     _vendingJiggle = 0.3;
     haptics.tap();
     _vendingTaps++;
+    // Each tap hits harder: a nudge, a rattle, then a real whack.
+    final side = p.dx < r.center.dx ? 1.0 : -1.0; // pushed away from the tap
+    _vendRock.impulse(side * (0.35 + 0.3 * _vendingTaps) * MotionPrefs.scale);
     if (_vendingTaps < 3) {
       sound.play(
         _vendingTaps == 1 ? Sfx.metalHit : Sfx.vendRattle,
@@ -223,11 +239,21 @@ class YeehawGame extends FlameGame {
     if (_vendingTokens <= 0) _vendingTime = 0; // out of tokens: it fades away
     sound.play(Sfx.vending);
     haptics.success();
-    _vendingReward(Offset(r.center.dx, r.top));
+    final prize = _vendingReward(Offset(r.center.dx, r.top));
+    // The prize drops out of the slot, falls and bounces.
+    _vendDrops.add(
+      _VendDrop(
+        prize,
+        r.left + r.width * 0.5,
+        r.top + r.height * 0.74,
+        rand(-40, 40),
+      ),
+    );
     return true;
   }
 
-  void _vendingReward(Offset at) {
+  /// Pays out and returns the art for the prize that drops out.
+  String _vendingReward(Offset at) {
     _lindaFound(
       'award.percussive_maintenance',
       'PERCUSSIVE MAINTENANCE',
@@ -254,15 +280,18 @@ class YeehawGame extends FlameGame {
         'The rare jackpot.',
       );
       _announce('JACKPOT!', '60 base Greasy Gold. Do not tell Linda.');
+      return 'gold_sacks';
     } else if (roll < 0.17 && hatOk) {
       _vendingHatGiven = true;
       lives++;
       _announce('A SPARE HAT?', 'Apparently it sells hats now.');
+      return 'ui_cowboy_hat_life';
     } else if (roll < 0.32) {
       // Temporary power-up: High Noon in a can.
       streak = Tuning.highNoonStreak;
       _checkHighNoon();
       _announce('HIGH NOON IN A CAN', 'Expired. Still works.');
+      return 'powerup_ghost_pepper';
     } else if (roll < 0.47) {
       data.save.discover('vending.expired_coupon');
       _lindaFound(
@@ -272,10 +301,12 @@ class YeehawGame extends FlameGame {
       );
       _addScore(20, 5, at);
       _announce('EXPIRED COUPON', '"10% off nothing." +5 gold');
+      return 'thrown_receipt';
     } else if (roll < 0.58) {
       data.save.discover('vending.mystery_receipt');
       _addScore(20, 5, at);
       _announce('CLASSIFIED RECEIPT', 'Supplier name: [REDACTED]. +5 gold');
+      return 'thrown_receipt';
     } else if (roll < 0.66) {
       final left = Collectible.values
           .where((c) => !data.save.handbookDiscoveries.contains(c.saveId))
@@ -293,18 +324,47 @@ class YeehawGame extends FlameGame {
       _addScore(30, g, at);
       _announce('EXACT CHANGE ONLY', 'It gave you $g base gold anyway.');
     }
+    return 'icon_greasy_gold';
   }
 
   void _drawVending(Canvas canvas) {
+    for (final d in _vendDrops) {
+      final img = art[d.asset];
+      const size = 30.0;
+      canvas.save();
+      canvas.translate(d.x, d.y - size * 0.4);
+      canvas.rotate(d.rot);
+      _drawImage(
+        canvas,
+        img,
+        Rect.fromCenter(
+          center: Offset.zero,
+          width: size,
+          height: size * img.height / img.width,
+        ),
+        opacity: d.alpha,
+      );
+      canvas.restore();
+    }
     if (!_vendingShowing || !art.hasCustom('encounter_vending')) return;
     final base = _vendingRect;
     final fadeIn = ((_vendingStay - _vendingTime) / 0.4).clamp(0.0, 1.0);
     final fadeOut = (_vendingTime / 0.6).clamp(0.0, 1.0);
     final a = math.min(fadeIn, fadeOut);
-    final hum = math.sin(realTime * 30) * 0.6; // it hums
+    final m = MotionPrefs.scale;
+    final hum = math.sin(realTime * 30) * 0.6 * m; // it hums
+    // A fast internal rattle on top of the slower rock of the whole cabinet.
     final r = base.shift(
-      Offset(math.sin(realTime * 80) * _vendingJiggle * 10 + hum, 0),
+      Offset(math.sin(realTime * 80) * _vendingJiggle * 8 * m + hum, 0),
     );
+    _contactShadow(canvas, Offset(r.center.dx, r.bottom - 2), r.width, a: a);
+    canvas.save();
+    // Rocks on whichever bottom corner it tips onto.
+    final rock = _vendRock.value * 0.5;
+    final pivot = Offset(rock >= 0 ? r.right : r.left, r.bottom);
+    canvas.translate(pivot.dx, pivot.dy);
+    canvas.rotate(rock);
+    canvas.translate(-pivot.dx, -pivot.dy);
     _drawImage(canvas, art['encounter_vending'], r, opacity: a);
     // Flickering cabinet light behind the glass.
     final flicker =
@@ -323,6 +383,7 @@ class YeehawGame extends FlameGame {
         ..color = Color.fromRGBO(255, 245, 200, 0.12 * flicker * a)
         ..blendMode = BlendMode.screen,
     );
+    canvas.restore();
     // Token badge
     final badge = Rect.fromCenter(
       center: Offset(r.center.dx, r.top - 12),
@@ -402,6 +463,7 @@ class YeehawGame extends FlameGame {
       upsideDown: isFever,
     );
     sound.play(Sfx.ufo, volume: 0.7);
+    _alvieStartled(0.6);
     return true;
   }
 
@@ -411,10 +473,17 @@ class YeehawGame extends FlameGame {
     final entered = u.update(dt);
     final v = _ufoVictim;
     if (u.beamOn && v != null && !v.dead) {
-      v.x += (u.x - v.x) * math.min(1, dt * 3);
+      // Drawn smoothly under the saucer; it kicks and struggles on the way
+      // up (less as it gives up), with a slow tumble.
+      final m = MotionPrefs.scale;
+      final struggle = (1 - u.lift * 0.7) * m;
+      v.x +=
+          (u.x + math.sin(u.age * 9) * 6 * struggle - v.x) *
+          math.min(1, dt * 3);
       final top = u.y + 30;
       v.y = _ufoVictimY + (top - _ufoVictimY) * u.lift;
-      v.rotation = math.sin(u.age * 22) * 0.35; // panicking
+      v.rotation =
+          math.sin(u.age * 17) * 0.3 * struggle + u.lift * 0.6; // panicking
       if (_rng.nextDouble() < dt * 2) {
         popups.add(
           Popup(
@@ -518,15 +587,16 @@ class YeehawGame extends FlameGame {
     final w = math.min(size.x * 0.42, 220.0);
     final h = w * img.height / img.width;
     final c = Offset(u.x, u.y);
-    if (u.beamOn) {
+    if (u.beam > 0.01) {
       final groundAt = u.variant == UfoVariant.linda
           ? _lindaRect.bottom
           : (_ufoVictim != null ? _ufoVictimY + 30 : u.y + 200);
       final top = c.dy + h * 0.3;
-      final k = math.min(1.0, u.t / 0.3); // beam snaps on
-      final flick = data.reducedFlashing
-          ? 1.0
-          : (0.85 + 0.15 * math.sin(u.age * 30));
+      // The beam extends from the saucer as it warms up, eased out.
+      final k = 1 - math.pow(1 - u.beam, 3).toDouble();
+      final flick =
+          u.beam *
+          (data.reducedFlashing ? 1.0 : (0.85 + 0.15 * math.sin(u.age * 30)));
       final topW = w * 0.18, botW = w * 0.55;
       final beam = Path()
         ..moveTo(c.dx - topW / 2, top)
@@ -559,7 +629,11 @@ class YeehawGame extends FlameGame {
     canvas.save();
     canvas.translate(c.dx, c.dy);
     if (u.upsideDown) canvas.rotate(math.pi);
-    canvas.rotate(math.sin(u.age * 1.8) * 0.05);
+    // Banks into its motion, plus a gentle hover sway.
+    canvas.rotate(
+      u.bank * (u.upsideDown ? -1 : 1) +
+          math.sin(u.age * 1.8) * 0.04 * MotionPrefs.scale,
+    );
     _drawImage(
       canvas,
       img,
@@ -966,35 +1040,52 @@ class YeehawGame extends FlameGame {
     if (!linda.visible) return;
     final r = _lindaRect;
     final hasArt = art.hasCustom(_lindaAsset);
+    final m = MotionPrefs.scale;
+    final pace = linda.speed * linda.speed * (3 - 2 * linda.speed);
+    if (!_lindaFever) {
+      _contactShadow(canvas, Offset(r.center.dx, r.bottom - 2), r.width * 0.8);
+    }
     canvas.save();
     canvas.translate(r.center.dx, r.bottom);
     var sx = linda.dir < 0 ? -1.0 : 1.0; // art faces right
-    var sy = 1.0;
-    var rot = 0.0;
-    var dy = 0.0;
-    switch (linda.mode) {
-      case LindaMode.walk:
-        dy = -(math.sin(linda.age * 8)).abs() * 3; // waddle bob
-        rot = math.sin(linda.age * 4) * 0.05;
-      case LindaMode.chew:
-        sy = 1 + math.sin(realTime * 14) * 0.015; // jaw working
-        rot = math.sin(realTime * 1.3) * 0.02;
-      case LindaMode.look:
-        // Turns to the player: a little bigger, dead still (or seething).
-        sx *= 1.06;
-        sy = 1.06;
-        if (linda.taps >= LindaEncounter.annoyedFrom) {
-          rot = math.sin(realTime * 40) * 0.03;
-        }
+    // Walking: the bob and roll come from the distance she's covered, so
+    // they slow down with her and stop when she stops.
+    var dy = -CowGait.bob(linda.distance, pace) * m;
+    var rot = CowGait.roll(linda.distance, pace) * m;
+    // Breathing, always (slow and relaxed: she is not impressed).
+    var sy = 1 + math.sin(realTime * 1.6) * 0.008 * m;
+    if (linda.mode == LindaMode.chew) {
+      // Small jaw movements: a quick, uneven chew rhythm.
+      final chew = math.sin(realTime * 9) * 0.5 + math.sin(realTime * 13) * 0.5;
+      sy += chew.abs() * 0.008 * m;
+      rot += math.sin(realTime * 1.3) * 0.015 * m;
+    }
+    // Head turn toward the player: a slight lean and swell, eased in.
+    sx *= 1 + 0.05 * linda.look;
+    sy *= 1 + 0.05 * linda.look;
+    rot += -0.03 * linda.look * (linda.dir < 0 ? -1 : 1);
+    if (linda.mode == LindaMode.look &&
+        linda.taps >= LindaEncounter.annoyedFrom) {
+      rot += math.sin(realTime * 40) * 0.02 * m; // seething
     }
     if (_lindaFever) rot = math.sin(realTime * 1.5) * 0.12; // floating
     canvas.translate(0, dy);
     canvas.rotate(rot);
     canvas.scale(sx, sy);
     if (hasArt) {
+      // Real walk frames, if supplied, are used in time with her legs.
+      var name = _lindaAsset;
+      if (!_lindaFever && !linda.sunglasses) {
+        if (pace > 0.15 && _lindaWalkFrames) {
+          name = 'encounter_linda_walk_${CowGait.frame(linda.distance) + 1}';
+        } else if (_lindaBlink.closed &&
+            art.hasCustom('encounter_linda_blink')) {
+          name = 'encounter_linda_blink';
+        }
+      }
       _drawImage(
         canvas,
-        art[_lindaAsset],
+        art[name],
         Rect.fromLTWH(-r.width / 2, -r.height, r.width, r.height),
       );
     } else {
@@ -1362,7 +1453,40 @@ class YeehawGame extends FlameGame {
 
   // Juice + guardrails
   double _trauma = 0, _rhythm = 0;
-  double _aim = 0, _aimTarget = 0, _recoil = 0;
+  double _aim = 0, _aimTarget = 0;
+
+  // ---- Patty's animation ----
+  /// 0 = idle pose, 1 = shooting pose; crossfades instead of popping.
+  double _poseBlend = 0;
+
+  /// Gun-arm kick: snaps back on a shot and settles (no hard stop).
+  final Spring _pattyKick = Spring(stiffness: 520, damping: 24);
+  late final Blinker _pattyBlink = Blinker(_rng.nextDouble);
+
+  // ---- Alvie's animation: reactions are event-driven, not loops ----
+  /// Startled jump (explosions, the boss, the UFO, a lost hat).
+  final Spring _alvieStartle = Spring(stiffness: 260, damping: 11);
+
+  /// A big cat stretch after a wave is cleared (seconds left).
+  double _alvieStretch = 0;
+
+  /// Leans a hair toward where the action is (-1 left .. 1 right).
+  double _alvieLook = 0;
+  double _lastShotX = 0;
+  late final Blinker _alvieBlink = Blinker(_rng.nextDouble);
+  late final Blinker _lindaBlink = Blinker(_rng.nextDouble);
+
+  /// The walk cycle only switches on when all four frames loaded.
+  bool get _lindaWalkFrames =>
+      art.hasCustom('encounter_linda_walk_1') &&
+      art.hasCustom('encounter_linda_walk_2') &&
+      art.hasCustom('encounter_linda_walk_3') &&
+      art.hasCustom('encounter_linda_walk_4');
+
+  void _alvieStartled([double strength = 1]) {
+    _alvieStartle.impulse(-28 * strength * (0.5 + 0.5 * MotionPrefs.scale));
+  }
+
   double _lastHazard = -100;
   Offset? _pendingTapAt;
   double _pendingTapTime = 0, _pendingTapTravel = 0;
@@ -2323,6 +2447,8 @@ class YeehawGame extends FlameGame {
     _vendingWave = -1;
     _vendingTime = 0;
     _vendingJiggle = 0;
+    _vendRock.reset();
+    _vendDrops.clear();
     _secretBoss = 0;
     _cartelGuards.clear();
     _rareKind = 0;
@@ -2389,7 +2515,8 @@ class YeehawGame extends FlameGame {
     shootPose = 0;
     _aim = 0;
     _aimTarget = 0;
-    _recoil = 0;
+    _pattyKick.reset();
+    _poseBlend = 0;
     heat = 0;
     clogged = false;
     unclogProgress = 0;
@@ -2877,6 +3004,7 @@ class YeehawGame extends FlameGame {
   }
 
   void _waveCleared() {
+    _alvieStretch = 1.6;
     if (wave != finalWave) sound.play(Sfx.waveClear, volume: 0.8);
     if (state == GameState.boss) _enter(GameState.playing);
     if (!shotASalad && wave >= Tuning.paperCrownWaves) {
@@ -3143,9 +3271,29 @@ class YeehawGame extends FlameGame {
     feverBg += ((isFever ? 1 : 0) - feverBg) * math.min(1, dt * 4);
     if (vignette > 0) vignette = math.max(0, vignette - dt * 1.8);
     if (shootPose > 0) shootPose -= dt;
+    // Snap into the shooting pose fast, ease back to idle a little slower.
+    _poseBlend = approach(
+      _poseBlend,
+      shootPose > 0 ? 1 : 0,
+      dt,
+      shootPose > 0 ? 0.018 : 0.07,
+    );
+    _pattyKick.update(dt);
+    _pattyBlink.update(dt);
+    _alvieStartle.update(dt);
+    _alvieBlink.update(dt);
+    _lindaBlink.update(dt);
+    if (_alvieStretch > 0) _alvieStretch = math.max(0, _alvieStretch - dt);
+    // Her attention drifts to recent shots, then wanders back.
+    final recent = realTime - lastShotTime < 1.2;
+    _alvieLook = approach(
+      _alvieLook,
+      recent ? ((_lastShotX / math.max(1, size.x)) * 2 - 1) : 0,
+      dt,
+      0.35,
+    );
     _aim += (_aimTarget - _aim) * math.min(1, dt * 30);
     _aimTarget *= math.max(0, 1 - dt * 4);
-    _recoil = math.max(0, _recoil - dt / 0.1);
     if (frozen > 0) frozen = math.max(0, frozen - dt);
     _updateShake(dt);
 
@@ -3776,6 +3924,7 @@ class YeehawGame extends FlameGame {
           // skitter, bosses stomp.
           final gait = roadGait(t.kind, t.age, t.gaitPhase, t.gaitRate, p);
           final gallop = gait.lift;
+          t.poseLift = gallop;
           t.poseStretch = gait.stretch;
           t.poseTilt = gait.tilt;
           t.x = t.startX + (t.endX - t.startX) * p;
@@ -3978,7 +4127,7 @@ class YeehawGame extends FlameGame {
             angleMin: a - 0.9,
             angleMax: a + 0.9,
             life: 1.1,
-          ),
+          )..weigh(_debrisWeight(asset, tint)),
         );
       }
     }
@@ -4273,6 +4422,7 @@ class YeehawGame extends FlameGame {
   /// Ketchup barrels go up in a condiment fireball: nearby burgers are
   /// splatted and nearby barrels get set off a beat later.
   void _propBlast(Prop prop) {
+    _alvieStartled(0.8);
     final c = prop.rect.center;
     final radius =
         size.x *
@@ -4754,6 +4904,7 @@ class YeehawGame extends FlameGame {
     if (realTime - lastShotTime < weapon.cooldown) return;
     _shotGap = realTime - lastShotTime;
     lastShotTime = realTime;
+    _lastShotX = p.dx;
 
     if (frozen > 0) {
       if (realTime - _lastFrozenPopup < 0.7) return; // no popup pile-ups
@@ -4791,7 +4942,7 @@ class YeehawGame extends FlameGame {
     _aimTarget = math
         .atan2(p.dx - chest.dx, chest.dy - p.dy)
         .clamp(-0.14, 0.14);
-    _recoil = 1;
+    _pattyKick.impulse(9 * (0.6 + 0.4 * MotionPrefs.scale));
     final m = muzzle;
     flashes.add(
       _obtainMuzzleFlash(
@@ -5263,6 +5414,7 @@ class YeehawGame extends FlameGame {
 
   void _loseLife(DeathCause cause, {bool quiet = false}) {
     if (lives <= 0 || gameOverCountdown != null) return;
+    _alvieStartled(0.7);
     if (_demoSoak) {
       _boardRattle = 1; // QA soak: show the hit, never die
       return;
@@ -5773,6 +5925,7 @@ class YeehawGame extends FlameGame {
   }
 
   void _spawnBoss() {
+    _alvieStartled();
     final w = size.x;
     final mega = wave == finalWave;
     final width = mega ? math.min(w * 0.9, 470.0) : math.min(w * 0.8, 420.0);
@@ -6802,9 +6955,24 @@ class YeehawGame extends FlameGame {
           tint: tint,
           speedMin: sMin,
           speedMax: sMax,
-        ),
+        )..weigh(_debrisWeight(asset, tint)),
       );
     }
+  }
+
+  /// Different bits fall differently: lettuce drifts, cheese flops, pickles
+  /// and crumbs drop, wood tumbles, metal falls hard. Small random variety.
+  double _debrisWeight(String asset, Color? tint) {
+    final base = switch (asset) {
+      'flying_lettuce' => 0.5,
+      'flying_cheese' => 0.75,
+      'soft_dot' => 0.8,
+      'fx_twig' => 1.15,
+      'fx_foil' => tint != null ? 1.6 : 0.6, // tinted = rusty metal
+      'fx_casing' => 1.4,
+      _ => 1.0,
+    };
+    return base * rand(0.9, 1.1);
   }
 
   void _splat(
@@ -7029,6 +7197,23 @@ class YeehawGame extends FlameGame {
     }
 
     final sorted = targets.toList()..sort((a, b) => a.z.compareTo(b.z));
+    // Contact shadows for everything walking the road: they shrink and
+    // fade as a burger hops, so you can read its height and landing.
+    for (final t in sorted) {
+      if (_effectsTier == 0) break; // low-power: skip the soft shadows
+      if (t.dead || (t.motion != Motion.road && t.motion != Motion.patrol)) {
+        continue;
+      }
+      final h = t.baseHeight * t.scale;
+      final w = t.baseWidth * t.scale;
+      final up = (t.poseLift / 16).clamp(0.0, 1.0);
+      _contactShadow(
+        canvas,
+        Offset(t.x + t.swirlX, t.y + t.poseLift + h * 0.46),
+        w * (0.7 - 0.2 * up),
+        a: 0.8 - 0.4 * up,
+      );
+    }
     for (final t in sorted) {
       t.render(canvas, art[t.asset]);
     }
@@ -7326,20 +7511,36 @@ class YeehawGame extends FlameGame {
     final w = size.x;
     final feet = size.y - safeArea.bottom - 4;
     // Alvie rocks in her chair, bottom-left.
-    final alvie = art['sidekick_alvie'];
+    final blink = _alvieBlink.closed && art.hasCustom('sidekick_alvie_blink');
+    final alvie = art[blink ? 'sidekick_alvie_blink' : 'sidekick_alvie'];
     final aw = math.min(w * 0.26, 140.0);
     final ah = aw * alvie.height / alvie.width;
+    final m = MotionPrefs.scale;
+    _contactShadow(canvas, Offset(aw * 0.45, feet - 2), aw * 0.8);
     canvas.save();
     final scared = state == GameState.boss;
     final asleep = _inRun && !scared && !isFever && realTime - lastShotTime > 6;
-    canvas.translate(aw * 0.45 + (scared ? rand(-1.6, 1.6) : 0), feet);
+    canvas.translate(aw * 0.45 + (scared ? rand(-1.6, 1.6) * m : 0), feet);
+    // The rocking chair, plus a lean toward the action (or away, startled).
+    final startle = _alvieStartle.value; // negative = up
     canvas.rotate(
-      math.sin(realTime * (asleep ? 1.2 : 2.6)) * (asleep ? 0.04 : 0.087) -
-          _alvieBounce * 0.12,
+      (math.sin(realTime * (asleep ? 1.2 : 2.6)) * (asleep ? 0.04 : 0.087) -
+                  _alvieBounce * 0.12) *
+              m +
+          _alvieLook * 0.035 * m +
+          startle * 0.004,
     );
     final hop = math.sin(_alvieBounce * math.pi) * 10;
-    canvas.translate(0, -hop);
-    canvas.scale(1 + _alvieBounce * 0.05, 1 - _alvieBounce * 0.05);
+    canvas.translate(0, -hop + math.min(0, startle));
+    // Breathing: slow and deep asleep, quicker awake; anchored at her feet.
+    final breathe =
+        math.sin(realTime * (asleep ? 1.4 : 2.4)) * (asleep ? 0.018 : 0.01) * m;
+    // A post-wave stretch: up tall, then back down (eased both ways).
+    final st = _alvieStretch > 0
+        ? math.sin((1 - _alvieStretch / 1.6) * math.pi) * 0.06 * m
+        : 0.0;
+    final sy = 1 + breathe + st - _alvieBounce * 0.05;
+    canvas.scale(1 + _alvieBounce * 0.05 - st * 0.4 - breathe * 0.4, sy);
     _drawImage(canvas, alvie, Rect.fromLTWH(-aw / 2, -ah, aw, ah));
     if (wave >= 8 && state != GameState.title) {
       // Alvie has defected: a tiny gold MANAGER badge, glinting.
@@ -7397,6 +7598,7 @@ class YeehawGame extends FlameGame {
     // The pony waits patiently with the order, bottom-right.
     final pony = art['mount_pony'];
     final pw = math.min(w * 0.36, 200.0);
+    _contactShadow(canvas, Offset(w - pw * 0.4, feet - 2), pw * 0.7);
     final ph =
         pw * pony.height / pony.width * (1 + 0.02 * math.sin(realTime * 2.2));
     _drawImage(
@@ -7406,48 +7608,85 @@ class YeehawGame extends FlameGame {
     );
   }
 
+  /// A soft contact shadow so characters sit on the ground.
+  void _contactShadow(Canvas canvas, Offset at, double width, {double a = 1}) {
+    canvas.drawOval(
+      Rect.fromCenter(center: at, width: width, height: width * 0.16),
+      Paint()
+        ..color = Color.fromRGBO(30, 14, 4, 0.28 * a)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
+    );
+  }
+
   void _drawPatty(Canvas canvas) {
-    final pose = shootPose > 0 ? 'patty_shoot' : 'patty_idle';
     final outfit = data.equippedOutfit;
-    final outfitArt = '${pose}_${outfit.id}';
-    final dressed = outfit != Outfit.classic && art.hasCustom(outfitArt);
-    final img = art[dressed ? outfitArt : pose];
+    String assetFor(String pose) {
+      final outfitArt = '${pose}_${outfit.id}';
+      return outfit != Outfit.classic && art.hasCustom(outfitArt)
+          ? outfitArt
+          : pose;
+    }
+
+    final idleName = assetFor('patty_idle');
+    final shootName = assetFor('patty_shoot');
+    final dressed = idleName != 'patty_idle';
+    final blinking =
+        !dressed && _pattyBlink.closed && art.hasCustom('patty_idle_blink');
+    final idle = art[blinking ? 'patty_idle_blink' : idleName];
+    final shoot = art[shootName];
     final pw = pattyWidth;
     final ph = _pattyHeight;
     final feet = _pattyFeet;
-    canvas.save();
+    final down = gameOverCountdown != null || state == GameState.gameOver;
     var dx = size.x / 2;
     if (clogged) {
       dx += math.sin(realTime * 60) * 3; // she's furiously shaking the bottle
     }
+    if (!down) _contactShadow(canvas, Offset(dx, feet - 2), pw * 0.62);
+    canvas.save();
     canvas.translate(dx, feet);
-    if (gameOverCountdown != null || state == GameState.gameOver) {
+    if (down) {
       final t = state == GameState.gameOver
           ? 1.0
           : (1 - (gameOverCountdown! / 1.8)).clamp(0.0, 1.0) * 1.6;
       canvas.rotate(-math.pi / 2 * 0.95 * t.clamp(0.0, 1.0));
     }
     canvas.rotate(_aim); // snaps slightly toward the tap
-    canvas.translate(
-      0,
-      6 * math.sin(_recoil * math.pi / 2),
-    ); // 6px kick, eased back
-    _drawImage(
-      canvas,
-      img,
-      // Outfit art keeps its own width (arms and guns spread wider).
-      dressed
-          ? Rect.fromLTWH(
-              -ph * img.width / img.height / 2,
-              -ph,
-              ph * img.width / img.height,
-              ph,
-            )
-          : Rect.fromLTWH(-pw / 2, -ph, pw, ph),
-      tint: frozen > 0
-          ? const Color(0xFFA6D9FF)
-          : (dressed ? null : outfit.tint),
-    );
+    // Recoil: the shoulders kick back and down from the chest, then settle.
+    final kick = _pattyKick.value;
+    final chestY = -ph * 0.62;
+    canvas.translate(0, chestY);
+    canvas.rotate(-0.0035 * kick * (_aim >= 0 ? 1 : -1));
+    canvas.translate(0, -chestY + kick * 0.7);
+    // Breathing: a slow, slight rise of the chest, anchored at the boots so
+    // her feet never slide. Paused while she's aiming.
+    final breathe =
+        math.sin(realTime * 2.1) * 0.008 * MotionPrefs.scale * (1 - _poseBlend);
+    canvas.scale(1 - breathe * 0.5, 1 + breathe);
+    Rect rectFor(ui.Image img) => dressed
+        // Outfit art keeps its own width (arms and guns spread wider).
+        ? Rect.fromLTWH(
+            -ph * img.width / img.height / 2,
+            -ph,
+            ph * img.width / img.height,
+            ph,
+          )
+        : Rect.fromLTWH(-pw / 2, -ph, pw, ph);
+    final tint = frozen > 0
+        ? const Color(0xFFA6D9FF)
+        : (dressed ? null : outfit.tint);
+    // Both poses share the same feet anchor and height, so blending them
+    // never jumps. The idle pose stays solid underneath to avoid ghosting.
+    if (_poseBlend < 0.98) _drawImage(canvas, idle, rectFor(idle), tint: tint);
+    if (_poseBlend > 0.02) {
+      _drawImage(
+        canvas,
+        shoot,
+        rectFor(shoot),
+        tint: tint,
+        opacity: _poseBlend < 0.98 ? _poseBlend : 1,
+      );
+    }
     final hat = dressed ? null : data.equippedHat; // outfits bring their own
     if (hat != null) {
       final img = art[hat.asset];
@@ -7841,4 +8080,38 @@ class YeehawGame extends FlameGame {
     _stopShakeSensor();
     super.onRemove();
   }
+}
+
+/// A vending-machine prize: drops out of the slot with gravity, bounces
+/// twice on the ground, then fades.
+class _VendDrop {
+  _VendDrop(this.asset, this.x, this.y, this.vx) : spin = rand(-4, 4), vy = -60;
+  final String asset;
+  double x, y, vx, vy, spin;
+  double rot = 0, age = 0;
+  int bounces = 0;
+
+  bool update(double dt, double floor) {
+    age += dt;
+    vy += 1400 * dt;
+    x += vx * dt;
+    y += vy * dt;
+    rot += spin * dt;
+    if (y > floor && vy > 0) {
+      y = floor;
+      if (bounces < 2) {
+        vy *= -0.38; // a small, settling bounce
+        vx *= 0.5;
+        spin *= 0.4;
+        bounces++;
+      } else {
+        vy = 0;
+        vx *= 0.8;
+        spin = 0;
+      }
+    }
+    return age < 1.6;
+  }
+
+  double get alpha => age < 1.1 ? 1 : (1 - (age - 1.1) / 0.5).clamp(0.0, 1.0);
 }

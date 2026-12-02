@@ -51,6 +51,15 @@ class UfoEncounter {
   /// 0 = victim on the ground, 1 = inside the saucer.
   double lift = 0;
 
+  /// Horizontal speed (px/s), for banking into turns.
+  double vx = 0;
+
+  /// Bank angle (radians): leans into its motion, eased.
+  double bank = 0;
+
+  /// Beam strength 0..1: it warms up instead of snapping on, and fades out.
+  double beam = 0;
+
   bool get beamOn => phase == UfoPhase.beam;
   bool get done => phase == UfoPhase.done;
   double get y => hoverY + math.sin(age * 2.4) * 6 - _leaveRise;
@@ -65,10 +74,26 @@ class UfoEncounter {
   UfoPhase? update(double dt) {
     age += dt;
     t += dt;
+    final oldX = x;
+    final r = _update(dt);
+    if (dt > 0) vx = (x - oldX) / dt;
+    // Lean into the motion (max ~10°), settling smoothly.
+    final want = (vx / 600).clamp(-0.18, 0.18);
+    bank += (want - bank) * math.min(1, dt * 6);
+    // Beam: warms up over ~0.5 s, powers down over ~0.3 s.
+    final beamWant = beamOn ? 1.0 : 0.0;
+    beam += (beamWant - beam) * math.min(1, dt * (beamOn ? 4 : 8));
+    return r;
+  }
+
+  UfoPhase? _update(double dt) {
     switch (phase) {
       case UfoPhase.enter:
+        // Accelerates in, then decelerates to a hover (ease in and out).
         final k = math.min(1.0, t / enterTime);
-        final ease = 1 - math.pow(1 - k, 3).toDouble();
+        final ease = k < 0.5
+            ? 4 * k * k * k
+            : 1 - math.pow(-2 * k + 2, 3).toDouble() / 2;
         final from = fromLeft ? -120.0 : screenW + 120;
         x = from + (stopX - from) * ease;
         if (t >= enterTime) return _go(UfoPhase.beam);

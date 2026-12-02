@@ -40,7 +40,18 @@ class LindaEncounter {
   int dir = 1;
   LindaMode mode = LindaMode.walk;
   double modeT = 0; // time left in the current idle/look mode
-  double age = 0; // time on screen (drives the walk bob)
+  double age = 0; // time on screen
+
+  /// 0 = standing, 1 = full walking pace. Eases, so she slows to a stop
+  /// and ambles back up to speed instead of snapping.
+  double speed = 0;
+
+  /// Total distance walked this appearance (drives the leg cycle, so her
+  /// legs never skate).
+  double distance = 0;
+
+  /// 0 = facing along her path, 1 = head turned to the player. Eased.
+  double look = 0;
   int taps = 0; // taps this appearance
   int _lastLine = -1;
 
@@ -82,9 +93,21 @@ class LindaEncounter {
       return true;
     }
     age += dt;
+    // Ease her pace: ~0.6 s to get going, ~0.4 s to settle to a stop.
+    final want = mode == LindaMode.walk ? 1.0 : 0.0;
+    final rate = want > speed ? dt / 0.6 : dt / 0.4;
+    speed = want > speed
+        ? math.min(want, speed + rate)
+        : math.max(want, speed - rate);
+    final eased = speed * speed * (3 - 2 * speed); // smoothstep
+    final step = walkSpeed * eased * dt;
+    x += dir * step;
+    distance += step;
+    // Head turns toward the player when she's poked, a bit slower back.
+    final lookWant = mode == LindaMode.look ? 1.0 : 0.0;
+    look += (lookWant - look) * math.min(1, dt * (lookWant > look ? 7 : 3));
     switch (mode) {
       case LindaMode.walk:
-        x += dir * walkSpeed * dt;
         // Now and then she stops to chew grass.
         if (_rng.nextDouble() < dt * 0.12) {
           mode = LindaMode.chew;
@@ -111,6 +134,9 @@ class LindaEncounter {
     folderTaken = false;
     mode = LindaMode.walk;
     age = 0;
+    speed = 1; // she enters already walking
+    distance = 0;
+    look = 0;
     taps = 0;
     line = null;
   }
