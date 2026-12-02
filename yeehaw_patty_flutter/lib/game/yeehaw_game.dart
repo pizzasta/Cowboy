@@ -7714,10 +7714,10 @@ class YeehawGame extends FlameGame {
         dot,
         Rect.fromCenter(
           center: Offset(d.x, d.y),
-          width: d.size,
-          height: d.size,
+          width: d.size * 0.85,
+          height: d.size * 0.85,
         ),
-        opacity: d.alpha,
+        opacity: d.alpha * 0.65,
         tint: const Color(0xFFF5D19E),
       );
     }
@@ -7735,9 +7735,9 @@ class YeehawGame extends FlameGame {
       final up = (t.poseLift / 16).clamp(0.0, 1.0);
       _contactShadow(
         canvas,
-        Offset(t.x + t.swirlX, t.y + t.poseLift + h * 0.46),
+        Offset(t.x + t.swirlX + t.knock.value, t.y + t.poseLift + h * 0.46),
         w * (0.7 - 0.2 * up),
-        a: 0.8 - 0.4 * up,
+        a: (0.8 - 0.4 * up) * (w / 90).clamp(0.55, 1.0),
       );
     }
     for (final t in sorted) {
