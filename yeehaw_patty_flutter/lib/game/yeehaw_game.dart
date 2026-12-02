@@ -76,6 +76,7 @@ class RunSummary {
     required this.review,
     required this.reviewer,
     this.traitor = false,
+    this.nextGoal,
   }) : orderNumber = 1000 + math.Random().nextInt(9000),
        printedAt = DateTime.now();
 
@@ -92,6 +93,9 @@ class RunSummary {
 
   /// Stamped "TRAITOR TO THE DRIVE-THRU" (the Healthy Choices ending).
   final bool traitor;
+
+  /// The closest thing still to earn (see [GameData.nextGoal]).
+  final String? nextGoal;
   final int orderNumber;
   final DateTime printedAt;
 }
@@ -1254,6 +1258,9 @@ class YeehawGame extends FlameGame {
   // 5-star polish pack
   bool lowBatteryOutlaw = false;
   double _goldAccum = 0;
+
+  /// Career rank when this run started (for the promotion announcement).
+  String _rankAtStart = '';
   int _alviePets = 0;
   double _lastAlviePet = -10;
   double _alvieBounce = 0;
@@ -2776,6 +2783,7 @@ class YeehawGame extends FlameGame {
 
   void startRun() {
     _runSerial++;
+    _rankAtStart = data.employeeRank;
     if (_botHarness) _botHits.clear();
     haptics.tap();
     _resetRunState();
@@ -6020,6 +6028,10 @@ class YeehawGame extends FlameGame {
       });
     }
     _checkOutfits();
+    final rankNow = data.employeeRank;
+    if (rankNow != _rankAtStart) {
+      _announce('PROMOTED: $rankNow', 'Same pay. Bigger name tag.', news: true);
+    }
     data.save.recordModifierScore(ShiftModifier.keyFor(runModifiers), score);
     gameOverCountdown = null;
     _letterboxWanted = false;
@@ -6038,6 +6050,7 @@ class YeehawGame extends FlameGame {
       wave: wave,
       review: _review(),
       traitor: traitor,
+      nextGoal: data.nextGoal(),
       reviewer: const [
         'disgruntled_patron78',
         'ranchlover_1987',

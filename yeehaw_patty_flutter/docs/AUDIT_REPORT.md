@@ -173,3 +173,51 @@ These are bot results:
 - **Real players** read a screen better (they track several targets and anticipate) and worse (fatigue, panic) than the bot.
 - **Not in the bot:** upgrades, hats from Alvie, and shift modifiers.
 - **The memory test** was a 15-minute browser run with 7 restarts. The JS heap went from about 26 MB to a plateau of about 30–34 MB from minute 7 on, with no runaway growth. Phone memory still needs the device pass.
+
+## 8. Retention and progression audit
+
+### How it was measured
+
+The same balance harness now also records gold, burgers and run length per run (`gold`, `burgers` and `seconds` in the JSON). The figures below are medians of 60 runs per profile on the starter gun.
+
+| Profile | Run length | Burgers | Greasy Gold | Wave reached |
+|---|---|---|---|---|
+| Beginner | 1.8 min | 48 | 123 | 4 |
+| Average | 3.2 min | 83 | 312 | 6 |
+| Skilled | 6.9 min | 210 | 1,011 | 11 |
+
+### By time played (average player)
+
+| When | What the player gets | Verdict |
+|---|---|---|
+| **First 30 s** | One rotten salad, spotlit, on Wave 2. Shooting it is the first death line. | Good. The rule is learned in one beat, without text. |
+| **First 5 min** | Run 1 ends at about Wave 6 with 312 gold. The Ketchup Cannon (50) is already affordable. | Good, but nothing on the receipt said what to aim for. **Fixed:** a NEXT line. |
+| **First hour** | The whole weapon shop (630 gold) is bought by about run 3 (beginners by about run 5). Sepia Sheriff and Wanted Outlaw (Waves 5 and 7), Ranch Hand (100 burgers), Fry Cook and Shift Lead ranks. | **Problem:** after the shop, gold has nothing to buy (see below). |
+| **5 hours** | Assistant Manager (about 40 min), Corporate Liability (about 1.6 h), Ketchup Apron (500 burgers), the endings and Night Shift (skilled), Handbook discoveries, rare encounters, daily challenges. | The ranks existed but were invisible: they never announced themselves. **Fixed.** |
+| **10+ hours** | Legendary Outlaw (10,000 burgers, about 6.5 h), Night Shift depth, the high score for each modifier combination, the remaining Handbook entries and secret endings. | Fine for a score-chasing arcade game. |
+
+### Findings
+
+1. **Gold stops meaning anything after about 15 minutes.**
+   - Weapons are the only thing gold buys. Yet gold is the reward attached to almost everything: the daily challenge (50–200), Supersize (3×), Night Shift (2×), shift modifiers (up to 5×), the Golden Bun, jackpots, petty crits, 99¢ Specials and Alvie's tip jar.
+   - Once the shop is empty, all of those rewards become numbers that go nowhere.
+   - This is the largest retention problem, and it is **not changed here**. `test/weapon_balance_test.dart` pins the prices on purpose, and fixing it means re-pricing or adding a sink. Both are design decisions. See the options below.
+2. **Long-term progress was invisible.** Career ranks span roughly 5 minutes to 6.5 hours of play, but they appeared only on the stats board. **Fixed:**
+   - The receipt now ends with one NEXT line: the closest unfinished goal, with an exact count, e.g. "SHIFT LEAD IN 212 BURGERS" or "WAVE 7 UNLOCKS WANTED OUTLAW". An affordable weapon always comes first.
+   - A promotion during a run is announced as "PROMOTED: SHIFT LEAD".
+3. **A daily challenge contradicted the HUD.** The Combo Meal said "10-shot streak (HIGH NOON)", but High Noon now triggers at 8. **Fixed:** the text no longer names High Noon.
+4. **Checked, no change needed:**
+   - The tutorial and first shift (tuned last pass).
+   - Difficulty (§7).
+   - Outfits: ten, all earned by play, with clear requirements in the shop.
+   - Badges and hats: tied to funny actions, with no grind.
+   - Rare encounters: one at a time, gated out of the first shift.
+   - Night Shift: unlocked by the ending, 2× gold, tightening each wave.
+   - The Employee Handbook: hidden until relevant.
+   - No timers, streak penalties, energy, loss aversion, ads or purchases were found or added. Daily challenges simply expire, with no streak to lose.
+
+### Options for the gold problem (your call)
+
+- **A. Re-price the shop.** For example 100 / 600 / 1,500. With the measured income, average players would finish the shop around run 7 (about 25 minutes) and beginners around run 18, so each weapon becomes a real goal. Owned weapons stay owned. This means updating the pinned price test.
+- **B. Leave prices, and quiet the gold.** Once every weapon is owned, show gold as part of the score rather than as a currency.
+- **C. Add a sink.** Not recommended now, because it is a new feature. Any sink should be cosmetic and deterministic (never a random prize for gold).

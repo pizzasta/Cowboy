@@ -360,6 +360,16 @@ class _ReceiptPaper extends StatelessWidget {
                 ],
                 _center('WAVE ${run.wave}  ·  SCORE ${run.score}', 12),
                 _rewardReveal(_center('+ ${run.gold} GREASY GOLD', 11)),
+                if (run.nextGoal != null) ...[
+                  const SizedBox(height: 6),
+                  _rewardReveal(
+                    _center(
+                      'NEXT: ${run.nextGoal}',
+                      11,
+                      color: _ink.withValues(alpha: 0.75),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 10),
                 SizedBox(
                   height: 40,

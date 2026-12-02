@@ -741,6 +741,51 @@ class GameData extends ChangeNotifier {
 
   /// Banks a finished run. Returns true on a new high score.
   String get employeeRank => EmployeeCareer.rank(stat(Stat.burgersBlasted));
+
+  /// One short line for the receipt: the closest thing still to earn, from
+  /// what already exists (weapons, outfits, career ranks). Null when there is
+  /// nothing measurable left. A weapon the player can already afford wins,
+  /// so gold never sits unspent without the game saying so.
+  String? nextGoal() {
+    final burgers = stat(Stat.burgersBlasted);
+    final goals = <(double, String)>[];
+    for (final w in Weapon.values) {
+      if (unlocked.contains(w)) continue;
+      if (greasyGold >= w.cost) {
+        return '${w.title.toUpperCase()}: AFFORDABLE NOW';
+      }
+      goals.add((
+        greasyGold / w.cost,
+        '${w.title.toUpperCase()}: ${w.cost - greasyGold} GOLD TO GO',
+      ));
+      break; // only the cheapest one still locked
+    }
+    final next = EmployeeCareer.nextRank(burgers);
+    if (next != null) {
+      goals.add((
+        burgers / next.$1,
+        '${next.$2} IN ${next.$1 - burgers} BURGERS',
+      ));
+    }
+    for (final (o, target, have, unit) in [
+      (Outfit.ranchHand, 100, burgers, 'BURGERS'),
+      (Outfit.ketchupApron, 500, burgers, 'BURGERS'),
+    ]) {
+      if (unlockedOutfits.contains(o) || have >= target) continue;
+      goals.add((
+        have / target,
+        '${o.title.toUpperCase()} OUTFIT IN ${target - have} $unit',
+      ));
+    }
+    for (final (o, w) in [(Outfit.sepiaSheriff, 5), (Outfit.wantedOutlaw, 7)]) {
+      if (unlockedOutfits.contains(o) || highestWave >= w) continue;
+      goals.add((highestWave / w, 'WAVE $w UNLOCKS ${o.title.toUpperCase()}'));
+    }
+    if (goals.isEmpty) return null;
+    goals.sort((a, b) => b.$1.compareTo(a.$1));
+    return goals.first.$2;
+  }
+
   String get lastEmployeeReview =>
       save.getString('yp.lastEmployeeReview') ?? 'NO REVIEW YET';
 

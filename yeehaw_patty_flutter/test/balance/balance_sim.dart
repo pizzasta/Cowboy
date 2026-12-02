@@ -75,6 +75,7 @@ void main() {
       game.startRun();
       if (startWave != null) game.debugStartAtWave(startWave);
       var t = 0.0;
+      final burgers0 = game.data.stat(Stat.burgersBlasted);
       var maxWave = game.wave;
       bool ended() =>
           game.state == GameState.gameOver ||
@@ -97,6 +98,9 @@ void main() {
         'healthyEnding': game.traitor,
         'timedOut': !ended(),
         'seconds': t.round(),
+        'gold': game.goldEarned,
+        'burgers': game.data.stat(Stat.burgersBlasted) - burgers0,
+        'score': game.score,
         'lives': List.of(game.debugLifeLog),
         'hits': game.debugBotHits,
       });
