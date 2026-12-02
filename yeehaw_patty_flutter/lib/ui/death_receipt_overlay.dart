@@ -132,7 +132,12 @@ class _DeathReceiptOverlayState extends State<DeathReceiptOverlay>
                   },
                   child: RepaintBoundary(
                     key: _paperKey,
-                    child: _ReceiptPaper(run: run),
+                    child: _ReceiptPaper(
+                      run: run,
+                      printProgress: _print,
+                      reducedMotion: widget.game.data.reducedMotion ||
+                          MediaQuery.disableAnimationsOf(context),
+                    ),
                   ),
                 ),
                 if (!_hideButtons)
@@ -227,8 +232,27 @@ class _DeathReceiptOverlayState extends State<DeathReceiptOverlay>
 bool _narrow(BuildContext context) => MediaQuery.sizeOf(context).width < 350;
 
 class _ReceiptPaper extends StatelessWidget {
-  const _ReceiptPaper({required this.run});
+  const _ReceiptPaper({required this.run, required this.printProgress,
+    required this.reducedMotion});
   final RunSummary run;
+  final Animation<double> printProgress;
+  final bool reducedMotion;
+
+  Widget _rewardReveal(Widget child, {bool stamp = false}) {
+    if (reducedMotion) return child;
+    return AnimatedBuilder(
+      animation: printProgress,
+      child: child,
+      builder: (context, child) {
+        final progress = ((printProgress.value - 0.45) / 0.55).clamp(0.0, 1.0).toDouble();
+        final eased = Curves.easeOutCubic.transform(progress);
+        return Transform.scale(
+          scale: stamp ? 1 + 0.08 * (1 - eased) : 1,
+          child: Opacity(opacity: eased, child: child),
+        );
+      },
+    );
+  }
 
   static const _ink = Color(0xFF2A2421);
   static const _fatal = Color(0xFFB80F0A);
@@ -303,7 +327,7 @@ class _ReceiptPaper extends StatelessWidget {
                 const SizedBox(height: 8),
                 _rule,
                 if (run.isNewHighScore) ...[
-                  Semantics(
+                  _rewardReveal(Semantics(
                     liveRegion: true,
                     child: Center(
                       child: Container(
@@ -322,11 +346,11 @@ class _ReceiptPaper extends StatelessWidget {
                         ),
                       ),
                     ),
-                  ),
+                  ), stamp: true),
                   const SizedBox(height: 8),
                 ],
                 _center('WAVE ${run.wave}  ·  SCORE ${run.score}', 12),
-                _center('+ ${run.gold} GREASY GOLD', 11),
+                _rewardReveal(_center('+ ${run.gold} GREASY GOLD', 11)),
                 const SizedBox(height: 10),
                 SizedBox(
                   height: 40,
