@@ -25,7 +25,7 @@ enum AlvieMoment {
 /// - **Rate-limited:** at most one line every [cooldown] seconds, so she never
 ///   talks over the action.
 /// - **No repeats:** she won't reuse any of her last [memory] lines.
-/// - **Promotion-aware:** from Wave 8 he wears the MANAGER badge and talks like it.
+/// - **Promotion-aware:** from Wave 8 she wears the MANAGER badge and talks like it.
 class AlvieDialogue {
   AlvieDialogue({this.cooldown = 6, this.memory = 4, math.Random? rng})
     : _rng = rng ?? math.Random();

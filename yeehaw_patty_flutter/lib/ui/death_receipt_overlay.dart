@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -6,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../game/yeehaw_game.dart';
+import 'share_image.dart';
 import 'theme.dart';
 
 /// Game over: a crumpled thermal-paper receipt prints down from the top.
@@ -130,6 +132,15 @@ class _DeathReceiptOverlayState extends State<DeathReceiptOverlay>
                       padding: const EdgeInsets.only(top: 20),
                       child: Column(
                         children: [
+                          ValueListenableBuilder<Uint8List?>(
+                            valueListenable: widget.game.killCamPng,
+                            builder: (context, png, _) => png == null
+                                ? const SizedBox.shrink()
+                                : Padding(
+                                    padding: const EdgeInsets.only(bottom: 12),
+                                    child: KillCamShareButton(png: png),
+                                  ),
+                          ),
                           NeonButton(
                             'RIDE AGAIN',
                             onTap: widget.game.startRun,

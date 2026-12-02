@@ -24,8 +24,6 @@ class Tuning {
   static const double feverSwirl = 46;
 
   // Background art alignment (fractions of bg_desert_sunset)
-  static const double horizonFromTop = 0.693;
-  static const double roadVanishX = 0.266;
   static const double placeholderHorizonFromTop = 0.42;
   static const double placeholderRoadVanishX = 0.5;
 
@@ -105,7 +103,7 @@ class Tuning {
   static const double sliderBoxChance = 0.04;
 
   /// Mini sliders hang by the box for this long, then launch one at a time.
-  static const double sliderHang = 0.35;
+  static const double sliderHang = 0.7;
   static const double sliderStagger = 0.4;
   static const int slidersPerBox = 3;
 

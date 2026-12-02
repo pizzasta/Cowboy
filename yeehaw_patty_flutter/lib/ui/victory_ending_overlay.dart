@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../game/sound_manager.dart';
 import '../game/yeehaw_game.dart';
+import 'share_image.dart';
 import 'theme.dart';
 
 /// One ending's script: title cards, then either a smash-cut punchline or a
@@ -256,6 +257,10 @@ class _VictoryEndingOverlayState extends State<VictoryEndingOverlay>
       ];
     }
     return [
+      if (game.killCamPng.value != null) ...[
+        KillCamShareButton(png: game.killCamPng.value!, width: 280),
+        const SizedBox(height: 10),
+      ],
       NeonButton('KEEP BLASTING', onTap: game.keepBlasting, width: 280),
       const SizedBox(height: 4),
       Text(

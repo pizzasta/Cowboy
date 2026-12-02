@@ -307,7 +307,8 @@ class YeehawGame extends FlameGame {
     _drawImage(canvas, art['encounter_vending'], r, opacity: a);
     // Flickering cabinet light behind the glass.
     final flicker =
-        (math.sin(realTime * 17) > 0.6 || math.sin(realTime * 5.3) > 0.95)
+        (!data.reducedFlashing &&
+            (math.sin(realTime * 17) > 0.6 || math.sin(realTime * 5.3) > 0.95))
         ? 0.0
         : 1.0;
     canvas.drawRect(
@@ -1261,6 +1262,68 @@ class YeehawGame extends FlameGame {
   static const _killCamLength = 1.6;
   double flashWhite = 0;
 
+  /// The latest boss kill-cam frame this run, as a branded PNG to share.
+  final ValueNotifier<Uint8List?> killCamPng = ValueNotifier<Uint8List?>(null);
+
+  Future<void> _captureKillCam() async {
+    try {
+      final w = size.x, h = size.y;
+      const s = 2.0;
+      final rec = ui.PictureRecorder();
+      final c = Canvas(rec);
+      c.scale(s);
+      render(c);
+      _brandKillCam(c, w, h);
+      final img = await rec.endRecording().toImage(
+        (w * s).round(),
+        (h * s).round(),
+      );
+      final bytes = await img.toByteData(format: ui.ImageByteFormat.png);
+      if (bytes != null) killCamPng.value = bytes.buffer.asUint8List();
+    } catch (_) {
+      // A missed snapshot never interrupts the game.
+    }
+  }
+
+  /// Turns a raw frame into a share-ready card.
+  void _brandKillCam(Canvas c, double w, double h) {
+    final band = Rect.fromLTWH(0, h - 92, w, 92);
+    c.drawRect(
+      band,
+      Paint()
+        ..shader = ui.Gradient.linear(band.topCenter, band.bottomCenter, const [
+          Color(0x00120804),
+          Color(0xF0120804),
+        ]),
+    );
+    GameText.draw(
+      c,
+      'YEEHAW PATTY',
+      Offset(w / 2, h - 52),
+      size: 30,
+      color: const Color(0xFFFFCC4D),
+    );
+    GameText.draw(
+      c,
+      'BOSS DOWN · WAVE $wave · SCORE $score',
+      Offset(w / 2, h - 22),
+      size: 13,
+      font: GameText.deadpan,
+    );
+    final tag = Rect.fromLTWH(12, _hudTop + 96, 92, 24);
+    c.drawRRect(
+      RRect.fromRectAndRadius(tag, const Radius.circular(4)),
+      Paint()..color = const Color(0xE6B3160F),
+    );
+    GameText.draw(
+      c,
+      '● KILL-CAM',
+      tag.center,
+      size: 12,
+      font: GameText.deadpan,
+    );
+  }
+
   // Performance overlay for device testing: --dart-define=YP_PERF=true
   static const showPerf = bool.fromEnvironment('YP_PERF');
   final List<double> _frameTimes = [];
@@ -2136,6 +2199,7 @@ class YeehawGame extends FlameGame {
     timeScale = 1;
     _killCam = 0;
     flashWhite = 0;
+    killCamPng.value = null;
     highNoonRemaining = 0;
     feverRemaining = 0;
     feverBg = 0;
@@ -5502,6 +5566,8 @@ class YeehawGame extends FlameGame {
     sound.play(Sfx.pattyBossKill);
     // KILL-CAM: freeze-frame-ish slow-mo and a punch-in on the final blow.
     _killCam = _killCamLength;
+    // Grab the punch-in frame once the zoom has landed.
+    Future<void>.delayed(const Duration(milliseconds: 380), _captureKillCam);
     _killCamAt = Offset(t.x, t.y);
     flashWhite = data.reducedFlashing ? 0.25 : 0.9;
     _shakeHeavy();
@@ -5614,7 +5680,8 @@ class YeehawGame extends FlameGame {
     if (customerThrowTimer <= 0 && customerThrowsLeft > 0) {
       _customerThrows(c);
       customerThrowsLeft -= 1;
-      customerThrowTimer = rand(0.75, 1.2) * (wave >= 9 ? 0.75 : 1);
+      // Tuned with the human-like bot: the first meeting was a wall.
+      customerThrowTimer = wave >= 9 ? rand(0.6, 0.9) : rand(0.95, 1.35);
     }
     final inFlight = targets.any((t) => t.kind == TargetKind.debris && !t.dead);
     if (customerThrowsLeft <= 0 && !inFlight) {
@@ -5638,8 +5705,10 @@ class YeehawGame extends FlameGame {
     final hand = Offset(c.x - c.baseWidth * 0.3, c.y - c.baseHeight * 0.15);
     final roll = _rng.nextDouble();
     if (roll < 0.25) {
-      for (var i = 0; i < 3; i++) {
-        _lobDebris('thrown_fries', w * 0.1, hand, slow: 1 + i * 0.08);
+      // A fry volley: 3 on Wave 9+, 2 the first time you meet her.
+      final n = wave >= 9 ? 3 : 2;
+      for (var i = 0; i < n; i++) {
+        _lobDebris('thrown_fries', w * 0.1, hand, slow: 1 + i * 0.16);
       }
     } else if (roll < 0.5) {
       _lobDebris('hazard_soggy_salad', w * 0.2, hand);
@@ -6609,7 +6678,12 @@ class YeehawGame extends FlameGame {
       final z = t < 0.15
           ? t / 0.15
           : (t > 0.75 ? (1 - (t - 0.75) / 0.25) : 1.0);
-      final zoom = 1 + 0.28 * Curves.easeOut.transform(z.clamp(0.0, 1.0));
+      // Motion-sensitive players: the punch-in follows the Screen Shake setting.
+      final zoom =
+          1 +
+          0.28 *
+              data.screenShakeScale *
+              Curves.easeOut.transform(z.clamp(0.0, 1.0));
       canvas.translate(_killCamAt.dx, _killCamAt.dy);
       canvas.scale(zoom);
       canvas.translate(-_killCamAt.dx, -_killCamAt.dy);
@@ -6710,7 +6784,9 @@ class YeehawGame extends FlameGame {
     }
     // Fiery FEVER-DREAM border
     if (feverBg > 0.01) {
-      final flicker = 0.75 + 0.25 * math.sin(realTime * 30);
+      final flicker = data.reducedFlashing
+          ? 0.85
+          : 0.75 + 0.25 * math.sin(realTime * 30);
       canvas.drawRect(
         full.deflate(6),
         Paint()
@@ -7413,7 +7489,9 @@ class YeehawGame extends FlameGame {
         size: 18,
         font: GameText.deadpan,
         maxWidth: w - 60,
-        opacity: 0.85 + 0.15 * math.sin(realTime * 40),
+        opacity: data.reducedFlashing
+            ? 1
+            : 0.85 + 0.15 * math.sin(realTime * 40),
       );
     }
   }
