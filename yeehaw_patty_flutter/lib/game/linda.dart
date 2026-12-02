@@ -19,8 +19,11 @@ class LindaEncounter {
   final math.Random _rng;
 
   // ---- Timing (seconds of active gameplay) ----
-  static const firstMin = 90.0, firstMax = 450.0;
-  static const nextMin = 180.0, nextMax = 600.0;
+  static const _playtest = bool.fromEnvironment('YP_LINDA_PLAYTEST');
+  static const firstMin = _playtest ? 2.0 : 90.0;
+  static const firstMax = _playtest ? 4.0 : 450.0;
+  static const nextMin = _playtest ? 8.0 : 180.0;
+  static const nextMax = _playtest ? 12.0 : 600.0;
 
   /// Walking speed in px/s.
   static const walkSpeed = 34.0;
