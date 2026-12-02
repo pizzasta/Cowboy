@@ -91,10 +91,10 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
         backgroundColor: Colors.black,
         body: Listener(
           behavior: HitTestBehavior.translucent,
-          onPointerDown: (e) => game.pointerDown(e.localPosition),
-          onPointerMove: (e) => game.pointerMove(e.localPosition, e.localDelta),
-          onPointerUp: (e) => game.pointerUp(e.localPosition),
-          onPointerCancel: (e) => game.pointerUp(e.localPosition),
+          onPointerDown: (e) => game.pointerDown(e.localPosition, pointer: e.pointer),
+          onPointerMove: (e) => game.pointerMove(e.localPosition, e.localDelta, pointer: e.pointer),
+          onPointerUp: (e) => game.pointerUp(e.localPosition, pointer: e.pointer),
+          onPointerCancel: (e) => game.pointerCancel(pointer: e.pointer),
           child: Stack(
             children: [
               Positioned.fill(
