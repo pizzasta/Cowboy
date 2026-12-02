@@ -3929,10 +3929,13 @@ class YeehawGame extends FlameGame {
     var bestScore = double.infinity;
     for (final t in targets) {
       if (t.dead) continue;
-      final d = (Offset(t.x + t.swirlX, t.y + t.swirlY) - p).distance;
+      final delta = Offset(t.x + t.swirlX, t.y + t.swirlY) - p;
       final r = t.radius + Tuning.touchSlop;
-      if (d > r) continue;
+      if (delta.distanceSquared > r * r) continue;
+      final d = delta.distance;
+      // Prefer direct contact over a nearby target's forgiveness margin.
       var s = d / r - t.z * 0.001;
+      if (d > t.radius) s += 0.25;
       if (t.kind == TargetKind.customer ||
           t.kind == TargetKind.iceCreamMachine) {
         s += 1; // anything else wins
