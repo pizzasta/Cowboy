@@ -93,11 +93,22 @@ class Splat {
     this.tint,
     this.additive = false,
   }) : rotation = rand(0, math.pi * 2);
-  final ui.Image image;
-  final double x, y, size, rotation;
-  final Color? tint;
-  final bool additive;
+  ui.Image image;
+  double x, y, size, rotation;
+  Color? tint;
+  bool additive;
   double age = 0;
+
+  void reset(ui.Image image, double x, double y, double size, {Color? tint, bool additive = false}) {
+    this.image = image;
+    this.x = x;
+    this.y = y;
+    this.size = size;
+    this.tint = tint;
+    this.additive = additive;
+    rotation = rand(0, math.pi * 2);
+    age = 0;
+  }
 
   bool update(double dt) {
     age += dt;
