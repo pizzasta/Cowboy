@@ -1,56 +1,56 @@
-# Real-phone test (about 15 minutes per phone)
+# Phone pass: three questions
 
-Do this on **one iPhone and one Android phone**, ideally including an older or cheaper one: that's where frame drops show up.
-
-## Install a test build with the performance overlay
+One pass, on your own phone, with the sound on. Play a normal run, then answer three questions. Nothing else.
 
 ```bash
 cd yeehaw_patty_flutter
-flutter run --release --dart-define=YP_PERF=true
+flutter run --release
 ```
 
-A bar at the bottom shows FPS, the average and worst frame time, and object counts. Green is smooth (worst ≤ 20 ms), yellow is acceptable, and red (> 33 ms) is a visible hitch. Store builds never show this bar.
+To check the first-run salad without resetting your progress, run `flutter run --release --dart-define=YP_DEMO=firstsalad`. It's Wave 2 of a first run, and you can't die.
 
-## The checklist
+## 1. Does the revolver hit harder than the music?
 
-Tick each one. If something feels off, note the wave and what was on screen.
+Fire a few shots over the main theme, then over the menu music.
 
-**Feel**
-- [ ] Taps register instantly, including fast double-taps. No missed shots.
-- [ ] Haptics: a light tap on shots, a thud on hits, a strong buzz on the kill-cam. Not annoying.
-- [ ] **Shake to unclog:** 5 firm shakes clear it. It shouldn't trigger while just walking around holding the phone.
-- [ ] No-Shake Mode (Settings): 4 taps clear it instead.
-- [ ] Ranch on the lens: wiping with your thumb clears it smoothly, and wiping never fires a shot.
+**Measured here, not on a phone speaker.** In the in-game mix, the loudest 50 ms of a shot is:
+- about 12 dB above the music's average;
+- 5–9 dB above the music's loudest moments.
 
-**Look**
-- [ ] Nothing is hidden behind the notch, the Dynamic Island or the home bar (score, hats, pause button, buttons).
-- [ ] Text is readable at arm's length: banners, Alvie's bubbles, the receipt.
-- [ ] The kill-cam zoom (finish a boss) looks smooth, not stuttery.
+The title theme is the closest. The revolver's level was raised for this.
 
-**Sound**
-- [ ] Music plays and changes: menu → main theme → boss → back.
-- [ ] Sound effects aren't too loud against the music on phone speakers. Try headphones too.
-- [ ] The phone's silent switch / volume behaves as expected.
+- **Yes:** done.
+- **No:** say which music it lost to.
 
-**Interruptions**
-- [ ] Switch apps mid-wave and come back: the game is paused, the music is paused, nothing was lost.
-- [ ] Receive a call or notification mid-wave: same result.
-- [ ] Lock the screen and unlock it: same result.
+## 2. Can your thumb reach the burgers without covering Patty?
 
-**Performance (watch the overlay)**
-- [ ] Wave 7+ with ranch, ice cream and a boss on screen stays green or yellow.
-- [ ] Fever Dream stays green or yellow.
-- [ ] After 10 minutes the phone isn't uncomfortably hot, and FPS hasn't dropped.
+Play one full wave the way you'd actually hold the phone.
 
-**Sharing**
-- [ ] Death receipt → SHARE RECEIPT opens the share sheet with the image.
-- [ ] After a boss kill: SHARE KILL-CAM shares the snapshot.
-- [ ] The image looks right in Messages / TikTok / Instagram.
+**What changed.** Burgers used to finish their run on Patty's chest, so a thumb coming up from below covered her face.
 
-**Money and saves**
-- [ ] Buy a weapon, close the app fully, reopen: still owned, gold correct.
-- [ ] Settings → Reset All Progress asks twice and really resets.
+- **Above her hat: ruled out.** The desert's horizon sits right at her hat line (y 585 vs 587 on a 390 × 844 screen), so arriving above the hat would erase the road.
+- **Beside her: done.** Burgers now finish their run beside her, 26–36% of the screen width off center. Mini sliders land at her sides too. The arrival height and timing are unchanged, so reaction time is the same.
 
-## Faster tests
+- **Yes:** done.
+- **No:** say where your thumb was when it happened.
 
-Jump straight to any scene with demo mode, e.g. `--dart-define=YP_DEMO=wave8` or `YP_DEMO=linda` (the full list is in the README).
+## 3. After High Noon, did the screen feel quiet, or did a banner talk?
+
+Get an 8-hit streak and watch the five seconds after it ends.
+
+**By design:**
+- High Noon has no banner, just the whistle, the slow-down, the letterbox and a small caption in the bar.
+- Nothing non-essential talks during it or for 1.5 seconds after: no queued banners and no Alvie lines.
+- Only things you cause still show, like a hit or a salad.
+
+- **Quiet:** done.
+- **A banner talked:** say which one.
+
+## Before submitting to the stores (separate from the three questions)
+
+These can't be checked in a browser, so tick them on the phone once:
+- [ ] **Notch / Dynamic Island / punch-hole:** the HUD, the pause button and the menu clear it.
+- [ ] **Small phone (iPhone SE size):** the death receipt's buttons all fit.
+- [ ] **Backgrounding:** send the app home mid-run, then return. The run pauses, and the music comes back on the right track.
+- [ ] **Shake to unclog:** it works, and No-Shake Mode taps work too.
+- [ ] **Haptics:** you can feel them, and they aren't annoying.

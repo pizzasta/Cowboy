@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:yeehaw_patty/game/components/target.dart';
 import 'package:yeehaw_patty/game/linda.dart';
 import 'package:yeehaw_patty/game/motion.dart';
+import 'package:yeehaw_patty/game/tuning.dart';
 import 'package:yeehaw_patty/game/ufo.dart';
 
 void main() {
@@ -127,5 +128,10 @@ void main() {
       u.update(1 / 60);
     }
     expect(u.beam, greaterThan(0.9));
+  });
+
+  test('the Pickle Taunt is a full stop, so the pause reads', () {
+    expect(Tuning.tauntHang, 0);
+    expect(Tuning.tauntWindow, greaterThanOrEqualTo(0.8));
   });
 }

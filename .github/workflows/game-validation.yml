@@ -18,6 +18,13 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          # Reuse Gradle downloads between runs: Maven Central has been
+          # answering 429 Too Many Requests to fresh, uncached builds.
+          cache: gradle
+          cache-dependency-path: |
+            yeehaw_patty_flutter/android/*.gradle*
+            yeehaw_patty_flutter/android/app/*.gradle*
+            yeehaw_patty_flutter/android/gradle/wrapper/gradle-wrapper.properties
       - uses: subosito/flutter-action@v2
         with:
           channel: stable

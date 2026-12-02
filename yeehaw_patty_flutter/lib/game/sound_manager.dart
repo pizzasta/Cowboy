@@ -120,6 +120,9 @@ class SoundManager {
   double get _musicGain =>
       _data.musicVolume * (_ducked || _voiceDuck ? 0.2 : 0.6);
 
+  /// The FEVER-DREAM banjo loop dips under voice lines too.
+  double get _feverGain => _data.musicVolume * (_voiceDuck ? 0.25 : 0.7);
+
   /// True once a real recording exists for this voice line.
   bool hasVoice(Sfx sfx) => _source(sfx.file) != null;
 
@@ -330,7 +333,7 @@ class SoundManager {
     final player = selected;
     _startingVoices.add(player);
     final gain = switch (sfx) {
-      Sfx.revolver => 0.72,
+      Sfx.revolver => 1.0, // the gun must hit harder than the music
       Sfx.casingTink || Sfx.hoofstep || Sfx.wind => 0.42,
       Sfx.burgerSplat || Sfx.propHit => 0.85,
       _ => 0.9,
@@ -431,7 +434,7 @@ class SoundManager {
         if (feverPath != null) {
           await _music?.pause();
           _fever ??= AudioPlayer()..setReleaseMode(ReleaseMode.loop);
-          await _fever!.play(feverPath, volume: _data.musicVolume * 0.7);
+          await _fever!.play(feverPath, volume: _feverGain);
         } else {
           await _music?.setPlaybackRate(1.45);
         }
@@ -521,19 +524,21 @@ class SoundManager {
     if (_outgoingMusic == null) {
       _safely(() async => _music?.setVolume(_musicGain));
     }
+    _safely(() async => _fever?.setVolume(_feverGain));
     Future<void>.delayed(const Duration(milliseconds: 1800), () {
       if (gen != _voiceDuckGen) return;
       _voiceDuck = false;
       if (_outgoingMusic == null) {
         _safely(() async => _music?.setVolume(_musicGain));
       }
+      _safely(() async => _fever?.setVolume(_feverGain));
     });
   }
 
   void _applyVolumes() {
     _safely(() async {
       if (_outgoingMusic == null) await _music?.setVolume(_musicGain);
-      await _fever?.setVolume(_data.musicVolume * 0.7);
+      await _fever?.setVolume(_feverGain);
     });
   }
 

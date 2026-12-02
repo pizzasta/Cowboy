@@ -144,6 +144,12 @@ class Target {
   /// Height above the ground this frame (px), for the contact shadow.
   double poseLift = 0;
 
+  /// The Pickle Taunt's little hop (px, visual only).
+  double hopY = 0;
+
+  /// Run one's single salad: drawn big, slow and gross, under a spotlight.
+  bool theSalad = false;
+
   /// Directional knock-back from a hit that didn't kill it (px), settles
   /// on a spring.
   final Spring knock = Spring(stiffness: 320, damping: 18);
@@ -214,7 +220,7 @@ class Target {
   void render(Canvas canvas, ui.Image image) {
     var drawScale = scale;
     var drawAlpha = alpha;
-    var dx = x + swirlX + (dead ? 0 : knock.value), dy = y + swirlY;
+    var dx = x + swirlX + (dead ? 0 : knock.value), dy = y + swirlY - hopY;
     var rot = rotation + (dead ? 0 : poseTilt + wobble.value);
     var scaleY = squash * (dead ? 1 : poseStretch);
     final scaleX = dead ? 1.0 : 1 / math.sqrt(poseStretch);

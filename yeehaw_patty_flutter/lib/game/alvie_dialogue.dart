@@ -18,14 +18,15 @@ enum AlvieMoment {
   linda,
   ufo,
   vending,
+  customerShot,
 }
 
 /// Alvie the Cat's deadpan running commentary.
 ///
-/// - **Rate-limited:** at most one line every [cooldown] seconds, so she never
+/// - **Rate-limited:** at most one line every [cooldown] seconds, so he never
 ///   talks over the action.
-/// - **No repeats:** she won't reuse any of her last [memory] lines.
-/// - **Promotion-aware:** from Wave 8 she wears the MANAGER badge and talks like it.
+/// - **No repeats:** he won't reuse any of his last [memory] lines.
+/// - **Promotion-aware:** from Wave 8 he wears the MANAGER badge and talks like it.
 class AlvieDialogue {
   AlvieDialogue({this.cooldown = 6, this.memory = 4, math.Random? rng})
     : _rng = rng ?? math.Random();
@@ -86,6 +87,7 @@ class AlvieDialogue {
       'Mrrrow. Yeehaw.',
     ],
     AlvieMoment.saladShot: [
+      'Really? A salad?',
       'That was the healthy option.',
       'Corporate will hear about this.',
       'You shot a vegetable. On purpose?',
@@ -126,6 +128,11 @@ class AlvieDialogue {
       "I'm not filing that report.",
       'Even the aliens want a refund.',
     ],
+    AlvieMoment.customerShot: [
+      'Really? A customer?',
+      'The customer is always right. Even now.',
+      "She's going to want your manager. That's me.",
+    ],
     AlvieMoment.vending: [
       'That thing has been broken for years.',
       "I wouldn't eat that.",
@@ -139,7 +146,7 @@ class AlvieDialogue {
     ],
   };
 
-  /// What she says instead once she's been promoted (Wave 8+).
+  /// What he says instead once he's been promoted (Wave 8+).
   static const Map<AlvieMoment, List<String>> managerLines = {
     AlvieMoment.miss: [
       "As your manager, I'm writing that up.",

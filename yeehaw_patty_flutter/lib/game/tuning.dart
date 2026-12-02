@@ -55,7 +55,11 @@ class Tuning {
   // The Angry Customer
   static const int customerThrows = 14;
   static const int complaintsPerHat = 4;
-  static const int customerPenalty = 100;
+
+  /// Her first visit (Wave 5) was the wall in the bot runs (5 of 7 average
+  /// players died there): fewer throws, more patience per hat.
+  static const int customerFirstThrows = 11;
+  static const int complaintsPerHatFirst = 5;
   static const int customerBaseGold = 20;
   static const int customerCalmBonusGold = 30;
 
@@ -94,7 +98,7 @@ class Tuning {
   static const double tauntApexSpeed = 60;
 
   /// Burgers drift in slow motion while taunting (1 = normal speed).
-  static const double tauntHang = 0.35;
+  static const double tauntHang = 0.0; // a full stop: the pause has to read
   static const int pettyCritMultiplier = 2;
   static const int pettyCritGold = 3;
 
@@ -115,7 +119,7 @@ class Tuning {
   static const double maxGoldMultiplier = 5;
 
   // Alvie
-  static const double alvieLineCooldown = 6; // seconds between her lines
+  static const double alvieLineCooldown = 6; // seconds between his lines
   static const double alvieLineDuration = 2.6;
   static const double alvieSpareHatChance = 0.5; // once per run, at 1 hat
 
@@ -138,7 +142,7 @@ class Tuning {
   static const double alvieRightEyeX = 0.45;
   static const double alvieEyesY = 0.16;
 
-  /// Where Alvie's secret-ending crown sits on her hat, as fractions of her sprite.
+  /// Where Alvie's secret-ending crown sits on his hat, as fractions of his sprite.
   static const double alvieCrownX = 0.33;
   static const double alvieCrownY = 0.05;
 }

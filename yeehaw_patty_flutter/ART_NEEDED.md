@@ -75,7 +75,7 @@ What it **can't** do convincingly is move part of a character, such as eyelids, 
 | File | What it is | Matches |
 |---|---|---|
 | `patty_idle_blink.png` | Patty's idle pose with her eyes closed (nothing else changed) | `patty_idle.png` (538 × 653) |
-| `sidekick_alvie_blink.png` | Alvie with her eyes closed | `sidekick_alvie.png` |
+| `sidekick_alvie_blink.png` | Alvie with his eyes closed | `sidekick_alvie.png` |
 | `encounter_linda_blink.png` | Linda with her eyes closed | `encounter_linda.png` |
 | `encounter_linda_walk_1.png` … `_4.png` | A 4-frame walk cycle: (1) right fore and left hind legs forward, (2) passing, (3) left fore and right hind legs forward, (4) passing. Head bob and tail swing included. | `encounter_linda.png` |
 
