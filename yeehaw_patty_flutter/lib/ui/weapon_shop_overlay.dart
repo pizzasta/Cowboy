@@ -450,7 +450,14 @@ class _WeaponShopOverlayState extends State<WeaponShopOverlay> {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(title, style: YP.body(9, color: YP.ink)),
+        Flexible(
+          child: Text(
+            title,
+            softWrap: false,
+            overflow: TextOverflow.fade,
+            style: YP.body(9, color: YP.ink),
+          ),
+        ),
         const SizedBox(width: 3),
         for (var i = 0; i < 5; i++)
           Container(

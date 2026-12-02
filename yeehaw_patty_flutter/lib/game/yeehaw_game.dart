@@ -8,6 +8,7 @@ import 'package:flame/game.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter/services.dart';
 import 'package:battery_plus/battery_plus.dart';
+import 'package:in_app_review/in_app_review.dart';
 import 'package:flutter/foundation.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 
@@ -1287,6 +1288,15 @@ class YeehawGame extends FlameGame {
   bool alvieCool = false; // tiny sunglasses
   int _livesAtFeverStart = 0;
   double? _ratePromptIn;
+
+  /// Asks the platform for its review sheet. Replaceable in tests.
+  @visibleForTesting
+  static Future<void> Function() storeReview = _systemReview;
+
+  static Future<void> _systemReview() async {
+    final review = InAppReview.instance;
+    if (await review.isAvailable()) await review.requestReview();
+  }
 
   /// Short messages for the title screen (where game banners would be hidden behind the menu).
   final ValueNotifier<String?> toast = ValueNotifier<String?>(null);
@@ -3669,7 +3679,11 @@ class YeehawGame extends FlameGame {
         if (_ratePromptIn! <= 0) {
           _ratePromptIn = null;
           if (overlays.isActive(ovReceipt) && !data.ratePromptDone) {
-            overlays.add(ovRate);
+            // The platform's own review sheet, asked once, never filtered
+            // or incentivised (App Store 5.6.1, Google Play policy). The OS
+            // decides whether to show it (at most a few times a year).
+            data.markRatePromptDone();
+            storeReview().catchError((Object _) {});
           }
         }
       }
@@ -5183,8 +5197,15 @@ class YeehawGame extends FlameGame {
   void pointerDown(Offset p, {int? pointer}) {
     if (_backgrounded) return;
     if (pointer != null) {
-      if (_activePointer != null) return;
-      _activePointer = pointer;
+      if (_activePointer != null) {
+        // A second finger while the first is still down: alternating
+        // thumbs overlap all the time, so it fires like any other tap.
+        // With ranch on the lens one finger owns the gesture (scrub vs
+        // shot), so extra fingers are ignored there, as before.
+        if (ranchGlobs.any((g) => g.opacity > 0.1)) return;
+      } else {
+        _activePointer = pointer;
+      }
     }
     if (_alvieRect.contains(p) && _canPetAlvie) {
       _petAlvie();

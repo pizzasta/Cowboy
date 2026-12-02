@@ -170,7 +170,7 @@ class SettingsOverlay extends StatelessWidget {
         children: [
           Row(
             children: [
-              Text(label, style: YP.title(20)),
+              Flexible(child: Text(label, style: YP.title(20))),
               const SizedBox(width: 8),
               Icon(icon, color: YP.parchment, size: 20),
             ],

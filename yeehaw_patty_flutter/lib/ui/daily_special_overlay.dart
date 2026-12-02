@@ -86,9 +86,12 @@ class DailySpecialOverlay extends StatelessWidget {
                             height: 22,
                           ),
                           const SizedBox(width: 6),
-                          Text(
-                            '+${data.dailyReward} GREASY GOLD',
-                            style: YP.title(16, color: YP.gold),
+                          Flexible(
+                            child: Text(
+                              '+${data.dailyReward} GREASY GOLD',
+                              textAlign: TextAlign.center,
+                              style: YP.title(16, color: YP.gold),
+                            ),
                           ),
                         ],
                       ),

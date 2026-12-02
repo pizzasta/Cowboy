@@ -123,4 +123,42 @@ void main() {
       expect(failures, isEmpty, reason: failures.join('\n'));
     });
   }
+
+  for (final scale in [1.3, 2.0]) {
+    testWidgets('every menu survives ${scale}x system text on 375x667', (
+      tester,
+    ) async {
+      SoundManager.enabled = false;
+      SharedPreferences.setMockInitialValues({
+        'yp.hasSeenIntro': true,
+        'yp.hasCompletedTutorial': true,
+        'yp.runsCompleted': 5,
+      });
+      final game = YeehawGame(data: await GameData.load());
+      await tester.runAsync(() async {
+        final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
+        await game.art.load(game.images, manifest.listAssets());
+      });
+      game.onGameResize(Vector2(375, 667));
+      tester.view.physicalSize = const Size(750, 1334);
+      tester.view.devicePixelRatio = 2;
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final failures = <String>[];
+      for (final o in overlays.entries) {
+        if (o.key == 'receipt') continue; // needs a finished run
+        await tester.pumpWidget(
+          MaterialApp(home: Scaffold(body: o.value(game))),
+        );
+        await tester.pump(const Duration(seconds: 3));
+        final error = tester.takeException();
+        if (error != null) failures.add('${o.key}: $error');
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump(const Duration(seconds: 3));
+        tester.takeException();
+      }
+      expect(failures, isEmpty, reason: failures.join('\n'));
+    });
+  }
 }
