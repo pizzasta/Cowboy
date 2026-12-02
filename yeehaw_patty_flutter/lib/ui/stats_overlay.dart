@@ -349,7 +349,7 @@ class _EmployeeHandbook extends StatelessWidget {
     (
       'Rare encounters',
       'event.ufo',
-      'Unidentified Frying Object',
+      'First Contact',
       'One burger reported missing.',
     ),
     (
@@ -373,7 +373,7 @@ class _EmployeeHandbook extends StatelessWidget {
     (
       'Rare encounters',
       'event.vending',
-      'Broken Vending Machine',
+      'Mechanical Failure',
       'Earn tokens. Tap three times.',
     ),
     ('Secret bosses', 'boss.secret.1', 'Burger Cartel', 'Bodyguards first.'),
@@ -633,6 +633,103 @@ class _EmployeeHandbook extends StatelessWidget {
       'shift.oshaNightmare',
       'OSHA Nightmare',
       'Safety briefing canceled.',
+    ),
+    (
+      'Rare encounters',
+      'event.ufo.variant',
+      'Take Me to Your Manager',
+      'That burger did NOT cooperate.',
+    ),
+    (
+      'Rare encounters',
+      'event.ufo.fever',
+      'Unidentified Frying Object',
+      'An upside-down UFO in a fever dream.',
+    ),
+    (
+      'Rare encounters',
+      'event.ufo.linda',
+      'Udder Space',
+      'They tried to take Linda. She was not impressed.',
+    ),
+    (
+      'Awards',
+      'award.percussive_maintenance',
+      'Percussive Maintenance',
+      'The vending machine paid out.',
+    ),
+    (
+      'Awards',
+      'award.questionable_purchase',
+      'Questionable Purchase',
+      'An expired coupon.',
+    ),
+    (
+      'Awards',
+      'award.jackpot_justice',
+      'Jackpot Justice',
+      'The rare vending jackpot.',
+    ),
+    (
+      'Awards',
+      'award.loyal_customer',
+      'Loyal Customer',
+      'Used the vending machine 10 times.',
+    ),
+    (
+      'Awards',
+      'award.property_damage',
+      'Property Damage',
+      'Destroyed your first object.',
+    ),
+    (
+      'Awards',
+      'award.insurance_nightmare',
+      'Insurance Nightmare',
+      'Destroyed 25 objects.',
+    ),
+    (
+      'Awards',
+      'award.financial_liability',
+      'Financial Liability',
+      'Destroyed 100 objects.',
+    ),
+    (
+      'Awards',
+      'award.not_my_truck',
+      'Not My Truck',
+      'Destroyed the abandoned pickup.',
+    ),
+    (
+      'Awards',
+      'award.extra_ketchup',
+      'Extra Ketchup',
+      '3 burgers with 1 barrel.',
+    ),
+    (
+      'Awards',
+      'award.fairground_menace',
+      'Fairground Menace',
+      'Destroyed 5 things at the County Fair.',
+    ),
+    ('Awards', 'award.road_trip', 'Road Trip', 'Visited all three locations.'),
+    (
+      'Locations',
+      'location.fastFoodRestaurant',
+      'The Drive-Thru',
+      'Where it all started.',
+    ),
+    (
+      'Locations',
+      'location.gasStation',
+      'The Abandoned Gas Station',
+      'Last gas for 400 miles.',
+    ),
+    (
+      'Locations',
+      'location.countyFair',
+      'The County Fair',
+      'Funnel cake. Ferris wheel. Fury.',
     ),
   ];
 

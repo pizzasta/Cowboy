@@ -16,6 +16,7 @@ export 'daily_special.dart';
 export 'interactive_props.dart';
 export 'linda.dart';
 export 'shift_modifiers.dart';
+export 'ufo.dart';
 export 'game_state.dart';
 
 import 'components/effects.dart';
@@ -32,6 +33,7 @@ import 'shift_modifiers.dart';
 import 'sound_manager.dart';
 import 'sprite_loader.dart';
 import 'tuning.dart';
+import 'ufo.dart';
 
 enum WavePart { regular, bossWarning, managersSpecial, angryCustomer, cleared }
 
@@ -98,134 +100,485 @@ class YeehawGame extends FlameGame {
   final Haptics haptics = Haptics.instance;
   final math.Random _rng = math.Random();
 
-  // Earn-only vending tokens: no purchases, no paid random rewards.
+  // ------------------------------------------------------------------
+  // The broken vending machine. Tokens are EARNED ONLY (1 per 20 burgers):
+  // no purchases, no paid random rewards, nothing that touches real money.
+  // ------------------------------------------------------------------
   int _vendingTokens = 0;
   int _vendingKills = 0;
   int _vendingWave = -1;
   double _vendingTime = 0;
   double _vendingJiggle = 0;
   int _vendingTaps = 0;
-  Rect get _vendingRect => Rect.fromLTWH(size.x - 74, horizonY + 40, 60, 92);
+  bool _vendingHatGiven = false; // at most one hat per run: no farming
+  String? _lastVendMsg;
+  static const _vendingStay = 14.0;
+
+  static const _vendMessages = [
+    'OUT OF ORDER.',
+    'TRY AGAIN.',
+    'NO REFUNDS.',
+    'PROCESSING... PROBABLY.',
+    'PLEASE HIT MACHINE AGAIN.',
+    'MANAGEMENT HAS BEEN NOTIFIED.',
+    'YOUR COMPLAINT HAS BEEN IGNORED.',
+    'EXPIRED BUT STILL EDIBLE.',
+  ];
+
+  bool get _vendingShowing =>
+      _vendingTime > 0 && _inAction && wavePart == WavePart.regular;
+
+  /// Roadside, right of the road, in front of the scenery and clear of Patty.
+  Rect get _vendingRect {
+    final img = art['encounter_vending'];
+    final w = math.min(size.x * 0.17, 82.0);
+    final h = w * img.height / img.width;
+    final feet = horizonY + (groundY - horizonY) * 0.62;
+    return Rect.fromLTWH(size.x - w - 10, feet - h, w, h);
+  }
 
   void _updateVending(double dt) {
     if (!_inAction || gameOverCountdown != null) return;
     _vendingJiggle = math.max(0.0, _vendingJiggle - dt);
     _vendingTime = math.max(0.0, _vendingTime - dt);
+    if (_vendingShowing && _rng.nextDouble() < dt * 0.6) {
+      // An occasional spark from the coin slot.
+      final r = _vendingRect;
+      _spray(
+        'soft_dot',
+        Offset(r.right - r.width * 0.25, r.top + r.height * 0.45),
+        4,
+        size.x * 0.012,
+        60,
+        200,
+        tint: const Color(0xFFFFE27A),
+      );
+      if (_rng.nextDouble() < 0.4) sound.play(Sfx.spark, volume: 0.35);
+    }
     if (wavePart == WavePart.regular &&
         wave >= 2 &&
         wave != _vendingWave &&
         _vendingTokens > 0 &&
-        waveClock >= 8) {
+        waveClock >= 8 &&
+        !_encounterBusy(except: 'vending') &&
+        art.hasCustom('encounter_vending')) {
       _vendingWave = wave;
-      _vendingTime = 12;
+      _vendingTime = _vendingStay;
       _vendingTaps = 0;
-      data.save.discover('event.vending');
-      _announce('BROKEN VENDING MACHINE', '1 earned token. Tap three times.');
+      _lindaFound(
+        'event.vending',
+        'MECHANICAL FAILURE',
+        'A broken vending machine. Tap it 3 times.',
+      );
+      if (!data.save.handbookDiscoveries.contains('event.vending.seen_tip')) {
+        data.save.discover('event.vending.seen_tip');
+      } else {
+        _announce(
+          'BROKEN VENDING MACHINE',
+          '$_vendingTokens earned token${_vendingTokens == 1 ? '' : 's'}. Tap it 3 times.',
+        );
+      }
     }
   }
 
-  bool _tapVending(Offset p) {
-    if (!_inAction ||
-        wavePart != WavePart.regular ||
-        _vendingTime <= 0 ||
-        _vendingTokens <= 0 ||
-        !_vendingRect.contains(p)) {
-      return false;
+  String _vendMessage() {
+    var m = _vendMessages[_rng.nextInt(_vendMessages.length)];
+    if (m == _lastVendMsg) {
+      m = _vendMessages[(_vendMessages.indexOf(m) + 1) % _vendMessages.length];
     }
-    _vendingJiggle = 0.25;
+    return _lastVendMsg = m;
+  }
+
+  /// Tap 1: it shakes. Tap 2: it rattles and errors. Tap 3: it pays out
+  /// (and eats one token). Never fires a shot or breaks a combo.
+  bool _tapVending(Offset p) {
+    if (!_vendingShowing || _vendingTokens <= 0) return false;
+    final r = _vendingRect;
+    if (!r.inflate(6).contains(p)) return false;
+    _vendingJiggle = 0.3;
     haptics.tap();
-    if (++_vendingTaps < 3) {
+    _vendingTaps++;
+    if (_vendingTaps < 3) {
+      sound.play(
+        _vendingTaps == 1 ? Sfx.metalHit : Sfx.vendRattle,
+        volume: 0.8,
+      );
       popups.add(
         Popup(
-          _vendingTaps == 1 ? 'OUT OF ORDER.' : 'TRY AGAIN.',
-          p.dx - 35,
-          p.dy - 20,
-          size: 14,
+          _vendMessage(),
+          r.center.dx - 20,
+          r.top - 8,
+          size: 12,
+          font: GameText.deadpan,
+          color: _vendingTaps == 2
+              ? const Color(0xFFFF6B4D)
+              : const Color(0xFFFFFFFF),
         ),
       );
       return true;
     }
     _vendingTokens--;
+    _vendingTaps = 0;
+    if (_vendingTokens <= 0) _vendingTime = 0; // out of tokens: it fades away
     sound.play(Sfx.vending);
-    _vendingTime = 0;
-    final prize = _rng.nextInt(5);
-    if (prize == 0 && !_mod(ShiftModifier.noRefunds) && lives < maxLives) {
-      lives++;
-      _announce('FREE HAT!', 'Apparently it sells hats now.');
-    } else if (prize == 1) {
-      _addScore(100, 150, p);
-      _announce('JACKPOT!', '150 base gold. Do not tell Linda.');
-    } else if (prize == 2 || prize == 3) {
-      final collectible = prize == 2 ? 'expired_coupon' : 'mystery_receipt';
-      data.save.discover('vending.$collectible');
-      _addScore(50, 25, p);
-      _announce(
-        prize == 2 ? 'EXPIRED COUPON' : 'MYSTERY RECEIPT',
-        'Collectible discovered. Plus 25 base gold.',
-      );
-    } else {
-      _addScore(50, 50, p);
-      _announce('EXACT CHANGE ONLY', 'It gave you 50 base gold anyway.');
-    }
     haptics.success();
+    _vendingReward(Offset(r.center.dx, r.top));
     return true;
   }
 
-  void _drawVending(Canvas canvas) {
-    if (_vendingTime <= 0 || !_inAction || wavePart != WavePart.regular) return;
-    final r = _vendingRect.shift(
-      Offset(math.sin(realTime * 80) * _vendingJiggle * 12, 0),
+  void _vendingReward(Offset at) {
+    _lindaFound(
+      'award.percussive_maintenance',
+      'PERCUSSIVE MAINTENANCE',
+      'It actually worked.',
     );
-    if (art.hasCustom('encounter_vending')) {
-      _drawImage(canvas, art['encounter_vending'], r);
-      final tag = TextPainter(
-        text: TextSpan(
-          text: 'TAP 3x • $_vendingTokens',
-          style: const TextStyle(
-            color: Color(0xFFFFE6B0),
-            fontSize: 11,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      tag.paint(canvas, Offset(r.right - tag.width, r.top - 16));
-      return;
-    }
-    final ink = Paint()..color = const Color(0xFF30241E);
-    canvas.drawRRect(RRect.fromRectAndRadius(r, const Radius.circular(5)), ink);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(r.deflate(3), const Radius.circular(4)),
-      Paint()..color = const Color(0xFF9C4031),
-    );
-    canvas.drawRect(
-      Rect.fromLTWH(r.left + 8, r.top + 12, 36, 43),
-      Paint()..color = const Color(0xFFB5D5CF),
-    );
-    for (var i = 0; i < 3; i++) {
-      canvas.drawRect(
-        Rect.fromLTWH(r.left + 12 + i * 10, r.top + 20, 7, 24),
-        Paint()..color = const Color(0xFFD8A54C),
+    final uses = data.save.getInt('yp.vendingUses') + 1;
+    data.save.setInt('yp.vendingUses', uses);
+    if (uses >= 10) {
+      _lindaFound(
+        'award.loyal_customer',
+        'LOYAL CUSTOMER',
+        '10 trips to a broken machine.',
       );
     }
-    canvas.drawRect(Rect.fromLTWH(r.left + 10, r.bottom - 20, 40, 12), ink);
-    canvas.drawCircle(
-      Offset(r.right - 8, r.top + 33),
-      3,
-      Paint()..color = const Color(0xFFFFCC4D),
+    if (_rng.nextDouble() < 0.5) alvieSay(AlvieMoment.vending, force: true);
+    final hatOk =
+        !_vendingHatGiven && !_mod(ShiftModifier.noRefunds) && lives < maxLives;
+    final roll = _rng.nextDouble();
+    if (roll < 0.05) {
+      _addScore(100, 60, at);
+      _lindaFound(
+        'award.jackpot_justice',
+        'JACKPOT JUSTICE',
+        'The rare jackpot.',
+      );
+      _announce('JACKPOT!', '60 base Greasy Gold. Do not tell Linda.');
+    } else if (roll < 0.17 && hatOk) {
+      _vendingHatGiven = true;
+      lives++;
+      _announce('A SPARE HAT?', 'Apparently it sells hats now.');
+    } else if (roll < 0.32) {
+      // Temporary power-up: High Noon in a can.
+      streak = Tuning.highNoonStreak;
+      _checkHighNoon();
+      _announce('HIGH NOON IN A CAN', 'Expired. Still works.');
+    } else if (roll < 0.47) {
+      data.save.discover('vending.expired_coupon');
+      _lindaFound(
+        'award.questionable_purchase',
+        'QUESTIONABLE PURCHASE',
+        'An expired coupon.',
+      );
+      _addScore(20, 5, at);
+      _announce('EXPIRED COUPON', '"10% off nothing." +5 gold');
+    } else if (roll < 0.58) {
+      data.save.discover('vending.mystery_receipt');
+      _addScore(20, 5, at);
+      _announce('CLASSIFIED RECEIPT', 'Supplier name: [REDACTED]. +5 gold');
+    } else if (roll < 0.66) {
+      final left = Collectible.values
+          .where((c) => !data.save.handbookDiscoveries.contains(c.saveId))
+          .toList();
+      if (left.isNotEmpty) {
+        final c = left[_rng.nextInt(left.length)];
+        data.save.discover(c.saveId);
+        _announce('MYSTERY COLLECTIBLE', c.title);
+      } else {
+        _addScore(30, 10, at);
+        _announce('MYSTERY SNACK', 'Crunchy Cactus Spikes. +10 gold');
+      }
+    } else {
+      final g = 8 + _rng.nextInt(10);
+      _addScore(30, g, at);
+      _announce('EXACT CHANGE ONLY', 'It gave you $g base gold anyway.');
+    }
+  }
+
+  void _drawVending(Canvas canvas) {
+    if (!_vendingShowing || !art.hasCustom('encounter_vending')) return;
+    final base = _vendingRect;
+    final fadeIn = ((_vendingStay - _vendingTime) / 0.4).clamp(0.0, 1.0);
+    final fadeOut = (_vendingTime / 0.6).clamp(0.0, 1.0);
+    final a = math.min(fadeIn, fadeOut);
+    final hum = math.sin(realTime * 30) * 0.6; // it hums
+    final r = base.shift(
+      Offset(math.sin(realTime * 80) * _vendingJiggle * 10 + hum, 0),
     );
-    final label = TextPainter(
-      text: TextSpan(
-        text: 'TAP 3x • $_vendingTokens',
-        style: const TextStyle(
-          color: Color(0xFFFFE6B0),
-          fontSize: 11,
-          fontWeight: FontWeight.bold,
-        ),
+    _drawImage(canvas, art['encounter_vending'], r, opacity: a);
+    // Flickering cabinet light behind the glass.
+    final flicker =
+        (math.sin(realTime * 17) > 0.6 || math.sin(realTime * 5.3) > 0.95)
+        ? 0.0
+        : 1.0;
+    canvas.drawRect(
+      Rect.fromLTWH(
+        r.left + r.width * 0.12,
+        r.top + r.height * 0.16,
+        r.width * 0.5,
+        r.height * 0.55,
       ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    label.paint(canvas, Offset(r.right - label.width, r.top - 16));
+      Paint()
+        ..color = Color.fromRGBO(255, 245, 200, 0.12 * flicker * a)
+        ..blendMode = BlendMode.screen,
+    );
+    // Token badge
+    final badge = Rect.fromCenter(
+      center: Offset(r.center.dx, r.top - 12),
+      width: 74,
+      height: 18,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(badge, const Radius.circular(9)),
+      Paint()..color = Color.fromRGBO(30, 20, 12, 0.85 * a),
+    );
+    GameText.draw(
+      canvas,
+      'TOKENS: $_vendingTokens',
+      badge.center,
+      size: 10,
+      color: Color.fromRGBO(255, 214, 120, a),
+      font: GameText.deadpan,
+    );
+    if (_vendingTaps > 0) {
+      GameText.draw(
+        canvas,
+        '${3 - _vendingTaps} MORE',
+        Offset(r.center.dx, r.bottom + 10),
+        size: 10,
+        color: Color.fromRGBO(255, 255, 255, a),
+        font: GameText.deadpan,
+      );
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // The UFO abduction (rare, harmless; see ufo.dart)
+  // ------------------------------------------------------------------
+  UfoEncounter? _ufo;
+  Target? _ufoVictim;
+  double _ufoVictimY = 0;
+
+  /// Only one rare thing at a time: no UFO + vending + rare event pile-ups.
+  bool _encounterBusy({String except = ''}) =>
+      (except != 'vending' && _vendingShowing) ||
+      (except != 'rare' && _rareKind != 0) ||
+      _ufo != null;
+
+  bool _startUfo({bool lindaOnly = false}) {
+    if (!art.hasCustom('encounter_ufo')) return false;
+    final variant = lindaOnly
+        ? UfoVariant.linda
+        : UfoEncounter.pick(_rng, lindaVisible: false);
+    double stopX;
+    if (variant == UfoVariant.linda) {
+      if (!linda.visible) return false;
+      stopX = linda.x;
+    } else {
+      final ok = targets
+          .where(
+            (t) =>
+                !t.dead &&
+                t.kind == TargetKind.classic &&
+                t.y > size.y * 0.2 &&
+                t.y < size.y * 0.78 &&
+                t.x > size.x * 0.15 &&
+                t.x < size.x * 0.85,
+          )
+          .toList();
+      if (ok.isEmpty) return false;
+      _ufoVictim = ok[_rng.nextInt(ok.length)]
+        ..freeze = 999; // held by the beam
+      _ufoVictimY = _ufoVictim!.y;
+      stopX = _ufoVictim!.x;
+    }
+    _ufo = UfoEncounter(
+      variant: variant,
+      fromLeft: stopX > size.x / 2,
+      stopX: stopX,
+      hoverY: _hudTop + size.y * 0.13,
+      screenW: size.x,
+      upsideDown: isFever,
+    );
+    sound.play(Sfx.ufo, volume: 0.7);
+    return true;
+  }
+
+  void _updateUfo(double dt) {
+    final u = _ufo;
+    if (u == null) return;
+    final entered = u.update(dt);
+    final v = _ufoVictim;
+    if (u.beamOn && v != null && !v.dead) {
+      v.x += (u.x - v.x) * math.min(1, dt * 3);
+      final top = u.y + 30;
+      v.y = _ufoVictimY + (top - _ufoVictimY) * u.lift;
+      v.rotation = math.sin(u.age * 22) * 0.35; // panicking
+      if (_rng.nextDouble() < dt * 2) {
+        popups.add(
+          Popup(
+            u.variant == UfoVariant.refuses ? 'NOPE!' : '!!',
+            v.x + 20,
+            v.y - 26,
+            size: 14,
+            color: const Color(0xFFB8FF9A),
+          ),
+        );
+      }
+    }
+    if (entered == UfoPhase.beam) {
+      sound.play(Sfx.tractorBeam, volume: 0.7);
+      _lindaFound(
+        'event.ufo',
+        'FIRST CONTACT',
+        'Something is abducting the menu.',
+      );
+      if (u.upsideDown) {
+        _lindaFound(
+          'event.ufo.fever',
+          'UNIDENTIFIED FRYING OBJECT',
+          'Upside down. In a fever dream.',
+        );
+      }
+      if (u.variant == UfoVariant.linda) {
+        _lindaFound(
+          'event.ufo.linda',
+          'UDDER SPACE',
+          'They tried to take Linda.',
+        );
+      } else if (u.variant != UfoVariant.abduct) {
+        _lindaFound(
+          'event.ufo.variant',
+          'TAKE ME TO YOUR MANAGER',
+          'That burger did NOT cooperate.',
+        );
+      }
+      alvieSay(AlvieMoment.ufo, force: true);
+      if (linda.visible &&
+          u.variant != UfoVariant.linda &&
+          _rng.nextDouble() < 0.5) {
+        linda
+          ..line = "I DIDN'T SEE ANYTHING."
+          ..lineT = 2;
+      }
+    }
+    if (entered == UfoPhase.leave) {
+      if (v != null && !v.dead) {
+        if (u.takesVictim) {
+          v.kill(DeathStyle.fade); // beamed up: no points, no penalty
+          popups.add(
+            Popup(
+              'BEAMED UP.',
+              u.x,
+              u.y + 50,
+              size: 15,
+              font: GameText.deadpan,
+            ),
+          );
+        } else {
+          v
+            ..freeze = 0
+            ..rotation = 0;
+          popups.add(
+            Popup(
+              'IT REFUSED.',
+              v.x,
+              v.y - 30,
+              size: 15,
+              font: GameText.deadpan,
+            ),
+          );
+        }
+      }
+      if (u.variant == UfoVariant.linda) {
+        linda
+          ..line = 'THAT IS NOT AN APPROVED SUPPLIER.'
+          ..lineT = 2.2;
+      }
+    }
+    if (u.done) {
+      _ufo = null;
+      _ufoVictim = null;
+      _rareKind = 0;
+      _rareWait = 150 + _rng.nextDouble() * 450;
+    }
+  }
+
+  /// Linda floats a few inches when they try to take her.
+  double get _lindaUfoLift =>
+      (_ufo?.variant == UfoVariant.linda && _ufo!.beamOn)
+      ? _ufo!.lift * 160
+      : 0;
+
+  void _drawUfo(Canvas canvas) {
+    final u = _ufo;
+    if (u == null) return;
+    final img = art['encounter_ufo'];
+    final w = math.min(size.x * 0.42, 220.0);
+    final h = w * img.height / img.width;
+    final c = Offset(u.x, u.y);
+    if (u.beamOn) {
+      final groundAt = u.variant == UfoVariant.linda
+          ? _lindaRect.bottom
+          : (_ufoVictim != null ? _ufoVictimY + 30 : u.y + 200);
+      final top = c.dy + h * 0.3;
+      final k = math.min(1.0, u.t / 0.3); // beam snaps on
+      final flick = data.reducedFlashing
+          ? 1.0
+          : (0.85 + 0.15 * math.sin(u.age * 30));
+      final topW = w * 0.18, botW = w * 0.55;
+      final beam = Path()
+        ..moveTo(c.dx - topW / 2, top)
+        ..lineTo(c.dx + topW / 2, top)
+        ..lineTo(c.dx + botW / 2, top + (groundAt - top) * k)
+        ..lineTo(c.dx - botW / 2, top + (groundAt - top) * k)
+        ..close();
+      canvas.drawPath(
+        beam,
+        Paint()
+          ..shader = ui.Gradient.linear(Offset(0, top), Offset(0, groundAt), [
+            Color.fromRGBO(160, 255, 140, 0.55 * flick),
+            Color.fromRGBO(120, 240, 120, 0.18 * flick),
+          ]),
+      );
+      // Rising rings inside the beam.
+      for (var i = 0; i < 4; i++) {
+        final t = ((u.age * 0.8 + i / 4) % 1);
+        final y = groundAt - (groundAt - top) * t;
+        final bw = topW + (botW - topW) * (1 - t);
+        canvas.drawOval(
+          Rect.fromCenter(center: Offset(c.dx, y), width: bw * 0.8, height: 8),
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.5
+            ..color = Color.fromRGBO(220, 255, 210, 0.5 * (1 - t) * flick),
+        );
+      }
+    }
+    canvas.save();
+    canvas.translate(c.dx, c.dy);
+    if (u.upsideDown) canvas.rotate(math.pi);
+    canvas.rotate(math.sin(u.age * 1.8) * 0.05);
+    _drawImage(
+      canvas,
+      img,
+      Rect.fromCenter(center: Offset.zero, width: w, height: h),
+    );
+    // Blinking rim lights.
+    if (!data.reducedFlashing) {
+      for (var i = 0; i < 5; i++) {
+        final on = ((u.age * 4).floor() + i) % 3 == 0;
+        if (!on) continue;
+        final lx = -w * 0.36 + i * w * 0.18;
+        canvas.drawCircle(
+          Offset(lx, h * 0.05),
+          w * 0.03,
+          Paint()
+            ..color = const Color(0xCC9AF6FF)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+        );
+      }
+    }
+    canvas.restore();
   }
 
   double _rareWait = 150;
@@ -242,6 +595,10 @@ class YeehawGame extends FlameGame {
   );
   void _updateRare(double dt) {
     if (!_inAction || gameOverCountdown != null) return;
+    if (_rareKind == 1) {
+      _updateUfo(dt);
+      return;
+    }
     if (_rareKind != 0) {
       _rareAge += dt;
       if (_rareAge >= 8) {
@@ -253,25 +610,30 @@ class YeehawGame extends FlameGame {
     _rareWait -= dt;
     if (_rareWait > 0 || wavePart != WavePart.regular) return;
     _rareAge = 0;
+    // Never on top of another encounter. While Linda is out, the only
+    // thing that can happen is (very rarely) the UFO trying to take her.
+    if (_vendingShowing) {
+      _rareWait = 15;
+      return;
+    }
+    if (linda.visible) {
+      if (_demoRareKind == null &&
+          _rng.nextDouble() < 0.25 &&
+          _startUfo(lindaOnly: true)) {
+        _rareKind = 1;
+      } else {
+        _rareWait = 20;
+      }
+      return;
+    }
     // The UFO only shows up once its art exists.
     final kinds = [if (art.hasCustom('encounter_ufo')) 1, 3, 4, 5, 6];
     _rareKind = _demoRareKind ?? kinds[_rng.nextInt(kinds.length)];
     if (_rareKind == 1) {
-      final candidates = targets.where(
-        (t) => !t.dead && t.kind == TargetKind.classic,
-      );
-      if (candidates.isEmpty) {
+      if (!_startUfo()) {
         _rareKind = 0;
-        _rareWait = 10;
-        return;
+        _rareWait = 6; // no good burger to take yet: try again shortly
       }
-      candidates.first.kill(DeathStyle.fade);
-      data.save.discover('event.ufo');
-      sound.play(Sfx.ufo, volume: 0.8);
-      _announce(
-        'UNIDENTIFIED FRYING OBJECT',
-        'One burger has left the premises.',
-      );
     } else if (_rareKind == 3) {
       data.save.discover('event.golden_bun');
     } else if (_rareKind == 4) {
@@ -333,45 +695,8 @@ class YeehawGame extends FlameGame {
     if (_rareKind == 0) return;
     final c = _rareCenter;
     final gold = Paint()..color = const Color(0xFFFFCC4D);
-    if (_rareKind == 1 && art.hasCustom('encounter_ufo')) {
-      final img = art['encounter_ufo'];
-      _drawImage(
-        canvas,
-        art[_lindaAsset],
-        Rect.fromCenter(
-          center: c.translate(0, 30),
-          width: 110,
-          height: 110 * img.height / img.width,
-        ),
-      );
-    } else if (_rareKind == 1) {
-      final beam = Path()
-        ..moveTo(c.dx - 10, c.dy)
-        ..lineTo(c.dx - 38, c.dy + 85)
-        ..lineTo(c.dx + 38, c.dy + 85)
-        ..lineTo(c.dx + 10, c.dy)
-        ..close();
-      canvas.drawPath(beam, Paint()..color = const Color(0x554DFFAA));
-      canvas.drawOval(
-        Rect.fromCenter(center: c, width: 78, height: 22),
-        Paint()..color = const Color(0xFF8B9BA8),
-      );
-      canvas.drawOval(
-        Rect.fromCenter(center: c.translate(0, -10), width: 36, height: 24),
-        Paint()..color = const Color(0xFF8DE9C1),
-      );
-      _drawImage(
-        canvas,
-        art['burger_classic'],
-        Rect.fromCenter(
-          center: c.translate(
-            0,
-            65 - (_rareAge * 12).clamp(0.0, 55.0).toDouble(),
-          ),
-          width: 28,
-          height: 28,
-        ),
-      );
+    if (_rareKind == 1) {
+      _drawUfo(canvas);
     } else if (_rareKind == 2) {
       for (final dx in [-38.0, 38.0]) {
         _drawImage(
@@ -524,7 +849,8 @@ class YeehawGame extends FlameGame {
     final h = art.hasCustom(_lindaAsset)
         ? w * art[_lindaAsset].height / art[_lindaAsset].width
         : w * 1.6;
-    final feet = horizonY + (groundY - horizonY) * 0.22 + _lindaFloat;
+    final feet =
+        horizonY + (groundY - horizonY) * 0.22 + _lindaFloat - _lindaUfoLift;
     return Rect.fromLTWH(linda.x - w / 2, feet - h, w, h);
   }
 
@@ -538,7 +864,7 @@ class YeehawGame extends FlameGame {
   void _updateLinda(double dt) {
     final entered = linda.update(
       dt,
-      allowed: _lindaAllowed,
+      allowed: _lindaAllowed && !_encounterBusy(),
       screenWidth: size.x,
       bossFight: state == GameState.boss,
     );
@@ -1008,6 +1334,7 @@ class YeehawGame extends FlameGame {
     };
     final candidates = targets.where((t) {
       if (t.dead || t.y < size.y * 0.1 || t.x < 0 || t.x > size.x) return false;
+      if (identical(t, _ufoVictim)) return false;
       if (t.kind == TargetKind.salad) return _rng.nextDouble() < 0.02; // greedy
       return !avoid.contains(t.kind);
     }).toList();
@@ -1163,6 +1490,55 @@ class YeehawGame extends FlameGame {
     _enter(GameState.title);
     switch (demo) {
       case 'title':
+        return;
+      case 'wreck_gas':
+      case 'wreck_fair':
+        // Hits every prop in turn, to check how each one breaks.
+        startRun();
+        _beginWave(demo == 'wreck_gas' ? 4 : 7);
+        intercom.value = null;
+        banners.clear();
+        spawnTimer = 999;
+        _demoSoak = true;
+        Future<void>.delayed(const Duration(seconds: 3), _demoWreckStep);
+        return;
+      case 'ufo':
+      case 'ufo_linda':
+      case 'vending':
+      case 'location_gas':
+      case 'location_fair':
+        startRun();
+        final w = switch (demo) {
+          'location_gas' => 4,
+          'location_fair' => 7,
+          _ => 2,
+        };
+        _beginWave(w);
+        intercom.value = null;
+        banners.clear();
+        if (demo == 'vending') {
+          _vendingTokens = 3;
+          waveClock = 8;
+        } else if (demo == 'ufo') {
+          _rareWait = 2;
+          _demoRareKind = 1;
+          _demoSoak = true; // invincible, so the whole abduction plays out
+          for (var i = 0; i < 3; i++) {
+            _spawn(TargetKind.classic);
+          }
+        } else if (demo == 'ufo_linda') {
+          linda.wait = 0;
+          linda.update(0.01, allowed: true, screenWidth: size.x);
+          linda
+            ..x = size.x * 0.45
+            ..mode = LindaMode.chew
+            ..modeT = 99;
+          Future<void>.delayed(const Duration(seconds: 2), () {
+            if (_startUfo(lindaOnly: true)) _rareKind = 1;
+          });
+        } else {
+          _demoAutoFire = true; // show the location with some action
+        }
         return;
       case 'rare':
         // ?kind=4 walkout, 5 snitch, 6 witness protection, 3 golden bun
@@ -1510,30 +1886,43 @@ class YeehawGame extends FlameGame {
   void _layout() {
     final w = size.x, h = size.y;
     if (w < 2 || h < 2) return;
-    final bg = art['bg_desert_sunset'];
+    final loc = propField.location;
+    final bg = art[_backdropFor(loc)];
     final s = math.max(w / bg.width, h / bg.height);
     final bw = bg.width * s, bh = bg.height * s;
     _bgRect = Rect.fromLTWH((w - bw) / 2, (h - bh) / 2, bw, bh);
-    final custom = art.hasCustom('bg_desert_sunset');
+    // Each location's road vanishes at its own spot in the painting.
+    final custom = art.hasCustom(_backdropFor(loc));
     horizonY =
         _bgRect.top +
-        bh *
-            (custom ? Tuning.horizonFromTop : Tuning.placeholderHorizonFromTop);
+        bh * (custom ? loc.horizon : Tuning.placeholderHorizonFromTop);
     vanishX =
         _bgRect.left +
-        bw * (custom ? Tuning.roadVanishX : Tuning.placeholderRoadVanishX);
+        bw * (custom ? loc.vanishX : Tuning.placeholderRoadVanishX);
     pattyWidth = math.min(w * 0.46, 240);
     groundY = _pattyFeet - _pattyHeight * 0.5;
     _layoutProps();
   }
 
+  /// The backdrop for [l] (falls back to the desert if its art is missing).
+  String _backdropFor(Location l) =>
+      art.hasCustom(l.backdrop) ? l.backdrop : 'bg_desert_sunset';
+
+  /// Crossfade from the previous location's backdrop.
+  String? _prevBackdrop;
+  double _bgFade = 0;
+
   void _setLocation(Location l) {
+    if (art.isLoaded && l != propField.location) {
+      _prevBackdrop = _backdropFor(propField.location);
+      _bgFade = 1;
+    }
     propField.setLocation(
       l,
       osha: _mod(ShiftModifier.oshaNightmare),
       hasArt: (a) => art.isLoaded && art.hasCustom(a),
     );
-    _layoutProps();
+    if (art.isLoaded) _layout(); // new road, new horizon
   }
 
   void _layoutProps() {
@@ -1717,6 +2106,9 @@ class YeehawGame extends FlameGame {
     _secretBoss = 0;
     _cartelGuards.clear();
     _rareKind = 0;
+    _ufo = null;
+    _ufoVictim = null;
+    _vendingHatGiven = false;
     _rareAge = 0;
     _rareWait = 150 + _rng.nextDouble() * 300;
     linda.reset();
@@ -1969,13 +2361,20 @@ class YeehawGame extends FlameGame {
     final loc = Location.forWave(n);
     if (loc != propField.location) {
       _setLocation(loc);
+      _visitLocation(loc);
       // Only announce a move once the location actually looks different.
-      final backdrop = loc.backdrop;
-      if (backdrop != null && art.hasCustom(backdrop)) {
+      if (art.hasCustom(loc.backdrop)) {
         banners.add(
           GameBanner(
             loc.title,
-            subtitle: 'The standoff moves down the road.',
+            subtitle: switch (loc) {
+              Location.gasStation => 'Last gas for 400 miles. Last stand?',
+              Location.countyFair => 'Funnel cake. Ferris wheel. Fury.',
+              Location.fastFoodRestaurant =>
+                n == finalWave
+                    ? 'Back where it started. Final showdown.'
+                    : 'Back to the Drive-Thru.',
+            },
             size: 22,
             color: const Color(0xFFFFCC4D),
             duration: 2.2,
@@ -2413,6 +2812,7 @@ class YeehawGame extends FlameGame {
     }
     stains.removeWhere((st) => !st.update(dt));
     propField.update(dt);
+    if (_bgFade > 0) _bgFade = math.max(0, _bgFade - dt / 1.2);
     _updateChain(dt);
     _updateAnnouncements(dt);
     if (_alvieLineT > 0) {
@@ -3263,42 +3663,112 @@ class YeehawGame extends FlameGame {
   void _hitProp(Prop prop, Offset p, {bool chain = false}) {
     final hit = propField.hit(prop, p);
     final c = prop.rect.center;
+    final w = size.x;
+    // Debris flies away from where the shot came from.
+    final dir = p - muzzle;
+    final a = math.atan2(-dir.dy, dir.dx);
+    void fly(
+      String asset,
+      int n,
+      double sz, {
+      Color? tint,
+      double lo = 160,
+      double hi = 420,
+    }) {
+      for (var i = 0; i < n && debris.length < 200; i++) {
+        debris.add(
+          Debris(
+            art[asset],
+            p.dx,
+            p.dy,
+            sz * rand(0.7, 1.3),
+            tint: tint,
+            speedMin: lo,
+            speedMax: hi,
+            angleMin: a - 0.9,
+            angleMax: a + 0.9,
+            life: 1.1,
+          ),
+        );
+      }
+    }
+
     switch (prop.kind) {
       case PropKind.vehicle:
-        sound.play(Sfx.carHorn, volume: 0.7, rate: rand(0.9, 1.1));
+        sound.play(Sfx.metalHit, rate: rand(0.9, 1.1));
+        if (_rng.nextDouble() < 0.3) {
+          sound.play(Sfx.carHorn, volume: 0.6, rate: rand(0.9, 1.1));
+        }
+        fly(
+          'fx_foil',
+          4,
+          w * 0.035,
+          tint: const Color(0xFFB07A52),
+        ); // rusty metal
+        if (prop.hp == prop.kind.hp - 1) {
+          sound.play(
+            Sfx.glassBreak,
+            volume: 0.6,
+          ); // the first hit takes a window
+          _spray(
+            'soft_dot',
+            p,
+            10,
+            w * 0.02,
+            150,
+            400,
+            tint: const Color(0xFFD6ECF5),
+          );
+        }
+      case PropKind.window:
+        sound.play(Sfx.glassBreak, volume: 0.8);
+        _spray(
+          'soft_dot',
+          p,
+          10,
+          w * 0.02,
+          150,
+          420,
+          tint: const Color(0xFFD6ECF5),
+        );
+        fly('fx_twig', 4, w * 0.05);
+      case PropKind.sign:
+        sound.play(Sfx.woodBreak);
+        fly('fx_twig', 8, w * 0.06);
+      case PropKind.cactus:
+        sound.play(Sfx.propHit);
+        _spray(
+          'soft_dot',
+          p,
+          7,
+          w * 0.03,
+          120,
+          320,
+          tint: const Color(0xFF6F9A45),
+        );
         _spray(
           'soft_dot',
           p,
           4,
-          size.x * 0.03,
-          80,
-          220,
-          tint: const Color(0xFFB8B8B8),
-        );
-      case PropKind.window:
-        sound.play(Sfx.glassBreak);
-      case PropKind.cactus:
-        _spray(
-          'soft_dot',
-          p,
-          5,
-          size.x * 0.02,
+          w * 0.015,
           120,
           300,
           tint: const Color(0xFFDDE8B0),
         ); // spines
-        sound.play(Sfx.propHit);
-      default:
-        sound.play(Sfx.propHit);
+      case PropKind.barrel:
+        sound.play(Sfx.woodBreak, volume: 0.6, rate: 1.3);
         _spray(
           'soft_dot',
           p,
-          4,
-          size.x * 0.025,
-          60,
-          200,
-          tint: const Color(0xFFBFA27A),
-        );
+          6,
+          w * 0.03,
+          80,
+          260,
+          tint: const Color(0xFFB3160F),
+        ); // it leaks
+      case PropKind.tumbleweed:
+        sound.play(Sfx.twigSnap);
+        fly('fx_twig', 10, w * 0.05);
     }
     haptics.tap();
     if (!hit.broke) {
@@ -3309,7 +3779,8 @@ class YeehawGame extends FlameGame {
       }
       return;
     }
-    // Broken: hidden coins, maybe a collectible, maybe a chain reaction.
+
+    // ---- Broken ----
     if (!chain) {
       popups.add(
         Popup(
@@ -3321,6 +3792,71 @@ class YeehawGame extends FlameGame {
         ),
       );
     }
+    switch (prop.kind) {
+      case PropKind.vehicle:
+        sound.play(Sfx.thud, rate: 0.7);
+        _shakeLight(6);
+        fly(
+          'fx_foil',
+          10,
+          w * 0.045,
+          tint: const Color(0xFF8C5A3A),
+          lo: 220,
+          hi: 620,
+        );
+        _spray(
+          'soft_dot',
+          c,
+          14,
+          w * 0.06,
+          40,
+          160,
+          tint: const Color(0xFF55504A),
+        ); // smoke
+      case PropKind.window:
+        sound.play(Sfx.woodBreak, rate: 0.8);
+        fly('fx_twig', 12, w * 0.07, lo: 200, hi: 560); // planks everywhere
+        _spray(
+          'soft_dot',
+          c,
+          10,
+          w * 0.04,
+          40,
+          140,
+          tint: const Color(0xFFBFA27A),
+        ); // dust
+        if (_rng.nextDouble() < 0.35) {
+          const finds = [
+            'COUPON: 10% OFF NOTHING',
+            'A SOGGY RECEIPT',
+            'ONE (1) RIDE TICKET',
+          ];
+          popups.add(
+            Popup(
+              finds[_rng.nextInt(finds.length)],
+              c.dx,
+              prop.rect.top - 34,
+              size: 12,
+              font: GameText.deadpan,
+            ),
+          );
+          _addScore(0, 1, c);
+        }
+      case PropKind.sign:
+        fly('fx_twig', 10, w * 0.07, lo: 200, hi: 520);
+      case PropKind.cactus:
+        _spray(
+          'soft_dot',
+          c,
+          12,
+          w * 0.035,
+          150,
+          420,
+          tint: const Color(0xFF6F9A45),
+        );
+      default:
+        break;
+    }
     _addScore(10, prop.kind.coins, Offset(c.dx, prop.rect.top));
     for (var i = 0; i < prop.kind.coins && debris.length < 200; i++) {
       debris.add(
@@ -3328,7 +3864,7 @@ class YeehawGame extends FlameGame {
           art['icon_greasy_gold'],
           c.dx,
           c.dy,
-          size.x * 0.05,
+          w * 0.05,
           speedMin: 220,
           speedMax: 420,
           angleMin: 0.3 * math.pi,
@@ -3338,17 +3874,6 @@ class YeehawGame extends FlameGame {
       );
     }
     sound.play(Sfx.coin);
-    if (prop.kind == PropKind.window) {
-      _spray(
-        'soft_dot',
-        c,
-        14,
-        size.x * 0.03,
-        150,
-        450,
-        tint: const Color(0xFFCFE8F5),
-      );
-    }
     final found = propField.rollCollectible(
       prop,
       data.save.handbookDiscoveries.toSet(),
@@ -3361,21 +3886,104 @@ class YeehawGame extends FlameGame {
     data.save.discover(
       'scenery.${prop.kind.name}',
     ); // Handbook: property damage
-    if (!chain) alvieSay(AlvieMoment.propBroken);
+    _propDestroyed(prop);
+    if (!chain) _propReaction();
     if (prop.kind.explodes) _propBlast(prop);
   }
 
-  /// Barrels and vehicles go up in a condiment fireball: nearby burgers
-  /// are splatted and nearby props get set off a beat later.
+  /// Lifetime property-damage tally and its achievements.
+  void _propDestroyed(Prop prop) {
+    data.bump(Stat.propsDestroyed);
+    final total = data.stat(Stat.propsDestroyed);
+    _lindaFound(
+      'award.property_damage',
+      'PROPERTY DAMAGE',
+      'Your first casualty: the scenery.',
+    );
+    if (total >= 25) {
+      _lindaFound(
+        'award.insurance_nightmare',
+        'INSURANCE NIGHTMARE',
+        '25 things destroyed.',
+      );
+    }
+    if (total >= 100) {
+      _lindaFound(
+        'award.financial_liability',
+        'FINANCIAL LIABILITY',
+        '100 things destroyed.',
+      );
+    }
+    if (prop.kind == PropKind.vehicle) {
+      _lindaFound(
+        'award.not_my_truck',
+        'NOT MY TRUCK',
+        'That pickup had sentimental value.',
+      );
+    }
+    if (propField.location == Location.countyFair) {
+      final fair = data.save.getInt('yp.fairPropsDestroyed') + 1;
+      data.save.setInt('yp.fairPropsDestroyed', fair);
+      if (fair >= 5) {
+        _lindaFound(
+          'award.fairground_menace',
+          'FAIRGROUND MENACE',
+          'Banned from the fair. Probably.',
+        );
+      }
+    }
+  }
+
+  static const _lindaDamageLines = [
+    "THAT WASN'T IN THE BUDGET.",
+    "I'M NOT APPROVING THAT.",
+    'PLEASE SUBMIT A DAMAGE REPORT.',
+    "I DIDN'T SEE ANYTHING.",
+  ];
+
+  /// Someone usually has an opinion about the property damage.
+  void _propReaction() {
+    if (linda.visible && linda.line == null && _rng.nextDouble() < 0.35) {
+      var line = _lindaDamageLines[_rng.nextInt(_lindaDamageLines.length)];
+      if (line == _lastLindaDamage) {
+        line =
+            _lindaDamageLines[(_lindaDamageLines.indexOf(line) + 1) %
+                _lindaDamageLines.length];
+      }
+      _lastLindaDamage = line;
+      linda
+        ..line = line
+        ..lineT = 1.8;
+      return;
+    }
+    if (_rng.nextDouble() < 0.4) alvieSay(AlvieMoment.propBroken);
+  }
+
+  String? _lastLindaDamage;
+
+  /// Remembers which locations this player has seen (for "Road Trip").
+  void _visitLocation(Location l) {
+    data.save.discover('location.${l.name}');
+    final seen = data.save.handbookDiscoveries;
+    if (Location.values.every((x) => seen.contains('location.${x.name}'))) {
+      _lindaFound(
+        'award.road_trip',
+        'ROAD TRIP',
+        'Drive-Thru, gas station, county fair.',
+      );
+    }
+  }
+
+  /// Ketchup barrels go up in a condiment fireball: nearby burgers are
+  /// splatted and nearby barrels get set off a beat later.
   void _propBlast(Prop prop) {
     final c = prop.rect.center;
     final radius =
         size.x *
         Tuning.barrelBlastRadius *
-        (prop.kind == PropKind.vehicle ? 1.3 : 1) *
         (_mod(ShiftModifier.oshaNightmare) ? Tuning.oshaBlastScale : 1);
     _chain += 1;
-    _splat(_rng.nextBool() ? 'splat_ketchup' : 'splat_mustard', c, 1.3);
+    _splat('splat_ketchup', c, 1.4);
     _spray(
       'soft_dot',
       c,
@@ -3383,9 +3991,22 @@ class YeehawGame extends FlameGame {
       size.x * 0.05,
       250,
       700,
-      tint: const Color(0xFFFF7A1A),
+      tint: const Color(0xFFC8160F),
     );
+    for (var i = 0; i < 10 && debris.length < 200; i++) {
+      debris.add(
+        Debris(
+          art['fx_twig'],
+          c.dx,
+          c.dy,
+          size.x * rand(0.05, 0.09),
+          speedMin: 260,
+          speedMax: 680,
+        ),
+      ); // staves
+    }
     _shakeLight(8);
+    sound.play(Sfx.ranchSplat, rate: 0.6);
     sound.play(Sfx.burgerSplat, rate: 0.7);
     haptics.bossHit();
     const blastable = {
@@ -3398,6 +4019,7 @@ class YeehawGame extends FlameGame {
       TargetKind.sliderBox,
       TargetKind.ranch,
     };
+    var splatted = 0;
     for (final t in targets.toList()) {
       if (t.dead || !blastable.contains(t.kind)) continue;
       if ((Offset(t.x, t.y) - c).distance > radius + t.radius) continue;
@@ -3405,10 +4027,17 @@ class YeehawGame extends FlameGame {
         _popSliderBox(t, shot: true);
       } else {
         _destroy(t, Offset(t.x, t.y), label: 'BLAST!');
+        if (t.kind.isBurger) splatted++;
       }
     }
-    // Only barrels and vehicles keep the chain going; anything else in the
-    // blast just takes a hit.
+    if (splatted >= 3) {
+      _lindaFound(
+        'award.extra_ketchup',
+        'EXTRA KETCHUP',
+        '3 burgers, 1 barrel.',
+      );
+    }
+    // Only barrels keep the chain going; anything else just takes a hit.
     for (final other in propField.near(c, radius)) {
       if (other == prop) continue;
       _chainQueue.add((other, other.kind.explodes ? 0.18 : 0.08));
@@ -3488,6 +4117,16 @@ class YeehawGame extends FlameGame {
     );
     tp.paint(canvas, box.topLeft + const Offset(8, 6));
     canvas.restore();
+  }
+
+  void _demoWreckStep() {
+    final left = propField.props
+        .where((p) => !p.broken && p.spec.backdropRect == null)
+        .toList();
+    if (left.isEmpty) return;
+    final p = left.first;
+    _hitProp(p, p.rect.center + Offset(rand(-8, 8), rand(-8, 8)));
+    Future<void>.delayed(const Duration(milliseconds: 700), _demoWreckStep);
   }
 
   /// Throws [t] on a ballistic arc from (x0, y0) that peaks at [apexY] and
@@ -3929,6 +4568,7 @@ class YeehawGame extends FlameGame {
     var bestScore = double.infinity;
     for (final t in targets) {
       if (t.dead) continue;
+      if (identical(t, _ufoVictim)) continue; // in the tractor beam
       final d = (Offset(t.x + t.swirlX, t.y + t.swirlY) - p).distance;
       final r = t.radius + Tuning.touchSlop;
       if (d > r) continue;
@@ -4387,6 +5027,11 @@ class YeehawGame extends FlameGame {
   Offset _hatSlot(int i) => Offset(20 + i * 36.0 + 15, _hudTop + 76 + 9);
 
   void _triggerGameOver() {
+    // Rare encounters pack up when the run ends.
+    _ufo = null;
+    _ufoVictim = null;
+    if (_rareKind == 1) _rareKind = 0;
+    _vendingTime = 0;
     sound.play(Sfx.gameOver);
     sound.play(Sfx.pattyGameOver);
     gameOverCountdown = 1.8;
@@ -5970,19 +6615,16 @@ class YeehawGame extends FlameGame {
       canvas.translate(-_killCamAt.dx, -_killCamAt.dy);
     }
 
-    final locBg = propField.location.backdrop;
-    _drawImage(
-      canvas,
-      art[locBg != null && art.hasCustom(locBg) ? locBg : 'bg_desert_sunset'],
-      _bgRect,
-    );
+    _drawImage(canvas, art[_backdropFor(propField.location)], _bgRect);
+    if (_bgFade > 0.01 && _prevBackdrop != null) {
+      _drawImage(canvas, art[_prevBackdrop!], _bgRect, opacity: _bgFade);
+    }
     if (feverBg > 0.01) {
       _drawImage(canvas, art['bg_fever'], _bgRect, opacity: feverBg);
     }
     _drawSky(canvas);
     _drawLinda(canvas);
     _drawRare(canvas);
-    _drawVending(canvas);
     for (final st in stains) {
       st.render(canvas);
     }
@@ -5994,7 +6636,9 @@ class YeehawGame extends FlameGame {
       time: realTime,
       image: (a) => art.hasCustom(a) ? art[a] : null,
       tumbleweed: art['hazard_tumbleweed'],
+      reducedFlashing: data.reducedFlashing,
     );
+    _drawVending(canvas); // in front of the scenery
 
     final dot = art['soft_dot'];
     for (final d in dust.where((d) => !d.near)) {
@@ -6271,7 +6915,8 @@ class YeehawGame extends FlameGame {
       );
     }
     // The wooden DRIVE-THRU sign glows neon after dark.
-    if (art.hasCustom('bg_desert_sunset')) {
+    if (propField.location == Location.fastFoodRestaurant &&
+        art.hasCustom('bg_desert_sunset')) {
       final sign = Rect.fromLTRB(
         _bgRect.left + _bgRect.width * 0.665,
         _bgRect.top + _bgRect.height * 0.575,

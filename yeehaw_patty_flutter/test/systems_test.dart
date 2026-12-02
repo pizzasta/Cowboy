@@ -136,12 +136,12 @@ void main() {
           hasArt: (a) => a == 'prop_cactus' || a == 'hazard_tumbleweed',
         );
       final kinds = f.props.map((p) => p.kind).toSet();
-      expect(kinds, containsAll([PropKind.cactus, PropKind.tumbleweed]));
+      expect(kinds, contains(PropKind.cactus)); // cactus spots always fill
       expect(kinds, isNot(contains(PropKind.barrel)));
       // The Drive-Thru's painted window and sign are part of the backdrop art.
       expect(kinds, containsAll([PropKind.window, PropKind.sign]));
       f.setLocation(Location.gasStation, hasArt: (a) => a == 'prop_cactus');
-      expect(f.props.map((p) => p.kind), [PropKind.cactus]);
+      expect(f.props.every((p) => p.kind == PropKind.cactus), isTrue);
     });
 
     test('locations follow the story', () {
@@ -151,26 +151,57 @@ void main() {
       expect(Location.forWave(10), Location.fastFoodRestaurant);
     });
 
-    test('every location has cacti, signs, windows and barrels', () {
-      for (final l in Location.values) {
-        final kinds = PropField.layouts[l]!.map((s) => s.kind).toSet();
-        expect(
-          kinds,
-          containsAll([
-            PropKind.cactus,
-            PropKind.sign,
-            PropKind.window,
-            PropKind.barrel,
-          ]),
-          reason: l.name,
-        );
-      }
+    test('each location has its own kind of roadside', () {
+      Set<PropKind> kinds(Location l) =>
+          PropField.layouts[l]!.map((s) => s.kind).toSet();
       expect(
-        PropField.layouts[Location.gasStation]!.any(
-          (s) => s.kind == PropKind.vehicle,
-        ),
-        isTrue,
+        kinds(Location.fastFoodRestaurant),
+        containsAll([PropKind.cactus, PropKind.tumbleweed, PropKind.sign]),
       );
+      expect(
+        kinds(Location.gasStation),
+        containsAll([PropKind.vehicle, PropKind.barrel, PropKind.sign]),
+      );
+      expect(
+        kinds(Location.countyFair),
+        containsAll([PropKind.window, PropKind.sign, PropKind.barrel]),
+      );
+    });
+
+    test('hit counts match the design', () {
+      expect(PropKind.vehicle.hp, 3);
+      expect(PropKind.sign.hp, 1);
+      expect(PropKind.window.hp, 2);
+      expect(PropKind.barrel.hp, 2);
+      expect(PropKind.barrel.explodes, isTrue);
+      expect(PropKind.vehicle.explodes, isFalse);
+    });
+
+    test('placement is randomized per visit but stays off the road', () {
+      final layouts = <String>{};
+      for (var seed = 0; seed < 12; seed++) {
+        final f = PropField(rng: math.Random(seed))
+          ..setLocation(Location.gasStation);
+        layouts.add(
+          f.props
+              .map((p) => '${p.kind.name}@${p.fx.toStringAsFixed(2)}')
+              .join(','),
+        );
+        for (final p in f.props) {
+          final roadX =
+              Location.gasStation.vanishX +
+              (0.5 - Location.gasStation.vanishX) * p.depth;
+          expect((p.fx - roadX).abs(), greaterThan(0.05), reason: p.kind.name);
+        }
+      }
+      expect(layouts.length, greaterThan(6)); // runs look different
+    });
+
+    test('signs get location-specific notices', () {
+      final f = PropField(rng: math.Random(3))
+        ..setLocation(Location.countyFair);
+      final sign = f.props.firstWhere((p) => p.kind == PropKind.sign);
+      expect(PropField.signMessages[Location.countyFair], contains(sign.label));
     });
 
     test('props break after their hit points, then ignore shots', () {

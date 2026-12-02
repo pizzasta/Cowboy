@@ -587,6 +587,42 @@ def sfx_ufo():
     return reverb(osc(f, d) * env(d, 0.15, None, 1, 0.4) * 0.6, 0.4, 1.5)
 
 
+def sfx_metal_hit():
+    clank = metal([(410, 1), (980, 0.7), (1730, 0.5), (2950, 0.3)], 0.6, 0.12)
+    rattle = bp(noise(0.25), 1500, 6000) * env(0.25, 0.001, 0.05) * 0.5
+    return mix((0, clank), (0, rattle))
+
+
+def sfx_wood_break():
+    crack = hp(noise(0.03), 1200) * env(0.03, 0.0005, 0.008) * 1.4
+    splinter = mix(*[(rng.uniform(0.0, 0.18), bp(noise(0.04), 900, 4500) * env(0.04, 0.001, 0.01) * rng.uniform(0.3, 0.8)) for _ in range(9)])
+    thunk = (osc(glide(160, 90, 0.18), 0.18) + 0.5 * osc(310, 0.18)) * env(0.18, 0.001, 0.05)
+    return mix((0, crack), (0.005, thunk), (0.01, splinter))
+
+
+def sfx_tractor_beam():
+    d = 2.4
+    tt = t_(d)
+    f = 220 + 260 * (tt / d) + 25 * np.sin(2 * np.pi * 6 * tt)
+    hum = osc(f, d, 'saw') * 0.3 + osc(f * 1.5, d) * 0.3
+    wob = 0.6 + 0.4 * np.sin(2 * np.pi * 9 * tt)
+    return reverb(lp(hum, 1800) * wob * env(d, 0.2, None, 1, 0.4), 0.35, 1.4)
+
+
+def sfx_vend_rattle():
+    d = 0.5
+    shake = (np.sin(2 * np.pi * 18 * t_(d)) > 0.2).astype(float)
+    rattle = bp(noise(d), 700, 4000) * shake * env(d, 0.005, 0.2)
+    thunk = osc(glide(95, 60, 0.15), 0.15) * env(0.15, 0.001, 0.04)
+    return mix((0, thunk), (0.02, rattle * 0.9))
+
+
+def sfx_spark():
+    zaps = mix(*[(rng.uniform(0, 0.2), hp(noise(0.02), 3000) * env(0.02, 0.0002, 0.004) * rng.uniform(0.4, 1)) for _ in range(8)])
+    buzz = osc(120, 0.25, 'saw') * (rng.uniform(0, 1, int(SR * 0.25)) < 0.3) * env(0.25, 0.002, 0.08) * 0.3
+    return mix((0, zaps), (0, buzz))
+
+
 # ----------------------------------------------------------------------------
 # Music (seamless loops)
 # ----------------------------------------------------------------------------
@@ -787,7 +823,7 @@ def bgm_title():
 
 MUSIC = ['bgm_western_loop', 'sfx_banjo_hallucination', 'bgm_boss', 'bgm_night', 'bgm_title']
 # Loudness targets (peak) so the mix is balanced without code changes.
-QUIET = {'sfx_siren': 0.55, 'sfx_car_horn': 0.7, 'sfx_ketchup_clog': 0.75, 'sfx_unplug': 0.7,
+QUIET = {'sfx_siren': 0.55, 'sfx_spark': 0.5, 'sfx_tractor_beam': 0.6, 'sfx_car_horn': 0.7, 'sfx_ketchup_clog': 0.75, 'sfx_unplug': 0.7,
          'sfx_fever_end': 0.65, 'sfx_alvie_meow': 0.75,
          'sfx_ui_tap': 0.35, 'sfx_hoofstep': 0.4, 'sfx_chew': 0.45, 'sfx_casing_tink': 0.45,
          'sfx_wind': 0.5, 'sfx_radio_click': 0.55, 'sfx_shaker': 0.5, 'sfx_miss': 0.55,

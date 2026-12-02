@@ -85,6 +85,7 @@ class GameArt {
     // Optional prop / location art (painted stand-ins otherwise)
     'prop_cactus',
     'prop_barrel',
+    'prop_barrel_burst',
     'prop_vehicle',
     'prop_sign',
     'prop_booth',

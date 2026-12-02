@@ -261,7 +261,8 @@ enum Stat {
   burgersBlasted('Burgers Blasted'),
   saladsShot('Salads Disrespected'),
   bottlesShaken('Public Phone Shakes'),
-  ranchWiped('Ranch Globs Wiped');
+  ranchWiped('Ranch Globs Wiped'),
+  propsDestroyed('Property Destroyed');
 
   const Stat(this.label);
   final String label;

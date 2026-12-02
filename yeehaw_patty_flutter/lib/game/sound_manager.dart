@@ -64,6 +64,11 @@ enum Sfx {
   uiTap('sfx_ui_tap'),
   vending('sfx_vending'),
   ufo('sfx_ufo'),
+  metalHit('sfx_metal_hit'),
+  woodBreak('sfx_wood_break'),
+  tractorBeam('sfx_tractor_beam'),
+  vendRattle('sfx_vend_rattle'),
+  spark('sfx_spark'),
   // Low-budget voice acting
   pattyYeehaw('vo_patty_yeehaw'),
   pattyEatMustard('vo_patty_eat_mustard'),

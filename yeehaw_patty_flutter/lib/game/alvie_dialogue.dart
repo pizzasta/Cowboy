@@ -16,6 +16,8 @@ enum AlvieMoment {
   unclog,
   propBroken,
   linda,
+  ufo,
+  vending,
 }
 
 /// Alvie the Cat's deadpan running commentary.
@@ -110,11 +112,25 @@ class AlvieDialogue {
       "She's been here longer than management.",
     ],
     AlvieMoment.propBroken: [
-      'That cactus had a family.',
-      'Great. Now we are lost.',
+      'That comes out of your pay.',
+      "We don't have insurance.",
       'That was company property.',
-      'Who is cleaning that?',
-      'Delivery canceled.',
+      'You break it, you buy it.',
+      'Accounting is going to love this.',
+      'Please stop creating paperwork.',
+      'That cactus had a family.',
+    ],
+    AlvieMoment.ufo: [
+      "That's not our delivery driver.",
+      'They can keep that one.',
+      "I'm not filing that report.",
+      'Even the aliens want a refund.',
+    ],
+    AlvieMoment.vending: [
+      'That thing has been broken for years.',
+      "I wouldn't eat that.",
+      'Finally, something works.',
+      "Don't ask for a refund.",
     ],
     AlvieMoment.bossFight: [
       "I'll be under the porch.",
