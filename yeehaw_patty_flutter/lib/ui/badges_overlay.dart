@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart' hide Badge;
 
 import '../game/game_data.dart';
+import '../game/motion.dart';
 import '../game/yeehaw_game.dart';
 import 'theme.dart';
 
@@ -11,27 +12,37 @@ class BadgesOverlay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final data = game.data;
+    final reduced =
+        MotionPrefs.reduced || MediaQuery.of(context).disableAnimations;
     return OverlayScaffold(
       child: WoodPanel(
         title: 'BADGES',
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final badge in Badge.values)
-              _row(badge, data.badges.contains(badge)),
-            const SizedBox(height: 12),
-            WoodButton(
-              'CLOSE',
-              onTap: () => game.closeOverlay(YeehawGame.ovBadges),
-            ),
-          ],
+        child: ListenableBuilder(
+          listenable: data,
+          builder: (context, _) => Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final badge in Badge.values)
+                _row(badge, data.badges.contains(badge), reduced),
+              const SizedBox(height: 12),
+              WoodButton(
+                'CLOSE',
+                onTap: () => game.closeOverlay(YeehawGame.ovBadges),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _row(Badge badge, bool earned) {
-    return Container(
+  Widget _row(Badge badge, bool earned, bool reduced) {
+    final duration = reduced
+        ? Duration.zero
+        : const Duration(milliseconds: 220);
+    return AnimatedContainer(
+      duration: duration,
+      curve: Curves.easeOutCubic,
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
@@ -41,16 +52,21 @@ class BadgesOverlay extends StatelessWidget {
       ),
       child: Row(
         children: [
-          ColorFiltered(
-            colorFilter: earned
-                ? const ColorFilter.mode(Colors.transparent, BlendMode.dst)
-                : const ColorFilter.matrix([
-                    0.33, 0.33, 0.33, 0, 0, //
-                    0.33, 0.33, 0.33, 0, 0, //
-                    0.33, 0.33, 0.33, 0, 0, //
-                    0, 0, 0, 0.45, 0,
-                  ]),
-            child: ArtImage(badge.asset, width: 58, height: 58),
+          AnimatedScale(
+            scale: earned && !reduced ? 1.05 : 1.0,
+            duration: duration,
+            curve: Curves.easeOutCubic,
+            child: ColorFiltered(
+              colorFilter: earned
+                  ? const ColorFilter.mode(Colors.transparent, BlendMode.dst)
+                  : const ColorFilter.matrix([
+                      0.33, 0.33, 0.33, 0, 0, //
+                      0.33, 0.33, 0.33, 0, 0, //
+                      0.33, 0.33, 0.33, 0, 0, //
+                      0, 0, 0, 0.45, 0,
+                    ]),
+              child: ArtImage(badge.asset, width: 58, height: 58),
+            ),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -62,9 +78,13 @@ class BadgesOverlay extends StatelessWidget {
                   style: YP.title(16, color: earned ? YP.gold : YP.parchment),
                 ),
                 const SizedBox(height: 2),
-                Text(
-                  earned ? 'EARNED.' : badge.requirement,
-                  style: YP.body(12),
+                AnimatedSwitcher(
+                  duration: duration,
+                  child: Text(
+                    earned ? 'EARNED.' : badge.requirement,
+                    key: ValueKey(earned),
+                    style: YP.body(12, color: earned ? YP.gold : YP.parchment),
+                  ),
                 ),
               ],
             ),

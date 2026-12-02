@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../game/sound_manager.dart';
+import '../game/motion.dart';
 import '../game/yeehaw_game.dart';
 import 'share_image.dart';
 import 'theme.dart';
@@ -282,7 +283,15 @@ class _VictoryEndingOverlayState extends State<VictoryEndingOverlay>
       child: AnimatedBuilder(
         animation: _shake,
         builder: (context, child) {
-          final a = (1 - _shake.value) * 14 * (_shake.isAnimating ? 1 : 0);
+          final calm =
+              MotionPrefs.reduced || MediaQuery.of(context).disableAnimations;
+          final a = _shake.isAnimating
+              ? endingShakeAmplitude(
+                  _shake.value,
+                  screenShake: widget.game.data.screenShakeScale,
+                  calm: calm,
+                )
+              : 0.0;
           return Transform.translate(
             offset: Offset(
               (_rng.nextDouble() - 0.5) * a,
@@ -492,3 +501,12 @@ class _PannedPicture extends StatelessWidget {
     );
   }
 }
+
+/// Camera shake for the ending's smash cut, in pixels. Follows the Screen
+/// Shake slider and Reduced Motion. (No-Shake Mode is about shaking the
+/// phone to unclog, not the camera, so it deliberately has no effect here.)
+double endingShakeAmplitude(
+  double progress, {
+  required double screenShake,
+  required bool calm,
+}) => calm ? 0 : (1 - progress) * 14 * screenShake;

@@ -132,6 +132,39 @@ void main() {
     expect(game.lives, lives - 1);
   });
 
+  testWidgets("a paid weapon's aim forgiveness lands, and is counted", (
+    tester,
+  ) async {
+    final game = await playing(tester);
+    final spatula = Weapon.goldenSpatula;
+    game.data.addGold(spatula.cost);
+    game.data.purchase(spatula);
+    game.data.equip(spatula);
+    game.weapon = spatula; // the run picks its gun at the start
+    final b = game.debugPlace(TargetKind.classic, const Offset(200, 400));
+    // Outside the normal thumb margin, inside the Spatula's extra margin.
+    final reach = b.radius + Tuning.touchSlop + spatula.burgerAimBonus - 2;
+    tap(game, Offset(b.x + reach, b.y));
+    expect(b.dead, isTrue);
+    expect(game.aimSaves, 1);
+    // A dead-centre hit is not a "save".
+    cool(game, 0.3);
+    final c = game.debugPlace(TargetKind.classic, const Offset(200, 400));
+    tap(game, Offset(c.x, c.y));
+    expect(c.dead, isTrue);
+    expect(game.aimSaves, 1);
+  });
+
+  testWidgets('the free gun gets no extra forgiveness', (tester) async {
+    final game = await playing(tester);
+    final b = game.debugPlace(TargetKind.classic, const Offset(200, 400));
+    final reach =
+        b.radius + Tuning.touchSlop + Weapon.goldenSpatula.burgerAimBonus - 2;
+    tap(game, Offset(b.x + reach, b.y));
+    expect(b.dead, isFalse);
+    expect(game.aimSaves, 0);
+  });
+
   testWidgets('taps do nothing while paused, and play resumes cleanly', (
     tester,
   ) async {

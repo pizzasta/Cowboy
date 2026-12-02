@@ -134,4 +134,63 @@ void main() {
     expect(Tuning.tauntHang, 0);
     expect(Tuning.tauntWindow, greaterThanOrEqualTo(0.8));
   });
+
+  test('Linda and the UFO move the same at 30, 60 and 120 FPS', () {
+    // Linda stops to chew at random, so compare the average over many
+    // walks: the same seed rolls differently at different frame rates.
+    double lindaAt(double dt) {
+      var total = 0.0;
+      for (var seed = 0; seed < 300; seed++) {
+        final l = LindaEncounter(rng: math.Random(seed))..wait = 0;
+        l.update(dt, allowed: true, screenWidth: 4000);
+        final x0 = l.x;
+        for (var t = 0.0; t < 3; t += dt) {
+          l.update(dt, allowed: true, screenWidth: 4000);
+        }
+        total += (l.x - x0).abs();
+      }
+      return total / 300;
+    }
+
+    double ufoAt(double dt) {
+      final u = UfoEncounter(
+        variant: UfoVariant.abduct,
+        fromLeft: true,
+        stopX: 200,
+        hoverY: 100,
+        screenW: 400,
+      );
+      for (var t = 0.0; t < 1.2; t += dt) {
+        u.update(dt);
+      }
+      return u.x;
+    }
+
+    for (final dt in [1 / 30, 1 / 120]) {
+      expect(lindaAt(dt), closeTo(lindaAt(1 / 60), 4), reason: 'Linda @ $dt');
+      expect(ufoAt(dt), closeTo(ufoAt(1 / 60), 6), reason: 'UFO @ $dt');
+    }
+  });
+
+  test('Linda head turn and grazing ease the same at 30 and 120 FPS', () {
+    double run(double fps, LindaMode mode, double Function(LindaEncounter) v) {
+      final l = LindaEncounter(rng: math.Random(1))..wait = 0;
+      l.update(0.01, allowed: true, screenWidth: 400); // she enters
+      l.mode = mode;
+      l.modeT = 99;
+      final dt = 1 / fps;
+      for (var t = 0.0; t < 0.3 - 1e-9; t += dt) {
+        l.update(dt, allowed: true, screenWidth: 400);
+      }
+      return v(l);
+    }
+
+    final look30 = run(30, LindaMode.look, (l) => l.look);
+    final look120 = run(120, LindaMode.look, (l) => l.look);
+    expect((look30 - look120).abs(), lessThan(0.02));
+    final g30 = run(30, LindaMode.chew, (l) => l.graze);
+    final g120 = run(120, LindaMode.chew, (l) => l.graze);
+    expect((g30 - g120).abs(), lessThan(0.02));
+    expect(g120, inInclusiveRange(0.5, 0.65)); // eased, not snapped
+  });
 }

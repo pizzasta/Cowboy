@@ -26,7 +26,7 @@ class RunTally {
 }
 
 enum DailySpecial {
-  comboMeal('THE COMBO MEAL', 'Hit a 10-shot streak (HIGH NOON) in one run.'),
+  comboMeal('THE COMBO MEAL', 'Hit a 10-shot streak in one run.'),
   extraCrispy('EXTRA CRISPY', 'Blast 3 Golden Curly Fries in one run.'),
   holdTheLettuce(
     'HOLD THE LETTUCE',

@@ -101,6 +101,9 @@ class SoundManager {
 
   final Map<String, Uint8List> _generated = {};
   late GameData _data;
+
+  /// False until [init] has run (e.g. a pause before audio loads, or tests).
+  bool _hasData = false;
   final Map<String, String> _paths =
       {}; // base name -> path relative to assets/
   final List<AudioPlayer> _voices = [];
@@ -112,6 +115,9 @@ class SoundManager {
   AudioPlayer? _music;
   AudioPlayer? _outgoingMusic;
   int _fadeGeneration = 0;
+  int _gainGeneration = 0;
+  double _appliedMusicGain = 0;
+  double _appliedFeverGain = 0;
   bool _ducked = false;
 
   /// Music dips under a spoken punchline so the line always lands.
@@ -128,6 +134,7 @@ class SoundManager {
 
   Future<void> _cancelFade() async {
     _fadeGeneration++;
+    _gainGeneration++;
     final old = _outgoingMusic;
     _outgoingMusic = null;
     if (old != null) await old.dispose();
@@ -142,6 +149,7 @@ class SoundManager {
   /// [assetList] is every asset path in the bundle (from the AssetManifest).
   Future<void> init(GameData data, Iterable<String> assetList) async {
     _data = data;
+    _hasData = true;
     for (final path in assetList) {
       if (!path.startsWith('assets/audio/')) continue;
       final file = path.substring('assets/audio/'.length);
@@ -381,10 +389,15 @@ class SoundManager {
           old.state != PlayerState.playing ||
           _loadedTrack == file) {
         _music ??= AudioPlayer()..setReleaseMode(ReleaseMode.loop);
-        await _music!.play(path, volume: _musicGain);
+        _appliedMusicGain = _musicGain;
+        await _music!.play(path, volume: _appliedMusicGain);
         _loadedTrack = file;
+        await _holdIfSilenced(_music);
         return;
       }
+      // Fade the old loop out from wherever it is now (it may itself have
+      // been mid-fade), so an interrupted crossfade never jumps up first.
+      final oldFrom = _appliedMusicGain;
       final incoming = AudioPlayer();
       _outgoingMusic = old;
       _music = incoming;
@@ -392,6 +405,10 @@ class SoundManager {
       await incoming.setReleaseMode(ReleaseMode.loop);
       if (generation != _fadeGeneration) return;
       await incoming.play(path, volume: 0);
+      if (await _holdIfSilenced(incoming)) {
+        await old.pause();
+        return;
+      }
       for (var step = 1; step <= 10; step++) {
         await Future<void>.delayed(const Duration(milliseconds: 45));
         if (generation != _fadeGeneration ||
@@ -400,10 +417,12 @@ class SoundManager {
             _feverOn) {
           return;
         }
-        final mix = step / 10;
-        await incoming.setVolume(_musicGain * mix);
+        final t = step / 10;
+        final mix = t * t * (3 - 2 * t);
+        _appliedMusicGain = _musicGain * mix;
+        await incoming.setVolume(_appliedMusicGain);
         if (generation != _fadeGeneration) return;
-        await old.setVolume(_musicGain * (1 - mix));
+        await old.setVolume(oldFrom * (1 - mix));
       }
       if (generation == _fadeGeneration) {
         _outgoingMusic = null;
@@ -434,7 +453,13 @@ class SoundManager {
         if (feverPath != null) {
           await _music?.pause();
           _fever ??= AudioPlayer()..setReleaseMode(ReleaseMode.loop);
-          await _fever!.play(feverPath, volume: _feverGain);
+          _appliedFeverGain = _feverGain;
+          await _fever!.play(feverPath, volume: _appliedFeverGain);
+          if (!_feverOn) {
+            await _fever!.stop(); // the fever ended while it was starting
+          } else {
+            await _holdIfSilenced(_fever);
+          }
         } else {
           await _music?.setPlaybackRate(1.45);
         }
@@ -447,7 +472,9 @@ class SoundManager {
         } else if (_music != null &&
             _music!.state != PlayerState.playing &&
             _data.musicVolume > 0) {
-          await _music!.setVolume(_musicGain);
+          _appliedMusicGain = _musicGain; // keep later ramps in step
+          await _music!.setVolume(_appliedMusicGain);
+          if (_suspended || _musicHeld || _feverOn) return;
           await _music!.resume();
         }
       }
@@ -487,13 +514,16 @@ class SoundManager {
     if (!_musicWanted || _musicHeld) return;
     _safely(() async {
       if (_feverOn && _fever != null) {
+        if (_suspended) return; // backgrounded again already
         await _fever!.resume();
       } else if (_music != null) {
         if (_loadedTrack != (_paths.containsKey(_track) ? _track : musicFile) ||
             _music!.state == PlayerState.stopped) {
           startMusic();
         } else {
-          await _music!.setVolume(_musicGain);
+          _appliedMusicGain = _musicGain; // keep later ramps in step
+          await _music!.setVolume(_appliedMusicGain);
+          if (_suspended || _musicHeld) return; // backgrounded again already
           await _music!.resume();
         }
       } else {
@@ -513,37 +543,69 @@ class SoundManager {
 
   void duckMusic(bool ducked) {
     _ducked = ducked;
-    if (_outgoingMusic != null) return;
-    _safely(() async => _music?.setVolume(_musicGain));
+    _rampGains();
   }
 
   /// Dips the music for ~1.8 s under a voice line, then brings it back.
   void _duckForVoice() {
     final gen = ++_voiceDuckGen;
     _voiceDuck = true;
-    if (_outgoingMusic == null) {
-      _safely(() async => _music?.setVolume(_musicGain));
-    }
-    _safely(() async => _fever?.setVolume(_feverGain));
+    _rampGains();
     Future<void>.delayed(const Duration(milliseconds: 1800), () {
       if (gen != _voiceDuckGen) return;
       _voiceDuck = false;
-      if (_outgoingMusic == null) {
-        _safely(() async => _music?.setVolume(_musicGain));
-      }
-      _safely(() async => _fever?.setVolume(_feverGain));
+      _rampGains();
     });
   }
 
-  void _applyVolumes() {
+  void _applyVolumes() => _rampGains();
+
+  // Short gain ramps avoid abrupt volume jumps under dialogue or settings changes.
+  void _rampGains() {
+    final generation = ++_gainGeneration;
+    if (!_hasData || _suspended || _musicHeld || _outgoingMusic != null) {
+      return;
+    }
+    final music = _music;
+    final fever = _fever;
+    final fromMusic = _appliedMusicGain;
+    final fromFever = _appliedFeverGain;
+    final toMusic = _musicGain;
+    final toFever = _feverGain;
     _safely(() async {
-      if (_outgoingMusic == null) await _music?.setVolume(_musicGain);
-      await _fever?.setVolume(_feverGain);
+      for (var step = 1; step <= 6; step++) {
+        if (generation != _gainGeneration ||
+            _suspended ||
+            _musicHeld ||
+            _outgoingMusic != null) {
+          return;
+        }
+        final t = step / 6;
+        _appliedMusicGain = fromMusic + (toMusic - fromMusic) * t;
+        _appliedFeverGain = fromFever + (toFever - fromFever) * t;
+        await music?.setVolume(_appliedMusicGain);
+        if (generation != _gainGeneration) return;
+        await fever?.setVolume(_appliedFeverGain);
+        if (step < 6) {
+          await Future<void>.delayed(const Duration(milliseconds: 24));
+        }
+      }
     });
   }
 
   /// False in widget tests, where the audio plugin doesn't exist.
   static bool enabled = true;
+
+  /// Starting playback is a slow platform call, and these calls aren't
+  /// serialized: the app can be backgrounded (or a cutscene can stop the
+  /// music) while it is in flight, and the pause that ran meanwhile would be
+  /// undone when play() finishes. Re-check afterwards and pause if so.
+  /// Returns true when it paused.
+  Future<bool> _holdIfSilenced(AudioPlayer? p) async {
+    if (p == null || !(_suspended || _musicHeld)) return false;
+    await p.pause();
+    return true;
+  }
 
   void _safely(Future<void> Function() action) {
     if (!enabled) return;

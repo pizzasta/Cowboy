@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/painting.dart';
 
 import 'game_text.dart';
+import '../motion.dart';
 
 final _rng = math.Random();
 double rand(double a, double b) => a + _rng.nextDouble() * (b - a);
@@ -44,8 +45,8 @@ class Debris {
 
   /// Sets the weight; heavier bits spin slower.
   void weigh(double w) {
-    weight = w;
-    spin /= w;
+    weight = w.isFinite ? w.clamp(0.25, 3.0).toDouble() : 1.0;
+    spin /= weight;
   }
 
   /// Optional "ground" line: bounces off it (shell casings).
@@ -93,16 +94,23 @@ class Debris {
       final drag = math.exp(-dt * 2.6 * (1 - weight));
       vx *= drag;
       vy = math.min(vy, 380 + 400 * weight);
-      x += math.sin(life * 9 + rotation) * 60 * (1 - weight) * dt;
+      x +=
+          math.sin(life * 9 + rotation) *
+          60 *
+          (1 - weight) *
+          dt *
+          MotionPrefs.scale;
+      spin *= math.exp(-dt * (1 - weight) * 1.8);
     }
     x += vx * dt;
     y += vy * dt;
-    rotation += spin * dt;
+    rotation += spin * dt * MotionPrefs.scale;
     if (bounceY != null && y >= bounceY! && vy > 0) {
       y = bounceY!;
       if (_bounces < 3 && vy > 45) {
-        vy *= -0.42;
-        vx *= 0.6;
+        final restitution = (0.30 + 0.12 * weight).clamp(0.32, 0.52);
+        vy *= -restitution;
+        vx *= weight < 1 ? 0.45 : 0.6;
         spin *= 0.5;
         _bounces++;
         onBounce?.call(x, y);
@@ -179,11 +187,15 @@ class Splat {
   }
 
   void render(Canvas canvas) {
+    // Impact: the sauce bursts out a touch past its size in ~70 ms and
+    // settles back over the next ~110 ms (a liquid overshoot, not a pop).
     final grow = (age / 0.07).clamp(0.0, 1.0);
-    final scale = 0.35 + 0.65 * grow;
-    final alpha = age < 0.6
-        ? 0.92
-        : (0.92 * (1 - (age - 0.6) / 0.6)).clamp(0.0, 1.0);
+    final settle = ((age - 0.07) / 0.11).clamp(0.0, 1.0);
+    final over = 0.06 * math.sin(math.pi * settle) * (1 - settle);
+    final scale =
+        1 - (0.65 * (1 - easeOutCubic(grow)) - over) * MotionPrefs.scale;
+    // Fade eases out instead of a linear ramp, so it doesn't "switch off".
+    final alpha = age < 0.6 ? 0.92 : 0.92 * (1 - easeInQuad((age - 0.6) / 0.6));
     final s = size * scale;
     canvas.save();
     canvas.translate(x, y);
@@ -249,12 +261,11 @@ class Popup {
   }
 
   void render(Canvas canvas) {
-    final pop = age < 0.1 ? 0.6 + 4.8 * age : 1.0;
-    final opacity = age < 0.45
-        ? 1.0
-        : (1 - (age - 0.45) / 0.35).clamp(0.0, 1.0);
+    final pop = 1 - 0.3 * (1 - easeOutCubic(age / 0.1)) * MotionPrefs.scale;
+    final fade = ((age - 0.45) / 0.35).clamp(0.0, 1.0);
+    final opacity = 1 - fade * fade * (3 - 2 * fade);
     canvas.save();
-    canvas.translate(x, y - 80 * age);
+    canvas.translate(x, y - 64 * easeOutCubic(age / 0.8) * MotionPrefs.scale);
     canvas.scale(pop);
     GameText.draw(
       canvas,
@@ -430,8 +441,10 @@ class Stain {
       0.0,
       1.0,
     );
-    final slide = 34 * t;
-    final drip = size * 0.9 * math.min(1, age / 4);
+    // Viscous runoff starts slowly, then settles as the stain dries.
+    final runoff = t * t * (3 - 2 * t);
+    final slide = 34 * runoff * MotionPrefs.scale;
+    final drip = size * 0.9 * easeOutCubic(age / 4) * MotionPrefs.scale;
     canvas.drawLine(
       Offset(x, y),
       Offset(x, y + slide + drip),
@@ -442,8 +455,9 @@ class Stain {
     );
     canvas.save();
     canvas.translate(x, y + slide);
+    // Stretch in world-space gravity direction, not the decal's rotation.
+    canvas.scale(1, 1 + 0.35 * runoff * MotionPrefs.scale);
     canvas.rotate(rotation);
-    canvas.scale(1, 1 + 0.35 * t);
     canvas.drawImageRect(
       image,
       Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
@@ -468,15 +482,18 @@ class Scrap {
 
   bool update(double dt, double screenW) {
     age += dt;
-    x += vx * dt * (0.8 + 0.4 * math.sin(age * 3 + phase).abs());
-    rotation += vx.sign * dt * (2.4 + 1.6 * math.sin(age * 3 + phase).abs());
+    final gust = 1 + 0.2 * math.sin(age * 3 + phase);
+    x += vx * dt * gust;
+    rotation += vx.sign * dt * (2.4 + 1.6 * gust) * MotionPrefs.scale;
     return x > -size * 2 && x < screenW + size * 2;
   }
 
   void render(Canvas canvas) {
+    final lift = 0.5 - 0.5 * math.cos(age * 12 + phase);
     final hop =
-        math.sin(age * 6 + phase).abs() *
-        (4 + 6 * math.sin(age * 1.7 + phase).abs());
+        lift *
+        (4 + 6 * (0.5 + 0.5 * math.sin(age * 1.7 + phase))) *
+        MotionPrefs.scale;
     canvas.save();
     canvas.translate(x, y - hop);
     canvas.rotate(rotation);
@@ -569,8 +586,11 @@ class Dust {
   }
   final bool near;
   double x = 0, y = 0, vx = 0, size = 0, alpha = 0;
+  double _phase = 0, _age = 0;
 
   void reset(Size screen, {bool initial = false}) {
+    _phase = rand(0, math.pi * 2);
+    _age = 0;
     x = initial ? rand(0, screen.width) : -20;
     y = rand(0, screen.height);
     vx = near ? rand(60, 120) : rand(15, 55);
@@ -579,8 +599,9 @@ class Dust {
   }
 
   void update(double dt, Size screen) {
-    x += vx * dt;
-    y += math.sin(x / 40) * 6 * dt;
+    _age += dt;
+    x += vx * dt * (1 + 0.12 * math.sin(_age * 0.8 + _phase));
+    y += math.sin(_age * 1.3 + _phase) * 6 * dt * MotionPrefs.scale;
     if (x > screen.width + 40) reset(screen);
   }
 }

@@ -132,7 +132,13 @@ class _DeathReceiptOverlayState extends State<DeathReceiptOverlay>
                   },
                   child: RepaintBoundary(
                     key: _paperKey,
-                    child: _ReceiptPaper(run: run),
+                    child: _ReceiptPaper(
+                      run: run,
+                      printProgress: _print,
+                      reducedMotion:
+                          widget.game.data.reducedMotion ||
+                          MediaQuery.disableAnimationsOf(context),
+                    ),
                   ),
                 ),
                 if (!_hideButtons)
@@ -227,8 +233,32 @@ class _DeathReceiptOverlayState extends State<DeathReceiptOverlay>
 bool _narrow(BuildContext context) => MediaQuery.sizeOf(context).width < 350;
 
 class _ReceiptPaper extends StatelessWidget {
-  const _ReceiptPaper({required this.run});
+  const _ReceiptPaper({
+    required this.run,
+    required this.printProgress,
+    required this.reducedMotion,
+  });
   final RunSummary run;
+  final Animation<double> printProgress;
+  final bool reducedMotion;
+
+  Widget _rewardReveal(Widget child, {bool stamp = false}) {
+    if (reducedMotion) return child;
+    return AnimatedBuilder(
+      animation: printProgress,
+      child: child,
+      builder: (context, child) {
+        final progress = ((printProgress.value - 0.45) / 0.55)
+            .clamp(0.0, 1.0)
+            .toDouble();
+        final eased = Curves.easeOutCubic.transform(progress);
+        return Transform.scale(
+          scale: stamp ? 1 + 0.08 * (1 - eased) : 1,
+          child: Opacity(opacity: eased, child: child),
+        );
+      },
+    );
+  }
 
   static const _ink = Color(0xFF2A2421);
   static const _fatal = Color(0xFFB80F0A);
@@ -303,30 +333,45 @@ class _ReceiptPaper extends StatelessWidget {
                 const SizedBox(height: 8),
                 _rule,
                 if (run.isNewHighScore) ...[
-                  Semantics(
-                    liveRegion: true,
-                    child: Center(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 5,
-                        ),
-                        decoration: BoxDecoration(
-                          border: Border.all(color: _fatal, width: 2),
-                          borderRadius: BorderRadius.circular(3),
-                        ),
-                        child: Text(
-                          'NEW PERSONAL BEST',
-                          textAlign: TextAlign.center,
-                          style: _mono(15, color: _fatal),
+                  _rewardReveal(
+                    Semantics(
+                      liveRegion: true,
+                      child: Center(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            border: Border.all(color: _fatal, width: 2),
+                            borderRadius: BorderRadius.circular(3),
+                          ),
+                          child: Text(
+                            'NEW PERSONAL BEST',
+                            textAlign: TextAlign.center,
+                            style: _mono(15, color: _fatal),
+                          ),
                         ),
                       ),
                     ),
+                    stamp: true,
                   ),
                   const SizedBox(height: 8),
                 ],
                 _center('WAVE ${run.wave}  ·  SCORE ${run.score}', 12),
-                _center('+ ${run.gold} GREASY GOLD', 11),
+                _rewardReveal(_center('+ ${run.gold} GREASY GOLD', 11)),
+                if (run.weaponNote != null)
+                  _rewardReveal(_center(run.weaponNote!, 11)),
+                if (run.nextGoal != null) ...[
+                  const SizedBox(height: 6),
+                  _rewardReveal(
+                    _center(
+                      'NEXT: ${run.nextGoal}',
+                      11,
+                      color: _ink.withValues(alpha: 0.75),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 10),
                 SizedBox(
                   height: 40,

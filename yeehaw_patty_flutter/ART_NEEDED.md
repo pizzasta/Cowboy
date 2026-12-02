@@ -59,44 +59,55 @@ Each outfit currently tints Patty. For real clothes, supply both poses at the sa
 | Ketchup-Stained Apron | `patty_idle_ketchupApron.png`, `patty_shoot_ketchupApron.png` |
 | Corporate Cowgirl | `patty_idle_manager.png`, `patty_shoot_manager.png` |
 
-## 4. Animation frames and layers (optional, but they unlock real movement)
+## 4. Animation frames and layers
 
-The game already animates everything it can without distorting your art:
-- breathing, recoil, pose blending and contact shadows;
-- each burger's gait, plus hit springs;
-- Linda's eased walk, Alvie's reactions;
-- the UFO's banking and the vending machine's rocking;
-- debris weight and wind.
+The game animates everything it can without distorting your art:
+- **Patty:** breathing, held weight shifts, recoil, pose blending and a falling topple.
+- **Alvie:** breathing, cat-like attention, and reactions to events.
+- **Linda:** eased walking and stopping, plus a head turn.
+- **The burgers:** gaits, landing compression and hit springs.
+- **The world:** debris weight, sauce, wind and shadows.
 
-What it **can't** do convincingly is move part of a character, such as eyelids, legs, a tail or hair. Those need the extra art below. Each file switches on automatically when it's in `assets/images/`.
+What it can't fake is a body part moving on its own: eyelids, legs, a tail, hair. Those need the files below.
 
-**Wired up already:** drop the file in and it works. Draw each frame at the same size, framing and feet position as the base sprite, so frames line up exactly.
+**Rules for every file:**
+- Transparent PNG.
+- Exactly the same canvas size as the base sprite.
+- Feet, or the bottom contact point, on the same pixel row.
+- The character in the same position, so frames line up when swapped.
+- Layers are drawn on that same full canvas, with everything except the piece left transparent.
 
-| File | What it is | Matches |
+### A. Drop in and they work (already wired)
+
+| File | Size (px) | What it is |
 |---|---|---|
-| `patty_idle_blink.png` | Patty's idle pose with her eyes closed (nothing else changed) | `patty_idle.png` (538 × 653) |
-| `sidekick_alvie_blink.png` | Alvie with his eyes closed | `sidekick_alvie.png` |
-| `encounter_linda_blink.png` | Linda with her eyes closed | `encounter_linda.png` |
-| `encounter_linda_walk_1.png` … `_4.png` | A 4-frame walk cycle: (1) right fore and left hind legs forward, (2) passing, (3) left fore and right hind legs forward, (4) passing. Head bob and tail swing included. | `encounter_linda.png` |
+| `patty_idle_blink.png` | 538 × 653 | `patty_idle.png` with eyes closed; nothing else changes |
+| `sidekick_alvie_blink.png` | 438 × 534 | `sidekick_alvie.png` with eyes closed |
+| `encounter_linda_blink.png` | 322 × 520 | `encounter_linda.png` with eyes closed |
+| `encounter_linda_walk_1.png` | 322 × 520 | Walk 1: right foreleg and left hind leg forward |
+| `encounter_linda_walk_2.png` | 322 × 520 | Walk 2: passing pose, legs under the body |
+| `encounter_linda_walk_3.png` | 322 × 520 | Walk 3: left foreleg and right hind leg forward |
+| `encounter_linda_walk_4.png` | 322 × 520 | Walk 4: passing pose; head and tail slightly swung |
+| `encounter_linda_graze.png` | 322 × 520 | Standing, head lowered to the grass (shown while she chews; same feet position as `encounter_linda.png`) |
 
-The walk frames are timed by the distance Linda walks, so her legs never skate. They're used while she walks; blinks are used when she stands still.
+Blinks play every 2.5–6 seconds, with an occasional double blink. Linda's walk frames advance with the distance she covers, so her legs never skate.
 
-**Needs a little code once the art exists** (each is about an hour of work):
+### B. Need about an hour of code each once the art exists
 
-| What | Files | Why |
+| What it unlocks | Files | Size (px) |
 |---|---|---|
-| Patty's hair, bandana and coat moving on their own | Patty without them (`patty_idle_body.png`), plus each piece as its own layer at the same canvas size (`patty_hair.png`, `patty_bandana.png`, `patty_coat_tail.png`) | Each piece swings on a spring from its pivot (neck, shoulders, waist) |
-| Patty's facial expressions | `patty_face_grin.png`, `patty_face_squint.png`, `patty_face_shock.png`: just the face area, same canvas | Swapped on events: streaks, near-death, the boss |
-| Alvie's ears, tail and eyes | Alvie without ears, tail or pupils, plus `alvie_ear_left.png`, `alvie_ear_right.png`, `alvie_tail.png`, `alvie_pupil.png` | Ear twitches, tail flicks, eyes following the action |
-| Alvie's poses | `sidekick_alvie_stretch.png`, `sidekick_alvie_sleep.png`, `sidekick_alvie_startled.png` | Real poses instead of scaling the sitting one |
-| Linda's head turn, ears, tail and jaw | `encounter_linda_look.png` (head turned to camera), plus `linda_tail.png` and `linda_jaw.png` layers | A true head turn, tail swish, chewing |
-| Burger toppings that move separately | Per burger: `burger_classic_bun_top.png`, `_patty.png`, `_cheese.png`, `_lettuce.png`, `_bun_bottom.png` | Toppings wobble and fly apart on impact |
-| Foil that moves and tears | `burger_foil_flap_1.png`, `_2.png` (a loose corner), plus a 3-frame tear: `burger_foil_tear_1.png` … `_3.png` | The foil flutters, then rips in stages |
-| Pickle tongue | `burger_taunt_1.png` … `_3.png` (tongue in, halfway, all the way out) | An expressive taunt instead of a pop |
-| Parallax | Separate sky, far mesas, mid ground and road layers for each backdrop | Depth when the camera moves |
-| The pony breathing and swishing | `mount_pony_tail.png` (tail as its own layer, same canvas) and `mount_pony_blink.png` | A tail swish and blinks. Today it only breathes and shifts its weight. |
-| The customer walking | `boss_angry_customer_walk_1.png`, `_2.png` (alternate steps, same canvas and feet line) | A real stride instead of a hop and lean |
-| A wilted salad | `hazard_soggy_salad_wilted.png` (the same salad, collapsed) | Its shot-down moment as drawn art; today it sags at most 12% in code |
+| Patty's hair, bandana and coat moving on their own | `patty_idle_body.png` (Patty without them), `patty_hair.png`, `patty_bandana.png`, `patty_coat_tail.png` | 538 × 653 each |
+| Patty's expressions (streaks, near-death, the boss) | `patty_face_grin.png`, `patty_face_squint.png`, `patty_face_shock.png` (face area only) | 538 × 653 each |
+| Alvie's ears, tail and eyes | `sidekick_alvie_body.png` (no ears, tail or pupils), `alvie_ear_left.png`, `alvie_ear_right.png`, `alvie_tail.png`, `alvie_pupil.png` | 438 × 534 each (the pupil can be 64 × 64) |
+| Alvie's real cat poses | `sidekick_alvie_stretch.png`, `sidekick_alvie_sleep.png`, `sidekick_alvie_startled.png` | 438 × 534 each |
+| Linda's head turn, tail and jaw | `encounter_linda_look.png` (head turned to camera), `linda_tail.png`, `linda_jaw.png` | 322 × 520 each |
+| The pony's tail and blink | `mount_pony_tail.png`, `mount_pony_blink.png` | 613 × 575 each |
+| The customer's stride | `boss_angry_customer_walk_1.png`, `boss_angry_customer_walk_2.png` | 603 × 691 each |
+| A drawn wilt for a shot salad | `hazard_soggy_salad_wilted.png` | 691 × 460 |
+| Toppings flying apart on impact | `burger_classic_bun_top.png`, `_patty.png`, `_cheese.png`, `_lettuce.png`, `_bun_bottom.png` | 474 × 420 each |
+| Foil fluttering, then tearing in stages | `burger_foil_flap_1.png`, `burger_foil_flap_2.png`, `burger_foil_tear_1.png` … `_3.png` | 337 × 258 each |
+| An expressive pickle taunt | `burger_taunt_1.png` … `burger_taunt_3.png` (tongue in, halfway, all the way out) | 342 × 246 each |
+| Parallax depth | For each backdrop: `_sky.png`, `_far.png`, `_mid.png`, `_road.png` (e.g. `bg_desert_sunset_sky.png`) | 1039 × 2258 each |
 
 ## Done
 

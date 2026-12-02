@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../game/motion.dart';
 import '../game/tuning.dart';
 import '../game/yeehaw_game.dart';
 import 'theme.dart';
@@ -23,6 +24,9 @@ class _DriveThruGambleOverlayState extends State<DriveThruGambleOverlay>
   )..repeat();
   final _rng = math.Random();
 
+  bool _calm(BuildContext context) =>
+      MotionPrefs.reduced || MediaQuery.of(context).disableAnimations;
+
   @override
   void dispose() {
     _crackle.dispose();
@@ -39,7 +43,7 @@ class _DriveThruGambleOverlayState extends State<DriveThruGambleOverlay>
           AnimatedBuilder(
             animation: _crackle,
             builder: (context, child) => Transform.rotate(
-              angle: (_rng.nextDouble() - 0.5) * 0.04,
+              angle: _calm(context) ? 0 : (_rng.nextDouble() - 0.5) * 0.04,
               child: child,
             ),
             child: const ArtImage('drive_thru_speaker', height: 210),
@@ -48,12 +52,18 @@ class _DriveThruGambleOverlayState extends State<DriveThruGambleOverlay>
           AnimatedBuilder(
             animation: _crackle,
             builder: (context, _) {
-              final static = _rng.nextDouble() < 0.12;
+              final calm = _calm(context);
+              final static =
+                  !calm &&
+                  !widget.game.data.reducedFlashing &&
+                  _rng.nextDouble() < 0.12;
               return Transform.translate(
-                offset: Offset(
-                  (_rng.nextDouble() - 0.5) * 4,
-                  (_rng.nextDouble() - 0.5) * 2,
-                ),
+                offset: calm
+                    ? Offset.zero
+                    : Offset(
+                        (_rng.nextDouble() - 0.5) * 4,
+                        (_rng.nextDouble() - 0.5) * 2,
+                      ),
                 child: Opacity(
                   opacity: static ? 0.55 : 1,
                   child: Text(
