@@ -7432,8 +7432,12 @@ class YeehawGame extends FlameGame {
   void _updateShake(double dt) {
     _trauma = math.max(0, _trauma - dt * 2.5); // decaying
     final a = _trauma * 18 * data.screenShakeScale;
-    var dx = rand(-a, a);
-    final dy = rand(-a, a);
+    // Continuous oscillation instead of independent random jumps per frame.
+    // Preserve the existing amplitude envelope and screen-shake setting.
+    var dx = a * (0.65 * math.sin(realTime * 83) +
+        0.35 * math.sin(realTime * 137 + 0.7));
+    final dy = a * (0.7 * math.sin(realTime * 71 + 1.2) +
+        0.3 * math.sin(realTime * 113));
     if (_rhythm > 0) {
       _rhythm = math.max(0, _rhythm - dt);
       dx +=
@@ -7672,7 +7676,7 @@ class YeehawGame extends FlameGame {
           1 +
           0.28 *
               data.screenShakeScale *
-              Curves.easeOut.transform(z.clamp(0.0, 1.0));
+              Curves.easeInOutCubic.transform(z.clamp(0.0, 1.0));
       canvas.translate(_killCamAt.dx, _killCamAt.dy);
       canvas.scale(zoom);
       canvas.translate(-_killCamAt.dx, -_killCamAt.dy);
