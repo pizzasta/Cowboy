@@ -165,6 +165,27 @@ void main() {
     expect(game.aimSaves, 0);
   });
 
+  testWidgets('a second thumb fires while the first is still down', (
+    tester,
+  ) async {
+    // Alternating thumbs overlap constantly; the overlapping tap must count.
+    final game = await playing(tester);
+    final a = game.debugPlace(TargetKind.classic, const Offset(110, 380));
+    final b = game.debugPlace(TargetKind.classic, const Offset(290, 380));
+    game.pointerDown(Offset(a.x, a.y), pointer: 1); // left thumb, held
+    expect(a.dead, isTrue);
+    cool(game, 0.2);
+    game.pointerDown(Offset(b.x, b.y), pointer: 2); // right thumb
+    expect(b.dead, isTrue);
+    game.pointerUp(Offset(b.x, b.y), pointer: 2);
+    game.pointerUp(Offset(a.x, a.y), pointer: 1);
+    // And the first thumb still works normally afterwards.
+    cool(game, 0.2);
+    final c = game.debugPlace(TargetKind.classic, const Offset(200, 380));
+    tap(game, Offset(c.x, c.y));
+    expect(c.dead, isTrue);
+  });
+
   testWidgets('taps do nothing while paused, and play resumes cleanly', (
     tester,
   ) async {

@@ -5183,8 +5183,15 @@ class YeehawGame extends FlameGame {
   void pointerDown(Offset p, {int? pointer}) {
     if (_backgrounded) return;
     if (pointer != null) {
-      if (_activePointer != null) return;
-      _activePointer = pointer;
+      if (_activePointer != null) {
+        // A second finger while the first is still down: alternating
+        // thumbs overlap all the time, so it fires like any other tap.
+        // With ranch on the lens one finger owns the gesture (scrub vs
+        // shot), so extra fingers are ignored there, as before.
+        if (ranchGlobs.any((g) => g.opacity > 0.1)) return;
+      } else {
+        _activePointer = pointer;
+      }
     }
     if (_alvieRect.contains(p) && _canPetAlvie) {
       _petAlvie();
