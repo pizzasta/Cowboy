@@ -138,9 +138,12 @@ GaitPose roadGait(
       // Hop shape: quick off the ground, slow over the top, drops hard.
       final hop = math.sin(math.pi * math.pow(cycle, 0.8));
       final landing = landingPulse(cycle, 0.20);
+      // A small delayed rebound after compression, without moving the path.
+      final rebound = math.sin(math.pi *
+          ((cycle - 0.12) / 0.24).clamp(0.0, 1.0));
       return GaitPose(
         lift: hop * 14 * near * m,
-        stretch: 1 - 0.06 * landing * m + 0.02 * hop * m,
+        stretch: 1 - 0.06 * landing * m + (0.02 * hop + 0.012 * rebound) * m,
         tilt: math.sin(cycle * math.pi * 2) * 0.03 * m,
       );
     case TargetKind.boss:
@@ -150,7 +153,7 @@ GaitPose roadGait(
       final landing = landingPulse(cycle, 0.17);
       return GaitPose(
         lift: step * 8 * near * m,
-        stretch: 1 - 0.04 * landing * m,
+        stretch: 1 - 0.05 * landing * m + 0.008 * step * m,
         tilt: math.sin(cycle * math.pi * 2) * 0.025 * m,
       );
     case TargetKind.ninetyNine:
@@ -163,8 +166,8 @@ GaitPose roadGait(
       return GaitPose(
         lift: hop * 7 * near * m,
         stretch: 1 + 0.04 * hop * m -
-            (skip ? 0.0 : 0.04 * math.sin(math.pi * cycle) *
-                landingPulse(cycle, 0.2) * m),
+            (skip ? 0.0 : 0.025 * math.sin(math.pi * cycle) *
+                landingPulse(cycle, 0.28) * m),
         tilt: (_hash(t.floor() * 3 + 1) - 0.5) * 0.2 *
             math.sin(math.pi * cycle) * m,
       );
