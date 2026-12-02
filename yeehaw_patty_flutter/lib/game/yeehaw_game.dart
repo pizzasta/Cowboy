@@ -1708,6 +1708,9 @@ class YeehawGame extends FlameGame {
   /// Everything a run touches, back to factory settings. Used by RIDE AGAIN,
   /// MENU and CASH OUT so nothing leaks from one run into the next.
   void _resetRunState() {
+    _announceQueue.clear();
+    _announceBusy = 0;
+    alvieSays.value = null;
     _lastTipWave = -1;
     _vendingTokens = 0;
     _vendingKills = 0;
@@ -4360,6 +4363,7 @@ class YeehawGame extends FlameGame {
 
   /// Alvie says something, if she isn't on cooldown and has a fresh line.
   void alvieSay(AlvieMoment moment, {bool force = false}) {
+    if (!force && (_intercomTimer > 0 || _alvieLineT > 0 || _announceBusy > 0)) return;
     final line = alvie.say(
       moment,
       realTime,
@@ -5689,7 +5693,7 @@ class YeehawGame extends FlameGame {
 
   void _updateAnnouncements(double dt) {
     if (_announceBusy > 0) _announceBusy -= dt;
-    if (_announceBusy <= 0 && _announceQueue.isNotEmpty) {
+    if (_announceBusy <= 0 && _intercomTimer <= 0 && _announceQueue.isNotEmpty) {
       final (t, sub) = _announceQueue.removeAt(0);
       _announce(t, sub);
     }
@@ -5699,8 +5703,9 @@ class YeehawGame extends FlameGame {
     if (state == GameState.title) {
       toast.value = '$title\n$subtitle';
       _toastTimer = 3;
-    } else if (_announceBusy > 0) {
-      _announceQueue.add((title, subtitle));
+    } else if (_announceBusy > 0 || _intercomTimer > 0) {
+      final entry = (title, subtitle);
+      if (!_announceQueue.contains(entry)) _announceQueue.add(entry);
     } else {
       _announceBusy = 2.3;
       banners.add(
