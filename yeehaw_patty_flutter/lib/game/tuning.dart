@@ -1,0 +1,144 @@
+// Every gameplay number in one place, so the game can be re-tuned without
+// hunting through the code.
+
+class Tuning {
+  Tuning._();
+
+  // Run basics
+  static const int startingLives = 3;
+  static const double waveLength =
+      22; // seconds of regular play before each boss wave
+  static const double bossWarning = 2.6;
+  static const int bossHp = 15;
+  static const int maxTargets = 9;
+  static const double touchSlop = 22; // thumb forgiveness, in logical pixels
+
+  // HIGH NOON
+  static const int highNoonStreak = 10;
+  static const double highNoonDuration = 5;
+  static const double highNoonTimeScale = 0.35;
+
+  // Hot Sauce Hallucination (FEVER-DREAM)
+  static const double feverDuration = 7;
+  static const int feverMultiplier = 5;
+  static const double feverSwirl = 46;
+
+  // Background art alignment (fractions of bg_desert_sunset)
+  static const double placeholderHorizonFromTop = 0.42;
+  static const double placeholderRoadVanishX = 0.5;
+
+  /// Revolver tip inside patty_shoot: x from center (+ = right), y up from her feet (0..1).
+  static const double muzzleX = 0.36;
+  static const double muzzleY = 0.86;
+
+  // Clog heat meter (shake to unclog)
+  static const double heatCoolPerSecond = 0.20;
+  static const double heatCoolDelay = 0.6;
+  static const int shakesToUnclog = 5;
+  static const int tapsToUnclog = 4; // No-Shake Mode
+  static const double shakeThreshold =
+      14; // m/s² of user acceleration: firm, not violent
+  static const double shakeTapValue =
+      0.06; // taps help a tiny bit even in shake mode
+
+  // Ranch on the lens
+  static const double ranchSafeProgress = 0.5;
+  static const double ranchScrubEffort = 2.2;
+
+  // Broken ice cream machine
+  static const double iceCreamChancePerWave = 0.15;
+  static const int iceCreamFromWave = 6;
+  static const int unplugTaps = 5;
+  static const double freezeSeconds = 1.5;
+  static const double machineMaxLife = 15;
+
+  // The Angry Customer
+  static const int customerThrows = 14;
+  static const int complaintsPerHat = 4;
+  static const int customerPenalty = 100;
+  static const int customerBaseGold = 20;
+  static const int customerCalmBonusGold = 30;
+
+  // Drive-thru speaker gamble
+  static const int supersizeGold = 3;
+  static const double supersizePace = 1.15;
+
+  /// Spawn-interval multiplier while supersized (0.7 = ~1.4x the burgers).
+  /// Tuned with the human-like bot: 0.5 + 1.35x pace made YES nearly fatal.
+  static const double supersizeSpawn = 0.7;
+  static const int revengeSalads = 6;
+
+  // Chaos guardrails
+  static const double hazardCooldown =
+      6; // seconds between clog / ranch splat / ice cream machine
+  static const double saladGap =
+      60; // min px between a salad and any burger at spawn
+
+  // Achievements
+  static const int noSaladsBadgeScore = 300;
+
+  // 5-star polish pack
+  static const int lowBatteryPercent = 15;
+  static const double lowBatteryGold = 1.5;
+  static const int alviePetsForSecret = 10;
+  static const int alvieSecretGold = 10;
+  static const int ratePromptAfterRuns = 4;
+  static const int lettuceWigSalads = 5;
+  static const int paperCrownWaves = 3;
+
+  // Burger mechanics
+  /// Pickle Taunt: how long a classic burger taunts at the top of its arc (s).
+  static const double tauntWindow = 0.9;
+
+  /// Upward speed (px/s) below which a rising burger starts its taunt.
+  static const double tauntApexSpeed = 60;
+
+  /// Burgers drift in slow motion while taunting (1 = normal speed).
+  static const double tauntHang = 0.35;
+  static const int pettyCritMultiplier = 2;
+  static const int pettyCritGold = 3;
+
+  /// Slider Stampede box: first wave, base spawn chance, sliders inside.
+  static const int sliderBoxFromWave = 5;
+  static const double sliderBoxChance = 0.04;
+
+  /// Mini sliders hang by the box for this long, then launch one at a time.
+  static const double sliderHang = 0.7;
+  static const double sliderStagger = 0.4;
+  static const int slidersPerBox = 3;
+
+  /// The 99¢ Special: spawn chance (Wave 2+) and bonus Greasy Gold.
+  static const double ninetyNineChance = 0.05;
+  static const int ninetyNineGold = 4;
+
+  /// Cap on every gold multiplier combined (sustainable economy).
+  static const double maxGoldMultiplier = 5;
+
+  // Alvie
+  static const double alvieLineCooldown = 6; // seconds between her lines
+  static const double alvieLineDuration = 2.6;
+  static const double alvieSpareHatChance = 0.5; // once per run, at 1 hat
+
+  // Interactive props
+  static const double barrelBlastRadius = 0.22; // of screen width
+  static const double oshaBlastScale = 1.4;
+
+  // Secret endings
+  static const int healthyEndingSalads =
+      3; // salads in ONE run -> "Healthy Choices"
+  static const int alvieEndingPets =
+      10; // pets during the run that clears Wave 10 -> "Alvie Takes Over"
+
+  /// Where hats sit on Patty: the top of her cowboy hat, as fractions of her sprite.
+  static const double hatCenterX = 0.5; // 0 = left edge, 1 = right edge
+  static const double hatTopY = 0.07; // 0 = top of sprite
+
+  /// Alvie's eyes inside sidekick_alvie (for the secret sunglasses), as fractions of the sprite.
+  static const double alvieLeftEyeX = 0.30;
+  static const double alvieRightEyeX = 0.45;
+  static const double alvieEyesY = 0.16;
+
+  /// Where Alvie's secret-ending crown sits on her hat, as fractions of her sprite.
+  static const double alvieCrownX = 0.33;
+  static const double alvieCrownY = 0.05;
+}

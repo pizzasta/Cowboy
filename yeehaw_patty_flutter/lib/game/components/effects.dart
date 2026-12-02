@@ -1,0 +1,467 @@
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:flutter/painting.dart';
+
+import 'game_text.dart';
+
+final _rng = math.Random();
+double rand(double a, double b) => a + _rng.nextDouble() * (b - a);
+
+/// Flying lettuce, pickles, cheese, crumbs and sparks, with gravity.
+class Debris {
+  Debris(
+    this.image,
+    this.x,
+    this.y,
+    this.size, {
+    this.tint,
+    required double speedMin,
+    required double speedMax,
+    double? life,
+    double angleMin = 0.1 * math.pi,
+    double angleMax = 0.9 * math.pi,
+    this.bounceY,
+    this.onBounce,
+  }) : life = life ?? rand(0.8, 1.3),
+       rotation = rand(0, math.pi * 2),
+       spin = rand(-10, 10) {
+    final angle = rand(angleMin, angleMax);
+    final speed = rand(speedMin, speedMax);
+    vx = math.cos(angle) * speed;
+    vy = -math.sin(angle) * speed; // screen y goes down
+  }
+
+  final ui.Image image;
+  double x, y;
+  final double size;
+  final Color? tint;
+  double vx = 0, vy = 0, rotation, spin, life;
+
+  /// Optional "ground" line: bounces off it (shell casings).
+  final double? bounceY;
+  final void Function(double x, double y)? onBounce;
+  int _bounces = 0;
+
+  bool update(double dt) {
+    life -= dt;
+    vy += 1100 * dt;
+    x += vx * dt;
+    y += vy * dt;
+    rotation += spin * dt;
+    if (bounceY != null && y > bounceY! && vy > 0 && _bounces < 3) {
+      y = bounceY!;
+      vy *= -0.42;
+      vx *= 0.6;
+      spin *= 0.5;
+      _bounces++;
+      onBounce?.call(x, y);
+    }
+    return life > 0;
+  }
+
+  void render(Canvas canvas) {
+    final alpha = (life / 0.35).clamp(0.0, 1.0);
+    final h = size * image.height / image.width;
+    canvas.save();
+    canvas.translate(x, y);
+    canvas.rotate(rotation);
+    final paint = Paint()..color = Color.fromRGBO(255, 255, 255, alpha);
+    if (tint != null) {
+      paint.colorFilter = ColorFilter.mode(
+        tint!.withValues(alpha: 0.85),
+        BlendMode.srcATop,
+      );
+    }
+    canvas.drawImageRect(
+      image,
+      Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+      Rect.fromCenter(center: Offset.zero, width: size, height: h),
+      paint,
+    );
+    canvas.restore();
+  }
+}
+
+/// A condiment decal that pops onto the scene and fades.
+class Splat {
+  Splat(
+    this.image,
+    this.x,
+    this.y,
+    this.size, {
+    this.tint,
+    this.additive = false,
+  }) : rotation = rand(0, math.pi * 2);
+  final ui.Image image;
+  final double x, y, size, rotation;
+  final Color? tint;
+  final bool additive;
+  double age = 0;
+
+  bool update(double dt) {
+    age += dt;
+    return age < 1.2; // gone after ~1.2s
+  }
+
+  void render(Canvas canvas) {
+    final grow = (age / 0.07).clamp(0.0, 1.0);
+    final scale = 0.35 + 0.65 * grow;
+    final alpha = age < 0.6
+        ? 0.92
+        : (0.92 * (1 - (age - 0.6) / 0.6)).clamp(0.0, 1.0);
+    final s = size * scale;
+    canvas.save();
+    canvas.translate(x, y);
+    canvas.rotate(rotation);
+    final paint = Paint()..color = Color.fromRGBO(255, 255, 255, alpha);
+    if (tint != null) {
+      paint.colorFilter = ColorFilter.mode(
+        tint!.withValues(alpha: 0.85),
+        BlendMode.srcATop,
+      );
+    }
+    if (additive) paint.blendMode = BlendMode.plus;
+    canvas.drawImageRect(
+      image,
+      Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+      Rect.fromCenter(
+        center: Offset.zero,
+        width: s,
+        height: s * image.height / image.width,
+      ),
+      paint,
+    );
+    canvas.restore();
+  }
+}
+
+/// "+10", "CRACKED", "DENIED." floating up and fading.
+class Popup {
+  Popup(
+    this.text,
+    this.x,
+    this.y, {
+    this.color = const Color(0xFFFFFFFF),
+    this.size = 24,
+    this.font = GameText.western,
+  });
+  final String text;
+  final double x, y, size;
+  final Color color;
+  final String font;
+  double age = 0;
+
+  bool update(double dt) {
+    age += dt;
+    return age < 0.8;
+  }
+
+  void render(Canvas canvas) {
+    final pop = age < 0.1 ? 0.6 + 4.8 * age : 1.0;
+    final opacity = age < 0.45
+        ? 1.0
+        : (1 - (age - 0.45) / 0.35).clamp(0.0, 1.0);
+    canvas.save();
+    canvas.translate(x, y - 80 * age);
+    canvas.scale(pop);
+    GameText.draw(
+      canvas,
+      text,
+      Offset.zero,
+      size: size,
+      color: color,
+      font: font,
+      opacity: opacity,
+    );
+    canvas.restore();
+  }
+}
+
+/// Big centered banners ("HIGH NOON", "REALLY? A SALAD?").
+class GameBanner {
+  GameBanner(
+    this.title, {
+    this.subtitle,
+    this.duration = 1.6,
+    this.color = const Color(0xFFFFFFFF),
+    this.size = 44,
+    this.font = GameText.western,
+    this.band,
+    this.blink = false,
+    this.yFraction = 0.4,
+  });
+  final String title;
+  final String? subtitle;
+  final double duration, size, yFraction;
+  final Color color;
+  final Color? band;
+  final String font;
+  final bool blink;
+  double age = 0;
+
+  /// Extra vertical offset (fraction of screen height) so this banner never
+  /// lands on top of one already showing. Set once, when it first appears.
+  double shift = 0;
+  bool placed = false;
+  double get y => yFraction + shift;
+
+  bool update(double dt) {
+    age += dt;
+    return age < duration + 0.25;
+  }
+
+  void render(Canvas canvas, Size screen) {
+    var opacity = age < 0.15
+        ? age / 0.15
+        : (age > duration ? (1 - (age - duration) / 0.25) : 1.0);
+    if (blink) {
+      opacity *= 0.35 + 0.65 * (0.5 + 0.5 * math.cos(age * math.pi * 2 / 0.36));
+    }
+    opacity = opacity.clamp(0.0, 1.0);
+    final scale = age < 0.15 ? 0.7 + 2 * age : 1.0;
+    final center = Offset(screen.width / 2, screen.height * y);
+    if (band != null) {
+      final lines = '\n'.allMatches(title).length + 1;
+      final h = size * 1.3 * lines + (subtitle == null ? 40 : 76);
+      canvas.drawRect(
+        Rect.fromCenter(
+          center: center + Offset(0, subtitle == null ? 0 : 12),
+          width: screen.width,
+          height: h,
+        ),
+        Paint()..color = band!.withValues(alpha: 0.88 * opacity),
+      );
+    }
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.scale(scale);
+    GameText.draw(
+      canvas,
+      title,
+      Offset(0, subtitle == null ? 0 : -14),
+      size: size,
+      color: color,
+      font: font,
+      opacity: opacity,
+      maxWidth: screen.width - 32,
+    );
+    if (subtitle != null) {
+      final lines = '\n'.allMatches(title).length + 1;
+      GameText.draw(
+        canvas,
+        subtitle!,
+        Offset(0, size * 0.6 * lines + 12),
+        size: 17,
+        font: GameText.deadpan,
+        opacity: opacity,
+        maxWidth: screen.width - 32,
+      );
+    }
+    canvas.restore();
+  }
+}
+
+class Tracer {
+  Tracer(
+    this.from,
+    this.to,
+    this.color,
+    this.width, {
+    this.sag = 0,
+    this.life = 0.09,
+  });
+  final Offset from, to;
+  final Color color;
+  final double width;
+
+  /// Gravity droop (the Mustard Repeater's messy squeeze-bottle arcs).
+  final double sag;
+  final double life;
+  double age = 0;
+  bool update(double dt) => (age += dt) < life;
+  void render(Canvas canvas) {
+    final paint = Paint()
+      ..color = color.withValues(alpha: 0.85 * (1 - age / life))
+      ..strokeWidth = width
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+    if (sag == 0) {
+      canvas.drawLine(from, to, paint);
+      return;
+    }
+    final mid = Offset(
+      (from.dx + to.dx) / 2,
+      (from.dy + to.dy) / 2 + sag * (1 + age * 6),
+    );
+    canvas.drawPath(
+      Path()
+        ..moveTo(from.dx, from.dy)
+        ..quadraticBezierTo(mid.dx, mid.dy, to.dx, to.dy),
+      paint,
+    );
+  }
+}
+
+/// A sauce stain on the scenery: it slides down, stretches into a drip and
+/// fades over ~10 seconds.
+class Stain {
+  Stain(this.image, this.x, this.y, this.size, this.color)
+    : rotation = rand(0, math.pi * 2);
+  final ui.Image image;
+  final double x, y, size, rotation;
+  final Color color;
+  double age = 0;
+  static const lifetime = 10.0;
+
+  bool update(double dt) => (age += dt) < lifetime;
+
+  void render(Canvas canvas) {
+    final t = (age / lifetime).clamp(0.0, 1.0);
+    final alpha = (t < 0.7 ? 0.75 : 0.75 * (1 - (t - 0.7) / 0.3)).clamp(
+      0.0,
+      1.0,
+    );
+    final slide = 34 * t;
+    final drip = size * 0.9 * math.min(1, age / 4);
+    canvas.drawLine(
+      Offset(x, y),
+      Offset(x, y + slide + drip),
+      Paint()
+        ..color = color.withValues(alpha: alpha * 0.85)
+        ..strokeWidth = size * 0.09
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.save();
+    canvas.translate(x, y + slide);
+    canvas.rotate(rotation);
+    canvas.scale(1, 1 + 0.35 * t);
+    canvas.drawImageRect(
+      image,
+      Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+      Rect.fromCenter(
+        center: Offset.zero,
+        width: size,
+        height: size * image.height / image.width,
+      ),
+      Paint()..color = Color.fromRGBO(255, 255, 255, alpha),
+    );
+    canvas.restore();
+  }
+}
+
+/// Wind-blown litter (receipts, loose fries, paper bags) tumbling across the road.
+class Scrap {
+  Scrap(this.image, this.x, this.y, this.size, this.vx) : phase = rand(0, 6);
+  final ui.Image image;
+  double x, y;
+  final double size, vx, phase;
+  double age = 0, rotation = 0;
+
+  bool update(double dt, double screenW) {
+    age += dt;
+    x += vx * dt * (0.8 + 0.4 * math.sin(age * 3 + phase).abs());
+    rotation += vx.sign * dt * 4;
+    return x > -size * 2 && x < screenW + size * 2;
+  }
+
+  void render(Canvas canvas) {
+    final hop = math.sin(age * 6 + phase).abs() * 10;
+    canvas.save();
+    canvas.translate(x, y - hop);
+    canvas.rotate(rotation);
+    canvas.drawImageRect(
+      image,
+      Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+      Rect.fromCenter(
+        center: Offset.zero,
+        width: size,
+        height: size * image.height / image.width,
+      ),
+      Paint()..color = const Color(0xE6FFFFFF),
+    );
+    canvas.restore();
+  }
+}
+
+/// A lost life: the hat flies off Patty's head to its HUD slot, gets bitten,
+/// and crumbles to dust.
+class HatFlight {
+  HatFlight(this.from, this.to);
+  final Offset from, to;
+  double age = 0;
+  static const flight = 0.6, chomp = 0.35;
+  bool get landed => age >= flight;
+  bool update(double dt) => (age += dt) < flight + chomp;
+}
+
+class MuzzleFlash {
+  MuzzleFlash(this.image, this.at, this.size, this.color)
+    : rotation = rand(0, math.pi * 2);
+  final ui.Image image;
+  final Offset at;
+  final double size, rotation;
+  final Color color;
+  double age = 0;
+  bool update(double dt) => (age += dt) < 0.09;
+  void render(Canvas canvas) {
+    final t = age / 0.09;
+    final s = size * (0.5 + 0.65 * t);
+    canvas.save();
+    canvas.translate(at.dx, at.dy);
+    canvas.rotate(rotation);
+    canvas.drawImageRect(
+      image,
+      Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+      Rect.fromCenter(center: Offset.zero, width: s, height: s),
+      Paint()
+        ..blendMode = BlendMode.plus
+        ..colorFilter = ColorFilter.mode(
+          color.withValues(alpha: (1 - t).clamp(0.0, 1.0)),
+          BlendMode.modulate,
+        ),
+    );
+    canvas.restore();
+  }
+}
+
+/// A glob of ranch on the camera lens. Scrubbing lowers its opacity and
+/// leaves translucent smudge streaks behind.
+class RanchGlob {
+  RanchGlob(this.x, this.y, this.size) : rotation = rand(0, math.pi * 2);
+  final double x, y, size, rotation;
+  double opacity = 0.97;
+  double age = 0;
+  bool wiped = false;
+  bool contains(Offset p) => (p - Offset(x, y)).distance < size * 0.42;
+}
+
+class Smudge {
+  Smudge(this.from, this.to, this.width);
+  final Offset from, to;
+  final double width;
+  double life = 2.2;
+}
+
+/// Ambient desert dust drifting left to right.
+class Dust {
+  Dust(Size screen, {required this.near}) {
+    reset(screen, initial: true);
+  }
+  final bool near;
+  double x = 0, y = 0, vx = 0, size = 0, alpha = 0;
+
+  void reset(Size screen, {bool initial = false}) {
+    x = initial ? rand(0, screen.width) : -20;
+    y = rand(0, screen.height);
+    vx = near ? rand(60, 120) : rand(15, 55);
+    size = near ? rand(30, 60) : rand(4, 12);
+    alpha = near ? rand(0.05, 0.12) : rand(0.12, 0.4);
+  }
+
+  void update(double dt, Size screen) {
+    x += vx * dt;
+    y += math.sin(x / 40) * 6 * dt;
+    if (x > screen.width + 40) reset(screen);
+  }
+}

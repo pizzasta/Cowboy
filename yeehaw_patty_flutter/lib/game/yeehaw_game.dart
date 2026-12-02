@@ -1,0 +1,7521 @@
+import 'dart:async';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:flutter/widgets.dart' show AppLifecycleState, Curves;
+
+import 'package:flame/game.dart';
+import 'package:flutter/painting.dart';
+import 'package:flutter/services.dart';
+import 'package:battery_plus/battery_plus.dart';
+import 'package:flutter/foundation.dart';
+import 'package:sensors_plus/sensors_plus.dart';
+
+export 'alvie_dialogue.dart';
+export 'daily_special.dart';
+export 'interactive_props.dart';
+export 'linda.dart';
+export 'shift_modifiers.dart';
+export 'ufo.dart';
+export 'game_state.dart';
+
+import 'components/effects.dart';
+import 'components/game_text.dart';
+import 'targets.dart';
+import 'alvie_dialogue.dart';
+import 'daily_special.dart';
+import 'game_data.dart';
+import 'game_state.dart';
+import 'haptics.dart';
+import 'interactive_props.dart';
+import 'linda.dart';
+import 'shift_modifiers.dart';
+import 'sound_manager.dart';
+import 'sprite_loader.dart';
+import 'tuning.dart';
+import 'ufo.dart';
+
+enum WavePart { regular, bossWarning, managersSpecial, angryCustomer, cleared }
+
+enum DeathCause { classic, doubleBacon, boss, salad, customer, unknown }
+
+/// How the story ends. [justice] is the normal Wave 10 ending; the rest are secrets.
+enum Ending {
+  justice('Justice Was Served'),
+  healthy('Healthy Choices'),
+  alvie('Alvie Takes Over'),
+  flawless('Flawless Order');
+
+  const Ending(this.title);
+  final String title;
+}
+
+/// Everything the Death Receipt needs to print.
+class RunSummary {
+  RunSummary({
+    required this.score,
+    required this.gold,
+    required this.highScore,
+    required this.isNewHighScore,
+    required this.epitaph,
+    required this.lines,
+    required this.newBadges,
+    required this.wave,
+    required this.review,
+    required this.reviewer,
+    this.traitor = false,
+  }) : orderNumber = 1000 + math.Random().nextInt(9000),
+       printedAt = DateTime.now();
+
+  final int score;
+  final int gold;
+  final int highScore;
+  final bool isNewHighScore;
+  final String epitaph;
+  final List<ReceiptLine> lines;
+  final List<Badge> newBadges;
+  final int wave;
+  final String review;
+  final String reviewer;
+
+  /// Stamped "TRAITOR TO THE DRIVE-THRU" (the Healthy Choices ending).
+  final bool traitor;
+  final int orderNumber;
+  final DateTime printedAt;
+}
+
+class ReceiptLine {
+  const ReceiptLine(this.item, this.price, {this.fatal = false});
+  final String item;
+  final String price;
+  final bool fatal;
+}
+
+class YeehawGame extends FlameGame {
+  YeehawGame({required this.data});
+
+  final GameData data;
+  final GameArt art = GameArt.instance;
+  final SoundManager sound = SoundManager.instance;
+  final Haptics haptics = Haptics.instance;
+  final math.Random _rng = math.Random();
+
+  // ------------------------------------------------------------------
+  // The broken vending machine. Tokens are EARNED ONLY (1 per 20 burgers):
+  // no purchases, no paid random rewards, nothing that touches real money.
+  // ------------------------------------------------------------------
+  int _vendingTokens = 0;
+  int _vendingKills = 0;
+  int _vendingWave = -1;
+  double _vendingTime = 0;
+  double _vendingJiggle = 0;
+  int _vendingTaps = 0;
+  bool _vendingHatGiven = false; // at most one hat per run: no farming
+  String? _lastVendMsg;
+  static const _vendingStay = 14.0;
+
+  static const _vendMessages = [
+    'OUT OF ORDER.',
+    'TRY AGAIN.',
+    'NO REFUNDS.',
+    'PROCESSING... PROBABLY.',
+    'PLEASE HIT MACHINE AGAIN.',
+    'MANAGEMENT HAS BEEN NOTIFIED.',
+    'YOUR COMPLAINT HAS BEEN IGNORED.',
+    'EXPIRED BUT STILL EDIBLE.',
+  ];
+
+  bool get _vendingShowing =>
+      _vendingTime > 0 && _inAction && wavePart == WavePart.regular;
+
+  /// Roadside, right of the road, in front of the scenery and clear of Patty.
+  Rect get _vendingRect {
+    final img = art['encounter_vending'];
+    final w = math.min(size.x * 0.17, 82.0);
+    final h = w * img.height / img.width;
+    final feet = horizonY + (groundY - horizonY) * 0.62;
+    return Rect.fromLTWH(size.x - w - 10, feet - h, w, h);
+  }
+
+  void _updateVending(double dt) {
+    if (!_inAction || gameOverCountdown != null) return;
+    _vendingJiggle = math.max(0.0, _vendingJiggle - dt);
+    _vendingTime = math.max(0.0, _vendingTime - dt);
+    if (_vendingShowing && _rng.nextDouble() < dt * 0.6) {
+      // An occasional spark from the coin slot.
+      final r = _vendingRect;
+      _spray(
+        'soft_dot',
+        Offset(r.right - r.width * 0.25, r.top + r.height * 0.45),
+        4,
+        size.x * 0.012,
+        60,
+        200,
+        tint: const Color(0xFFFFE27A),
+      );
+      if (_rng.nextDouble() < 0.4) sound.play(Sfx.spark, volume: 0.35);
+    }
+    if (wavePart == WavePart.regular &&
+        wave >= 2 &&
+        wave != _vendingWave &&
+        _vendingTokens > 0 &&
+        waveClock >= 8 &&
+        !_encounterBusy(except: 'vending') &&
+        art.hasCustom('encounter_vending')) {
+      _vendingWave = wave;
+      _vendingTime = _vendingStay;
+      _vendingTaps = 0;
+      _lindaFound(
+        'event.vending',
+        'MECHANICAL FAILURE',
+        'A broken vending machine. Tap it 3 times.',
+      );
+      if (!data.save.handbookDiscoveries.contains('event.vending.seen_tip')) {
+        data.save.discover('event.vending.seen_tip');
+      } else {
+        _announce(
+          'BROKEN VENDING MACHINE',
+          '$_vendingTokens earned token${_vendingTokens == 1 ? '' : 's'}. Tap it 3 times.',
+        );
+      }
+    }
+  }
+
+  String _vendMessage() {
+    var m = _vendMessages[_rng.nextInt(_vendMessages.length)];
+    if (m == _lastVendMsg) {
+      m = _vendMessages[(_vendMessages.indexOf(m) + 1) % _vendMessages.length];
+    }
+    return _lastVendMsg = m;
+  }
+
+  /// Tap 1: it shakes. Tap 2: it rattles and errors. Tap 3: it pays out
+  /// (and eats one token). Never fires a shot or breaks a combo.
+  bool _tapVending(Offset p) {
+    if (!_vendingShowing || _vendingTokens <= 0) return false;
+    final r = _vendingRect;
+    if (!r.inflate(6).contains(p)) return false;
+    _vendingJiggle = 0.3;
+    haptics.tap();
+    _vendingTaps++;
+    if (_vendingTaps < 3) {
+      sound.play(
+        _vendingTaps == 1 ? Sfx.metalHit : Sfx.vendRattle,
+        volume: 0.8,
+      );
+      popups.add(
+        Popup(
+          _vendMessage(),
+          r.center.dx - 20,
+          r.top - 8,
+          size: 12,
+          font: GameText.deadpan,
+          color: _vendingTaps == 2
+              ? const Color(0xFFFF6B4D)
+              : const Color(0xFFFFFFFF),
+        ),
+      );
+      return true;
+    }
+    _vendingTokens--;
+    _vendingTaps = 0;
+    if (_vendingTokens <= 0) _vendingTime = 0; // out of tokens: it fades away
+    sound.play(Sfx.vending);
+    haptics.success();
+    _vendingReward(Offset(r.center.dx, r.top));
+    return true;
+  }
+
+  void _vendingReward(Offset at) {
+    _lindaFound(
+      'award.percussive_maintenance',
+      'PERCUSSIVE MAINTENANCE',
+      'It actually worked.',
+    );
+    final uses = data.save.getInt('yp.vendingUses') + 1;
+    data.save.setInt('yp.vendingUses', uses);
+    if (uses >= 10) {
+      _lindaFound(
+        'award.loyal_customer',
+        'LOYAL CUSTOMER',
+        '10 trips to a broken machine.',
+      );
+    }
+    if (_rng.nextDouble() < 0.5) alvieSay(AlvieMoment.vending, force: true);
+    final hatOk =
+        !_vendingHatGiven && !_mod(ShiftModifier.noRefunds) && lives < maxLives;
+    final roll = _rng.nextDouble();
+    if (roll < 0.05) {
+      _addScore(100, 60, at);
+      _lindaFound(
+        'award.jackpot_justice',
+        'JACKPOT JUSTICE',
+        'The rare jackpot.',
+      );
+      _announce('JACKPOT!', '60 base Greasy Gold. Do not tell Linda.');
+    } else if (roll < 0.17 && hatOk) {
+      _vendingHatGiven = true;
+      lives++;
+      _announce('A SPARE HAT?', 'Apparently it sells hats now.');
+    } else if (roll < 0.32) {
+      // Temporary power-up: High Noon in a can.
+      streak = Tuning.highNoonStreak;
+      _checkHighNoon();
+      _announce('HIGH NOON IN A CAN', 'Expired. Still works.');
+    } else if (roll < 0.47) {
+      data.save.discover('vending.expired_coupon');
+      _lindaFound(
+        'award.questionable_purchase',
+        'QUESTIONABLE PURCHASE',
+        'An expired coupon.',
+      );
+      _addScore(20, 5, at);
+      _announce('EXPIRED COUPON', '"10% off nothing." +5 gold');
+    } else if (roll < 0.58) {
+      data.save.discover('vending.mystery_receipt');
+      _addScore(20, 5, at);
+      _announce('CLASSIFIED RECEIPT', 'Supplier name: [REDACTED]. +5 gold');
+    } else if (roll < 0.66) {
+      final left = Collectible.values
+          .where((c) => !data.save.handbookDiscoveries.contains(c.saveId))
+          .toList();
+      if (left.isNotEmpty) {
+        final c = left[_rng.nextInt(left.length)];
+        data.save.discover(c.saveId);
+        _announce('MYSTERY COLLECTIBLE', c.title);
+      } else {
+        _addScore(30, 10, at);
+        _announce('MYSTERY SNACK', 'Crunchy Cactus Spikes. +10 gold');
+      }
+    } else {
+      final g = 8 + _rng.nextInt(10);
+      _addScore(30, g, at);
+      _announce('EXACT CHANGE ONLY', 'It gave you $g base gold anyway.');
+    }
+  }
+
+  void _drawVending(Canvas canvas) {
+    if (!_vendingShowing || !art.hasCustom('encounter_vending')) return;
+    final base = _vendingRect;
+    final fadeIn = ((_vendingStay - _vendingTime) / 0.4).clamp(0.0, 1.0);
+    final fadeOut = (_vendingTime / 0.6).clamp(0.0, 1.0);
+    final a = math.min(fadeIn, fadeOut);
+    final hum = math.sin(realTime * 30) * 0.6; // it hums
+    final r = base.shift(
+      Offset(math.sin(realTime * 80) * _vendingJiggle * 10 + hum, 0),
+    );
+    _drawImage(canvas, art['encounter_vending'], r, opacity: a);
+    // Flickering cabinet light behind the glass.
+    final flicker =
+        (!data.reducedFlashing &&
+            (math.sin(realTime * 17) > 0.6 || math.sin(realTime * 5.3) > 0.95))
+        ? 0.0
+        : 1.0;
+    canvas.drawRect(
+      Rect.fromLTWH(
+        r.left + r.width * 0.12,
+        r.top + r.height * 0.16,
+        r.width * 0.5,
+        r.height * 0.55,
+      ),
+      Paint()
+        ..color = Color.fromRGBO(255, 245, 200, 0.12 * flicker * a)
+        ..blendMode = BlendMode.screen,
+    );
+    // Token badge
+    final badge = Rect.fromCenter(
+      center: Offset(r.center.dx, r.top - 12),
+      width: 74,
+      height: 18,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(badge, const Radius.circular(9)),
+      Paint()..color = Color.fromRGBO(30, 20, 12, 0.85 * a),
+    );
+    GameText.draw(
+      canvas,
+      'TOKENS: $_vendingTokens',
+      badge.center,
+      size: 10,
+      color: Color.fromRGBO(255, 214, 120, a),
+      font: GameText.deadpan,
+    );
+    if (_vendingTaps > 0) {
+      GameText.draw(
+        canvas,
+        '${3 - _vendingTaps} MORE',
+        Offset(r.center.dx, r.bottom + 10),
+        size: 10,
+        color: Color.fromRGBO(255, 255, 255, a),
+        font: GameText.deadpan,
+      );
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // The UFO abduction (rare, harmless; see ufo.dart)
+  // ------------------------------------------------------------------
+  UfoEncounter? _ufo;
+  Target? _ufoVictim;
+  double _ufoVictimY = 0;
+
+  /// Only one rare thing at a time: no UFO + vending + rare event pile-ups.
+  bool _encounterBusy({String except = ''}) =>
+      (except != 'vending' && _vendingShowing) ||
+      (except != 'rare' && _rareKind != 0) ||
+      _ufo != null;
+
+  bool _startUfo({bool lindaOnly = false}) {
+    if (!art.hasCustom('encounter_ufo')) return false;
+    final variant = lindaOnly
+        ? UfoVariant.linda
+        : UfoEncounter.pick(_rng, lindaVisible: false);
+    double stopX;
+    if (variant == UfoVariant.linda) {
+      if (!linda.visible) return false;
+      stopX = linda.x;
+    } else {
+      final ok = targets
+          .where(
+            (t) =>
+                !t.dead &&
+                t.kind == TargetKind.classic &&
+                t.y > size.y * 0.2 &&
+                t.y < size.y * 0.78 &&
+                t.x > size.x * 0.15 &&
+                t.x < size.x * 0.85,
+          )
+          .toList();
+      if (ok.isEmpty) return false;
+      _ufoVictim = ok[_rng.nextInt(ok.length)]
+        ..freeze = 999; // held by the beam
+      _ufoVictimY = _ufoVictim!.y;
+      stopX = _ufoVictim!.x;
+    }
+    _ufo = UfoEncounter(
+      variant: variant,
+      fromLeft: stopX > size.x / 2,
+      stopX: stopX,
+      hoverY: _hudTop + size.y * 0.13,
+      screenW: size.x,
+      upsideDown: isFever,
+    );
+    sound.play(Sfx.ufo, volume: 0.7);
+    return true;
+  }
+
+  void _updateUfo(double dt) {
+    final u = _ufo;
+    if (u == null) return;
+    final entered = u.update(dt);
+    final v = _ufoVictim;
+    if (u.beamOn && v != null && !v.dead) {
+      v.x += (u.x - v.x) * math.min(1, dt * 3);
+      final top = u.y + 30;
+      v.y = _ufoVictimY + (top - _ufoVictimY) * u.lift;
+      v.rotation = math.sin(u.age * 22) * 0.35; // panicking
+      if (_rng.nextDouble() < dt * 2) {
+        popups.add(
+          Popup(
+            u.variant == UfoVariant.refuses ? 'NOPE!' : '!!',
+            v.x + 20,
+            v.y - 26,
+            size: 14,
+            color: const Color(0xFFB8FF9A),
+          ),
+        );
+      }
+    }
+    if (entered == UfoPhase.beam) {
+      sound.play(Sfx.tractorBeam, volume: 0.7);
+      _lindaFound(
+        'event.ufo',
+        'FIRST CONTACT',
+        'Something is abducting the menu.',
+      );
+      if (u.upsideDown) {
+        _lindaFound(
+          'event.ufo.fever',
+          'UNIDENTIFIED FRYING OBJECT',
+          'Upside down. In a fever dream.',
+        );
+      }
+      if (u.variant == UfoVariant.linda) {
+        _lindaFound(
+          'event.ufo.linda',
+          'UDDER SPACE',
+          'They tried to take Linda.',
+        );
+      } else if (u.variant != UfoVariant.abduct) {
+        _lindaFound(
+          'event.ufo.variant',
+          'TAKE ME TO YOUR MANAGER',
+          'That burger did NOT cooperate.',
+        );
+      }
+      alvieSay(AlvieMoment.ufo, force: true);
+      if (linda.visible &&
+          u.variant != UfoVariant.linda &&
+          _rng.nextDouble() < 0.5) {
+        linda
+          ..line = "I DIDN'T SEE ANYTHING."
+          ..lineT = 2;
+      }
+    }
+    if (entered == UfoPhase.leave) {
+      if (v != null && !v.dead) {
+        if (u.takesVictim) {
+          v.kill(DeathStyle.fade); // beamed up: no points, no penalty
+          popups.add(
+            Popup(
+              'BEAMED UP.',
+              u.x,
+              u.y + 50,
+              size: 15,
+              font: GameText.deadpan,
+            ),
+          );
+        } else {
+          v
+            ..freeze = 0
+            ..rotation = 0;
+          popups.add(
+            Popup(
+              'IT REFUSED.',
+              v.x,
+              v.y - 30,
+              size: 15,
+              font: GameText.deadpan,
+            ),
+          );
+        }
+      }
+      if (u.variant == UfoVariant.linda) {
+        linda
+          ..line = 'THAT IS NOT AN APPROVED SUPPLIER.'
+          ..lineT = 2.2;
+      }
+    }
+    if (u.done) {
+      _ufo = null;
+      _ufoVictim = null;
+      _rareKind = 0;
+      _rareWait = 150 + _rng.nextDouble() * 450;
+    }
+  }
+
+  /// Linda floats a few inches when they try to take her.
+  double get _lindaUfoLift =>
+      (_ufo?.variant == UfoVariant.linda && _ufo!.beamOn)
+      ? _ufo!.lift * 160
+      : 0;
+
+  void _drawUfo(Canvas canvas) {
+    final u = _ufo;
+    if (u == null) return;
+    final img = art['encounter_ufo'];
+    final w = math.min(size.x * 0.42, 220.0);
+    final h = w * img.height / img.width;
+    final c = Offset(u.x, u.y);
+    if (u.beamOn) {
+      final groundAt = u.variant == UfoVariant.linda
+          ? _lindaRect.bottom
+          : (_ufoVictim != null ? _ufoVictimY + 30 : u.y + 200);
+      final top = c.dy + h * 0.3;
+      final k = math.min(1.0, u.t / 0.3); // beam snaps on
+      final flick = data.reducedFlashing
+          ? 1.0
+          : (0.85 + 0.15 * math.sin(u.age * 30));
+      final topW = w * 0.18, botW = w * 0.55;
+      final beam = Path()
+        ..moveTo(c.dx - topW / 2, top)
+        ..lineTo(c.dx + topW / 2, top)
+        ..lineTo(c.dx + botW / 2, top + (groundAt - top) * k)
+        ..lineTo(c.dx - botW / 2, top + (groundAt - top) * k)
+        ..close();
+      canvas.drawPath(
+        beam,
+        Paint()
+          ..shader = ui.Gradient.linear(Offset(0, top), Offset(0, groundAt), [
+            Color.fromRGBO(160, 255, 140, 0.55 * flick),
+            Color.fromRGBO(120, 240, 120, 0.18 * flick),
+          ]),
+      );
+      // Rising rings inside the beam.
+      for (var i = 0; i < 4; i++) {
+        final t = ((u.age * 0.8 + i / 4) % 1);
+        final y = groundAt - (groundAt - top) * t;
+        final bw = topW + (botW - topW) * (1 - t);
+        canvas.drawOval(
+          Rect.fromCenter(center: Offset(c.dx, y), width: bw * 0.8, height: 8),
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.5
+            ..color = Color.fromRGBO(220, 255, 210, 0.5 * (1 - t) * flick),
+        );
+      }
+    }
+    canvas.save();
+    canvas.translate(c.dx, c.dy);
+    if (u.upsideDown) canvas.rotate(math.pi);
+    canvas.rotate(math.sin(u.age * 1.8) * 0.05);
+    _drawImage(
+      canvas,
+      img,
+      Rect.fromCenter(center: Offset.zero, width: w, height: h),
+    );
+    // Blinking rim lights.
+    if (!data.reducedFlashing) {
+      for (var i = 0; i < 5; i++) {
+        final on = ((u.age * 4).floor() + i) % 3 == 0;
+        if (!on) continue;
+        final lx = -w * 0.36 + i * w * 0.18;
+        canvas.drawCircle(
+          Offset(lx, h * 0.05),
+          w * 0.03,
+          Paint()
+            ..color = const Color(0xCC9AF6FF)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+        );
+      }
+    }
+    canvas.restore();
+  }
+
+  double _rareWait = 150;
+  double _rareAge = 0;
+  int _rareKind = 0; // 1 UFO, 2 funeral, 3 golden bun
+  Offset get _rareCenter => Offset(
+    size.x * (-0.15 + _rareAge / 8 * 1.3),
+    size.y *
+        (_rareKind == 1
+            ? 0.29
+            : _rareKind == 2
+            ? 0.68
+            : 0.43),
+  );
+  void _updateRare(double dt) {
+    if (!_inAction || gameOverCountdown != null) return;
+    if (_rareKind == 1) {
+      _updateUfo(dt);
+      return;
+    }
+    if (_rareKind != 0) {
+      _rareAge += dt;
+      if (_rareAge >= 8) {
+        _rareKind = 0;
+        _rareWait = 150 + _rng.nextDouble() * 450;
+      }
+      return;
+    }
+    _rareWait -= dt;
+    if (_rareWait > 0 || wavePart != WavePart.regular) return;
+    _rareAge = 0;
+    // Never on top of another encounter. While Linda is out, the only
+    // thing that can happen is (very rarely) the UFO trying to take her.
+    if (_vendingShowing) {
+      _rareWait = 15;
+      return;
+    }
+    if (linda.visible) {
+      if (_demoRareKind == null &&
+          _rng.nextDouble() < 0.25 &&
+          _startUfo(lindaOnly: true)) {
+        _rareKind = 1;
+      } else {
+        _rareWait = 20;
+      }
+      return;
+    }
+    // The UFO only shows up once its art exists.
+    final kinds = [if (art.hasCustom('encounter_ufo')) 1, 3, 4, 5, 6];
+    _rareKind = _demoRareKind ?? kinds[_rng.nextInt(kinds.length)];
+    if (_rareKind == 1) {
+      if (!_startUfo()) {
+        _rareKind = 0;
+        _rareWait = 6; // no good burger to take yet: try again shortly
+      }
+    } else if (_rareKind == 3) {
+      data.save.discover('event.golden_bun');
+    } else if (_rareKind == 4) {
+      final quitting = targets
+          .where((t) => !t.dead && t.kind == TargetKind.classic)
+          .take(3)
+          .toList();
+      for (final t in quitting) {
+        t.kill(DeathStyle.fade);
+      }
+      data.save.discover('event.walkout');
+      _announce('EMPLOYEE WALKOUT', 'The burgers are taking their breaks.');
+    } else if (_rareKind == 5) {
+      data.save.discover('event.snitch');
+      _announce('BURGER SNITCH', 'Tap to hear what management is hiding.');
+    } else {
+      data.save.discover('event.witness');
+      _announce('WITNESS PROTECTION', 'Definitely not a cheeseburger.');
+    }
+  }
+
+  bool _tapRareWitness(Offset p) {
+    if (!_inAction ||
+        (_rareKind != 5 && _rareKind != 6) ||
+        (p - _rareCenter).distance > 32) {
+      return false;
+    }
+    final snitch = _rareKind == 5;
+    sound.play(Sfx.documentFound);
+    data.save.discover(snitch ? 'document.snitch' : 'event.witness_found');
+    _addScore(50, 25, p);
+    _announce(
+      snitch ? 'CLASSIFIED TESTIMONY' : 'COVER BLOWN',
+      snitch
+          ? 'Management ordered the extra pickles.'
+          : 'The mustache fooled nobody.',
+    );
+    _rareKind = 0;
+    _rareWait = 150 + _rng.nextDouble() * 450;
+    haptics.success();
+    return true;
+  }
+
+  bool _hitGoldenBun(Offset p) {
+    if (_rareKind != 3 || !_inAction || (p - _rareCenter).distance > 32) {
+      return false;
+    }
+    _rareKind = 0;
+    _rareWait = 300 + _rng.nextDouble() * 450;
+    data.save.discover('event.golden_bun_caught');
+    sound.play(Sfx.kaChing);
+    _addScore(250, 100, p);
+    _announce('GOLDEN BUN!', '100 base Greasy Gold. Accounting is furious.');
+    haptics.success();
+    return true;
+  }
+
+  void _drawRare(Canvas canvas) {
+    if (_rareKind == 0) return;
+    final c = _rareCenter;
+    final gold = Paint()..color = const Color(0xFFFFCC4D);
+    if (_rareKind == 1) {
+      _drawUfo(canvas);
+    } else if (_rareKind == 2) {
+      for (final dx in [-38.0, 38.0]) {
+        _drawImage(
+          canvas,
+          art['slider_mini'],
+          Rect.fromCenter(center: c.translate(dx, 13), width: 30, height: 30),
+        );
+      }
+      canvas.drawRect(
+        Rect.fromCenter(center: c, width: 85, height: 5),
+        Paint()..color = const Color(0xFF704629),
+      );
+      _drawImage(
+        canvas,
+        art['burger_classic'],
+        Rect.fromCenter(center: c.translate(0, -16), width: 40, height: 40),
+      );
+    } else if (_rareKind == 3) {
+      canvas.drawCircle(c, 30, Paint()..color = const Color(0x55FFCC4D));
+      _drawImage(
+        canvas,
+        art['burger_classic'],
+        Rect.fromCenter(center: c, width: 52, height: 52),
+        tint: const Color(0xFFFFD34D),
+      );
+      canvas.drawCircle(c.translate(21, -21), 4, gold);
+    } else {
+      final count = _rareKind == 4 ? 3 : 1;
+      for (var i = 0; i < count; i++) {
+        final pos = c.translate((i - (count - 1) / 2) * 34, 0);
+        _drawImage(
+          canvas,
+          art[TargetSprites.of(TargetKind.classic).normal],
+          Rect.fromCenter(center: pos, width: 42, height: 42),
+        );
+        _drawRareProp(canvas, pos);
+      }
+    }
+  }
+
+  /// Props on rare-event burgers: an ON BREAK sign (walkout), a "psst..."
+  /// bubble (the snitch), shades and a fake mustache (witness protection).
+  void _drawRareProp(Canvas canvas, Offset pos) {
+    final ink = Paint()..color = const Color(0xFF241812);
+    switch (_rareKind) {
+      case 4:
+        final stick = Paint()
+          ..color = const Color(0xFF8A5A2E)
+          ..strokeWidth = 2.5;
+        canvas.drawLine(pos.translate(14, -4), pos.translate(14, -30), stick);
+        final sign = Rect.fromCenter(
+          center: pos.translate(14, -38),
+          width: 40,
+          height: 16,
+        );
+        canvas.drawRect(sign, Paint()..color = const Color(0xFFF4EBD8));
+        canvas.drawRect(
+          sign,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.2
+            ..color = const Color(0xFF241812),
+        );
+        GameText.draw(
+          canvas,
+          'ON BREAK',
+          sign.center,
+          size: 7.5,
+          color: const Color(0xFFB3160F),
+        );
+      case 5:
+        final box = Rect.fromCenter(
+          center: pos.translate(18, -34),
+          width: 40,
+          height: 18,
+        );
+        final paint = Paint()..color = const Color(0xF2FAF0D7);
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(box, const Radius.circular(8)),
+          paint,
+        );
+        canvas.drawPath(
+          Path()
+            ..moveTo(box.left + 6, box.bottom - 1)
+            ..lineTo(box.left + 14, box.bottom - 1)
+            ..lineTo(pos.dx + 4, pos.dy - 16)
+            ..close(),
+          paint,
+        );
+        GameText.draw(
+          canvas,
+          'psst...',
+          box.center,
+          size: 9,
+          font: GameText.deadpan,
+          color: const Color(0xFF241812),
+        );
+      case 6:
+        // Sunglasses
+        for (final dx in [-6.5, 6.5]) {
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(
+              Rect.fromCenter(
+                center: pos.translate(dx, 1),
+                width: 11,
+                height: 7,
+              ),
+              const Radius.circular(3),
+            ),
+            ink,
+          );
+        }
+        canvas.drawLine(
+          pos.translate(-1, 0),
+          pos.translate(1, 0),
+          ink..strokeWidth = 1.5,
+        );
+        // A very convincing mustache
+        final m = Path()
+          ..moveTo(pos.dx, pos.dy + 7)
+          ..quadraticBezierTo(pos.dx - 6, pos.dy + 4, pos.dx - 11, pos.dy + 9)
+          ..quadraticBezierTo(pos.dx - 5, pos.dy + 12, pos.dx, pos.dy + 9)
+          ..quadraticBezierTo(pos.dx + 5, pos.dy + 12, pos.dx + 11, pos.dy + 9)
+          ..quadraticBezierTo(pos.dx + 6, pos.dy + 4, pos.dx, pos.dy + 7)
+          ..close();
+        canvas.drawPath(m, Paint()..color = const Color(0xFF241812));
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Linda from Accounting (rare, harmless secret character; see linda.dart)
+  // ------------------------------------------------------------------
+
+  final LindaEncounter linda = LindaEncounter();
+  double _lindaStep = 0;
+  double _lindaChew = 0;
+  TextPainter? _lindaBubble;
+  String? _lindaBubbleFor;
+
+  /// Linda only roams during real fighting: never in menus, pauses, the
+  /// tutorial or endings (her timer holds there).
+  bool get _lindaAllowed =>
+      _inAction && gameOverCountdown == null && state != GameState.tutorial;
+
+  double get _lindaW => math.min(size.x * 0.17, 80);
+
+  /// Where she stands right now (her tap area follows this).
+  Rect get _lindaRect {
+    final w = _lindaW;
+    final h = art.hasCustom(_lindaAsset)
+        ? w * art[_lindaAsset].height / art[_lindaAsset].width
+        : w * 1.6;
+    final feet =
+        horizonY + (groundY - horizonY) * 0.22 + _lindaFloat - _lindaUfoLift;
+    return Rect.fromLTWH(linda.x - w / 2, feet - h, w, h);
+  }
+
+  bool get _lindaFever => feverRemaining > 0;
+  double get _lindaFloat => _lindaFever ? -30 + math.sin(realTime * 2) * 10 : 0;
+
+  String get _lindaAsset => _lindaFever
+      ? 'encounter_linda_fever'
+      : (linda.sunglasses ? 'encounter_linda_sunglasses' : 'encounter_linda');
+
+  void _updateLinda(double dt) {
+    final entered = linda.update(
+      dt,
+      allowed: _lindaAllowed && !_encounterBusy(),
+      screenWidth: size.x,
+      bossFight: state == GameState.boss,
+    );
+    if (!linda.visible) return;
+    if (entered) {
+      _lindaFound(
+        'event.linda',
+        'MOO MIND YOUR BUSINESS',
+        'You spotted Linda from Accounting.',
+      );
+      if (linda.sunglasses) {
+        _lindaFound(
+          'event.linda.sunglasses',
+          'WITNESS PROTECTION',
+          'Linda, in disguise. Allegedly.',
+        );
+      }
+      if (_rng.nextDouble() < 0.3) alvieSay(AlvieMoment.linda, force: true);
+    }
+    if (_lindaFever) {
+      _lindaFound(
+        'event.linda.fever',
+        'UDDERLY SUSPICIOUS',
+        'Gravity is optional for Linda.',
+      );
+    }
+    if (!_lindaAllowed) return;
+    // Soft hoofsteps and chewing (only with recorded audio: no beeps).
+    if (linda.mode == LindaMode.walk) {
+      _lindaStep -= dt;
+      if (_lindaStep <= 0) {
+        _lindaStep = 0.55;
+        if (sound.hasRecorded(Sfx.hoofstep)) {
+          sound.play(Sfx.hoofstep, volume: 0.25);
+        }
+      }
+    } else if (linda.mode == LindaMode.chew) {
+      _lindaChew -= dt;
+      if (_lindaChew <= 0) {
+        _lindaChew = 1.1;
+        if (sound.hasRecorded(Sfx.chew)) sound.play(Sfx.chew, volume: 0.35);
+      }
+    }
+  }
+
+  /// A first-time discovery with its achievement banner.
+  void _lindaFound(String key, String title, String subtitle) {
+    if (!data.save.discover(key)) return;
+    sound.play(Sfx.achievement);
+    haptics.success();
+    _announce('ACHIEVEMENT: $title', subtitle);
+  }
+
+  bool _tapLinda(Offset p) {
+    if (!_lindaAllowed || !linda.visible) return false;
+    if (!_lindaRect.inflate(6).contains(p)) return false;
+    if (_targetAt(p) != null) return false; // never blocks a real shot
+    final t = linda.tap();
+    haptics.tap();
+    if (t.line == 'THAT IS CLASSIFIED.') sound.play(Sfx.lindaClassified);
+    sound.play(
+      t.annoyed ? Sfx.lindaMooAnnoyed : Sfx.lindaMoo,
+      volume: 0.8,
+      rate: rand(0.9, 1.1),
+    );
+    if (t.tenTaps) {
+      _lindaFound(
+        'event.linda.ten_taps',
+        'BEEF WITH THE SUPPLIER',
+        'Ten taps. Still no answers.',
+      );
+      _leakDocument(); // she cracks, a little
+    }
+    if (t.folder) _leakDocument();
+    return true; // a tap on Linda is never a shot, a miss or a combo break
+  }
+
+  /// Linda "accidentally" drops a classified document.
+  void _leakDocument() {
+    final doc = LindaDocument.next(data.save.handbookDiscoveries);
+    if (doc == null || !data.save.discover(doc.key)) return;
+    sound.play(Sfx.documentFound);
+    haptics.success();
+    if (doc == LindaDocument.extraPickles) {
+      _lindaFound(
+        'award.creative_accounting',
+        'CREATIVE ACCOUNTING',
+        doc.title,
+      );
+      _checkOutfits(); // Accounting Accomplice
+    } else {
+      _announce('CLASSIFIED: ${doc.title.toUpperCase()}', doc.blurb);
+    }
+  }
+
+  void _drawLinda(Canvas canvas) {
+    if (!linda.visible) return;
+    final r = _lindaRect;
+    final hasArt = art.hasCustom(_lindaAsset);
+    canvas.save();
+    canvas.translate(r.center.dx, r.bottom);
+    var sx = linda.dir < 0 ? -1.0 : 1.0; // art faces right
+    var sy = 1.0;
+    var rot = 0.0;
+    var dy = 0.0;
+    switch (linda.mode) {
+      case LindaMode.walk:
+        dy = -(math.sin(linda.age * 8)).abs() * 3; // waddle bob
+        rot = math.sin(linda.age * 4) * 0.05;
+      case LindaMode.chew:
+        sy = 1 + math.sin(realTime * 14) * 0.015; // jaw working
+        rot = math.sin(realTime * 1.3) * 0.02;
+      case LindaMode.look:
+        // Turns to the player: a little bigger, dead still (or seething).
+        sx *= 1.06;
+        sy = 1.06;
+        if (linda.taps >= LindaEncounter.annoyedFrom) {
+          rot = math.sin(realTime * 40) * 0.03;
+        }
+    }
+    if (_lindaFever) rot = math.sin(realTime * 1.5) * 0.12; // floating
+    canvas.translate(0, dy);
+    canvas.rotate(rot);
+    canvas.scale(sx, sy);
+    if (hasArt) {
+      _drawImage(
+        canvas,
+        art[_lindaAsset],
+        Rect.fromLTWH(-r.width / 2, -r.height, r.width, r.height),
+      );
+    } else {
+      _drawLindaFallback(canvas, r.width);
+    }
+    if (linda.accounting && !linda.folderTaken && !_lindaFever) {
+      // A confidential folder tucked under her arm.
+      final f = Rect.fromLTWH(
+        -r.width * 0.05,
+        -r.height * 0.62,
+        r.width * 0.42,
+        r.height * 0.2,
+      );
+      canvas.save();
+      canvas.translate(f.center.dx, f.center.dy);
+      canvas.rotate(-0.2);
+      final rr = RRect.fromRectAndRadius(
+        Rect.fromCenter(center: Offset.zero, width: f.width, height: f.height),
+        const Radius.circular(2),
+      );
+      canvas.drawRRect(rr, Paint()..color = const Color(0xFFE8C77A));
+      canvas.drawRRect(
+        rr,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5
+          ..color = const Color(0xFF5A3A14),
+      );
+      canvas.drawRect(
+        Rect.fromCenter(
+          center: Offset.zero,
+          width: f.width * 0.8,
+          height: f.height * 0.22,
+        ),
+        Paint()..color = const Color(0xFFB3160F),
+      );
+      canvas.restore();
+    }
+    canvas.restore();
+    if (linda.mode == LindaMode.chew &&
+        !_lindaFever &&
+        (realTime % 1.1) < 0.5) {
+      GameText.draw(
+        canvas,
+        '*chew*',
+        Offset(r.center.dx, r.top - 6),
+        size: 11,
+        font: GameText.deadpan,
+        color: const Color(0xCCFFFFFF),
+      );
+    }
+    _drawLindaBubble(canvas, r);
+  }
+
+  void _drawLindaBubble(Canvas canvas, Rect r) {
+    final line = linda.line;
+    if (line == null) return;
+    if (_lindaBubbleFor != line) {
+      _lindaBubbleFor = line;
+      _lindaBubble = TextPainter(
+        text: TextSpan(
+          text: line,
+          style: const TextStyle(
+            fontFamily: 'Rye',
+            fontSize: 11,
+            color: Color(0xFF2B1A0E),
+          ),
+        ),
+        textAlign: TextAlign.center,
+        textDirection: TextDirection.ltr,
+      )..layout(maxWidth: 150);
+    }
+    final tp = _lindaBubble!;
+    final a = linda.lineT.clamp(0.0, 0.25) / 0.25;
+    final w = tp.width + 14, h = tp.height + 10;
+    final left = (r.center.dx - w / 2).clamp(6.0, size.x - w - 6);
+    final box = Rect.fromLTWH(left, r.top - h - 14, w, h);
+    final paint = Paint()..color = Color.fromRGBO(250, 240, 215, 0.95 * a);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(box, const Radius.circular(8)),
+      paint,
+    );
+    canvas.drawPath(
+      Path()
+        ..moveTo(r.center.dx - 6, box.bottom)
+        ..lineTo(r.center.dx + 6, box.bottom)
+        ..lineTo(r.center.dx, r.top - 2)
+        ..close(),
+      paint,
+    );
+    canvas.saveLayer(
+      box.inflate(2),
+      Paint()..color = Color.fromRGBO(0, 0, 0, a),
+    );
+    tp.paint(canvas, box.topLeft + const Offset(7, 5));
+    canvas.restore();
+  }
+
+  /// Only used if her sprite ever fails to load.
+  void _drawLindaFallback(Canvas canvas, double w) {
+    final s = w / 60;
+    canvas.save();
+    canvas.scale(s);
+    final ink = Paint()..color = const Color(0xFF33251E);
+    final white = Paint()..color = const Color(0xFFFFEBD2);
+    canvas.drawOval(const Rect.fromLTWH(-24, -62, 48, 56), ink);
+    canvas.drawOval(const Rect.fromLTWH(-22, -60, 44, 52), white);
+    canvas.drawOval(const Rect.fromLTWH(-14, -82, 28, 24), white);
+    canvas.drawOval(
+      const Rect.fromLTWH(-9, -70, 18, 10),
+      Paint()..color = const Color(0xFFE99C91),
+    );
+    for (final x in [-14.0, 8.0]) {
+      canvas.drawRect(Rect.fromLTWH(x, -8, 6, 8), ink);
+    }
+    canvas.restore();
+  }
+
+  // Overlay names (wired up in main.dart)
+  static const ovIntro = 'intro';
+  static const ovTitle = 'title';
+  static const ovPause = 'pause';
+  static const ovShop = 'shop';
+  static const ovSettings = 'settings';
+  static const ovBadges = 'badges';
+  static const ovGamble = 'gamble';
+  static const ovReceipt = 'receipt';
+  static const ovVictory = 'victory';
+  static const ovStats = 'stats';
+  static const ovRate = 'rate';
+  static const ovDaily = 'daily';
+  static const ovSecret = 'secret';
+  static const ovShiftModifiers = 'shiftModifiers';
+
+  // 5-star polish pack
+  bool lowBatteryOutlaw = false;
+  double _goldAccum = 0;
+  int _alviePets = 0;
+  double _lastAlviePet = -10;
+  double _alvieBounce = 0;
+  bool alvieCool = false; // tiny sunglasses
+  int _livesAtFeverStart = 0;
+  double? _ratePromptIn;
+
+  /// Short messages for the title screen (where game banners would be hidden behind the menu).
+  final ValueNotifier<String?> toast = ValueNotifier<String?>(null);
+  double _toastTimer = 0;
+
+  /// The wave whose boss ends the story ("Justice Was Served").
+  static const finalWave = 10;
+
+  /// True when the victory overlay was opened from Settings ("Replay Ending").
+  bool victoryReplay = false;
+  bool get nightShift => wave > finalWave;
+
+  GameState state = GameState.boot;
+  EdgeInsets safeArea = EdgeInsets.zero;
+  RunSummary? lastRun;
+
+  // Layout
+  Size get screen => Size(size.x, size.y);
+  Rect _bgRect = Rect.zero;
+  double horizonY = 0, groundY = 0, vanishX = 0;
+  double pattyWidth = 160;
+
+  // Scene
+  final List<Target> targets = [];
+  final List<Debris> debris = [];
+  final List<Splat> splats = [];
+  final List<Popup> popups = [];
+  final List<GameBanner> banners = [];
+  final List<Tracer> tracers = [];
+  final List<MuzzleFlash> flashes = [];
+  final List<RanchGlob> ranchGlobs = [];
+  final List<Smudge> smudges = [];
+  final List<Dust> dust = [];
+
+  // Time
+  double realTime = 0;
+  double timeScale = 1;
+  Offset _shakeOffset = Offset.zero;
+  double vignette = 0;
+  double letterbox = 0;
+  bool _letterboxWanted = false;
+  double sepia = 0;
+  double deathPan = 0;
+  double _attractTimer = 3;
+
+  // Run
+  Weapon weapon = Weapon.rustySixShooter;
+  int score = 0;
+  int goldEarned = 0;
+  int lives = Tuning.startingLives;
+  int streak = 0;
+  int wave = 0;
+  double elapsed = 0;
+  double waveClock = 0;
+  double spawnTimer = 1.2;
+  WavePart wavePart = WavePart.regular;
+  double _partTimer = 0;
+  double? gameOverCountdown;
+  DeathCause lastDeathCause = DeathCause.unknown;
+  double lastShotTime = -1;
+  double shootPose = 0;
+  double highNoonRemaining = 0;
+  double feverRemaining = 0;
+  double feverBg = 0;
+  bool get isHighNoon => highNoonRemaining > 0;
+  bool get isFever => feverRemaining > 0;
+  int get multiplier => isFever ? Tuning.feverMultiplier : (isHighNoon ? 2 : 1);
+
+  // Boss waves
+  Target? boss;
+  Target? customer;
+  int customerThrowsLeft = 0;
+  int customerThrowTotal = 0;
+  int customerShotDown = 0;
+  double customerThrowTimer = 0;
+  bool customerLeaving = false;
+  int complaints = 0;
+  int complaintsThisWave = 0;
+
+  // Clog heat meter
+  double heat = 0;
+  bool clogged = false;
+  double unclogProgress = 0;
+  double _lastShake = -1;
+  StreamSubscription<UserAccelerometerEvent>? _accel;
+  bool _sensorAlive = false;
+  double _clogStartedAt = 0;
+  double _sputterTimer = 0;
+  bool _unclogByShake = false;
+
+  // Frozen weapon (ice cream)
+  double frozen = 0;
+
+  // Ice cream machine
+  Target? machine;
+  Target? machineSwitch;
+  double? iceCreamAt;
+  double machineLife = 0, machineSprayTimer = 0, machineSmokeTimer = 0;
+  bool get machineActive => machine != null && !machine!.dead;
+
+  // Drive-thru speaker gamble
+  bool supersized = false;
+  bool _pendingSupersize = false;
+  bool _pendingRevenge = false;
+  int revengeSaladsLeft = 0;
+  double _revengeTimer = 0;
+  double get pace => supersized ? Tuning.supersizePace : 1;
+
+  // Juice + guardrails
+  double _trauma = 0, _rhythm = 0;
+  double _aim = 0, _aimTarget = 0, _recoil = 0;
+  double _lastHazard = -100;
+  Offset? _pendingTapAt;
+  double _pendingTapTime = 0, _pendingTapTravel = 0;
+  int saladsThisWave = 0;
+  bool _demoAutoFire = false; // demo mode only (store screenshots)
+  bool _demoSoak = false; // demo: hands-free full playthrough (QA)
+  double _lastFrozenPopup = -1;
+
+  /// Kill-cam: slow-motion zoom on the final blow to a boss (the clip moment).
+  double _killCam = 0;
+  Offset _killCamAt = Offset.zero;
+  static const _killCamLength = 1.6;
+  double flashWhite = 0;
+
+  /// The latest boss kill-cam frame this run, as a branded PNG to share.
+  final ValueNotifier<Uint8List?> killCamPng = ValueNotifier<Uint8List?>(null);
+
+  Future<void> _captureKillCam() async {
+    try {
+      final w = size.x, h = size.y;
+      const s = 2.0;
+      final rec = ui.PictureRecorder();
+      final c = Canvas(rec);
+      c.scale(s);
+      render(c);
+      _brandKillCam(c, w, h);
+      final img = await rec.endRecording().toImage(
+        (w * s).round(),
+        (h * s).round(),
+      );
+      final bytes = await img.toByteData(format: ui.ImageByteFormat.png);
+      if (bytes != null) killCamPng.value = bytes.buffer.asUint8List();
+    } catch (_) {
+      // A missed snapshot never interrupts the game.
+    }
+  }
+
+  /// Turns a raw frame into a share-ready card.
+  void _brandKillCam(Canvas c, double w, double h) {
+    final band = Rect.fromLTWH(0, h - 92, w, 92);
+    c.drawRect(
+      band,
+      Paint()
+        ..shader = ui.Gradient.linear(band.topCenter, band.bottomCenter, const [
+          Color(0x00120804),
+          Color(0xF0120804),
+        ]),
+    );
+    GameText.draw(
+      c,
+      'YEEHAW PATTY',
+      Offset(w / 2, h - 52),
+      size: 30,
+      color: const Color(0xFFFFCC4D),
+    );
+    GameText.draw(
+      c,
+      'BOSS DOWN · WAVE $wave · SCORE $score',
+      Offset(w / 2, h - 22),
+      size: 13,
+      font: GameText.deadpan,
+    );
+    final tag = Rect.fromLTWH(12, _hudTop + 96, 92, 24);
+    c.drawRRect(
+      RRect.fromRectAndRadius(tag, const Radius.circular(4)),
+      Paint()..color = const Color(0xE6B3160F),
+    );
+    GameText.draw(
+      c,
+      '● KILL-CAM',
+      tag.center,
+      size: 12,
+      font: GameText.deadpan,
+    );
+  }
+
+  // Performance overlay for device testing: --dart-define=YP_PERF=true
+  static const showPerf = bool.fromEnvironment('YP_PERF');
+  final List<double> _frameTimes = [];
+  double _perfFps = 0, _perfWorstMs = 0, _perfAvgMs = 0;
+  double _perfTimer = 0;
+
+  void _trackPerf(double dt) {
+    _frameTimes.add(dt);
+    _perfTimer += dt;
+    if (_perfTimer < 0.5) return;
+    final n = _frameTimes.length;
+    final sum = _frameTimes.fold(0.0, (a, b) => a + b);
+    _perfFps = n / sum;
+    _perfAvgMs = sum / n * 1000;
+    _perfWorstMs = _frameTimes.reduce(math.max) * 1000;
+    _frameTimes.clear();
+    _perfTimer = 0;
+  }
+
+  void _drawPerf(Canvas canvas) {
+    final color = _perfWorstMs > 33
+        ? const Color(0xFFFF5040)
+        : (_perfWorstMs > 20
+              ? const Color(0xFFFFCC4D)
+              : const Color(0xFF7CFF8A));
+    final text =
+        '${_perfFps.toStringAsFixed(0)} FPS  avg ${_perfAvgMs.toStringAsFixed(1)}ms  '
+        'worst ${_perfWorstMs.toStringAsFixed(0)}ms  '
+        'obj ${targets.length}/${debris.length}/${popups.length}';
+    final r = Rect.fromLTWH(8, size.y - safeArea.bottom - 26, 300, 20);
+    canvas.drawRect(r, Paint()..color = const Color(0xAA000000));
+    GameText.draw(
+      canvas,
+      text,
+      r.topLeft + const Offset(6, 4),
+      size: 11,
+      color: color,
+      font: GameText.deadpan,
+      anchor: TextAnchor.topLeft,
+    );
+  }
+
+  int? _demoRareKind; // demo: force one rare event
+
+  // ------------------------------------------------------------------
+  // Human-like test bot (YP_DEMO=humanbot): plays fair, can lose, and logs
+  // where it dies so difficulty can be judged with data.
+  // ------------------------------------------------------------------
+  bool _demoHuman = false;
+  double _simSpeed = 1; // demo only: run the simulation faster
+  double _botReadyAt = 0;
+  Target? _botAim;
+  double _botAimSince = 0;
+  double _runStartedAt = 0;
+  int _botRuns = 0;
+  final List<String> _botHits = []; // 'w4:miniSlider' etc.
+
+  void _updateHumanBot() {
+    if (!_inAction || gameOverCountdown != null) return;
+    // Thumbs aren't instant: shake ~1.5 s after a clog, wipe ranch ~2 s.
+    if (clogged && realTime - _lastHazard > 1.5) _unclog();
+    if (ranchGlobs.isNotEmpty && realTime - _lastHazard > 2.0) {
+      ranchGlobs.clear();
+      smudges.clear();
+    }
+    if (realTime < _botReadyAt) return;
+    const avoid = {
+      TargetKind.salad,
+      TargetKind.customer,
+      TargetKind.iceCreamMachine,
+    };
+    final candidates = targets.where((t) {
+      if (t.dead || t.y < size.y * 0.1 || t.x < 0 || t.x > size.x) return false;
+      if (identical(t, _ufoVictim)) return false;
+      if (t.kind == TargetKind.salad) return _rng.nextDouble() < 0.02; // greedy
+      return !avoid.contains(t.kind);
+    }).toList();
+    if (candidates.isEmpty) {
+      _botAim = null;
+      return;
+    }
+    // Most urgent first: the unplug switch, then whatever is closest to Patty.
+    candidates.sort((a, b) {
+      int pri(Target t) => t.kind == TargetKind.unplugSwitch ? 0 : 1;
+      final c = pri(a).compareTo(pri(b));
+      return c != 0 ? c : b.y.compareTo(a.y);
+    });
+    final pick = candidates.first;
+    if (!identical(pick, _botAim)) {
+      // Noticing a new target takes a human 0.25-0.45 s.
+      _botAim = pick;
+      _botAimSince = realTime;
+      _botReadyAt = realTime + rand(0.25, 0.45);
+      return;
+    }
+    // Aim: usually close, sometimes a flat miss (~15%).
+    final miss = _rng.nextDouble() < 0.15;
+    final spread = miss ? rand(50, 90) : rand(0, pick.radius * 0.55);
+    final a = rand(0, math.pi * 2);
+    // Humans aim at what they see (including the Fever-Dream swirl).
+    final seen = Offset(pick.x + pick.swirlX, pick.y + pick.swirlY);
+    _fire(seen + Offset(math.cos(a) * spread, math.sin(a) * spread));
+    // About 4 taps a second at best.
+    _botReadyAt = realTime + rand(0.2, 0.34);
+    if (realTime - _botAimSince > 3) _botAim = null; // re-evaluate
+  }
+
+  // Living scenery
+  final List<Stain> stains = [];
+  final List<Scrap> scraps = [];
+  final List<HatFlight> hatFlights = [];
+  final List<Offset> _dustQueue = [];
+
+  // Alvie's commentary
+  final AlvieDialogue alvie = AlvieDialogue(cooldown: Tuning.alvieLineCooldown);
+  final ValueNotifier<String?> alvieSays = ValueNotifier<String?>(null);
+  double _alvieLineT = 0;
+  TextPainter? _alvieBubble;
+  bool _spareHatUsed = false;
+  double? _spareHatIn;
+
+  // Shift modifiers (locked in when a run starts)
+  Set<ShiftModifier> runModifiers = {};
+  int maxLives = Tuning.startingLives;
+  bool _mod(ShiftModifier m) => runModifiers.contains(m);
+
+  // Interactive roadside props
+  final PropField propField = PropField();
+  final List<(Prop, double)> _chainQueue = [];
+  int _chain = 0;
+
+  // Burger mechanics
+  final List<Target> _spawnQueue = []; // targets born mid-update (mini sliders)
+  final Set<int> _stampedesThatHit = {};
+  int _nextGroup = 1;
+
+  // Secret endings
+  Ending ending = Ending.justice;
+  int alviePetsThisRun = 0;
+  bool lostALife = false;
+  bool traitor = false;
+  double _windTimer = 6;
+  double _boardRattle = 0;
+  double _alvieEmoteTimer = 0;
+  double _shotGap = 1;
+
+  // Time-of-day sky (High Noon -> Golden Hour -> Sunset -> Night Shift)
+  double _skyBright = 0.16, _skyR = 1, _skyG = 1, _skyB = 1, _skyNight = 0;
+
+  /// The drive-thru intercom: one crackling story line per wave (shown by IntercomBanner).
+  final ValueNotifier<String?> intercom = ValueNotifier<String?>(null);
+  double _intercomTimer = 0;
+
+  /// The 10-wave story: one escalating afternoon standoff over pickles.
+  static const storyLines = {
+    1: "Ma'am, you're holding up the line. Just pick 'em off.",
+    2: "Okay, we're throwing the dollar menu at you now.",
+    3: "Fine. You want fresh beef? Meet the Manager's Special.",
+    4: 'Deploy the ranch packets. Blind her.',
+    5: 'EXCUSE ME, I HAVE SOCCER PRACTICE IN TEN MINUTES!',
+    6: 'Warning: Kitchen morale critical. Soft-serve containment breached.',
+    7: 'Corporate is watching. Do not let her get a refund.',
+    8: 'Alvie has betrayed us. Repeat: the cat is helping her.',
+    9: 'I CALLED CORPORATE AND THEY PUT ME ON HOLD!',
+    10: 'Empty the freezer. Give her everything.',
+  };
+
+  // Tutorial
+  int tutorialStep = 0;
+  String? tutorialText;
+  double _tutorialTimer = 0;
+  Target? _tutorialTarget;
+
+  // Achievements + receipt stats
+  bool shotASalad = false;
+  final List<Badge> badgesThisRun = [];
+  final Map<TargetKind, int> kills = {};
+  final Map<TargetKind, int> earnedBy = {};
+  int pettyCrits = 0;
+  int bestStreak = 0;
+
+  /// Local hour of day, for the title screen's time-of-day flavor.
+  /// Overridable for tests and demo screenshots.
+  int Function() clockHour = () => DateTime.now().hour;
+  int saladsShot = 0,
+      ranchOnLens = 0,
+      customersShot = 0,
+      complaintsTotal = 0,
+      unclogs = 0,
+      freezes = 0;
+  bool customerCalmed = false;
+
+  double _scrubSound = 0;
+
+  // ------------------------------------------------------------------
+  // Lifecycle
+  // ------------------------------------------------------------------
+
+  @override
+  Future<void> onLoad() async {
+    final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
+    final assetList = manifest.listAssets();
+    await art.load(images, assetList);
+    await sound.init(data, assetList);
+    Haptics.instance.data = data;
+    _layout();
+    _setLocation(Location.fastFoodRestaurant);
+    for (var i = 0; i < 26; i++) {
+      dust.add(Dust(screen, near: i < 4));
+    }
+    sound.startMusic();
+    _enter(data.hasSeenIntro ? GameState.title : GameState.intro);
+    const hour = int.fromEnvironment('YP_HOUR', defaultValue: -1);
+    if (hour >= 0) {
+      clockHour = () => hour; // demo screenshots of the title flavor
+    }
+    const demo = String.fromEnvironment('YP_DEMO');
+    if (demo.isNotEmpty) _runDemo(demo);
+  }
+
+  /// Demo mode for screenshots / App Store previews:
+  ///   flutter run --dart-define=YP_DEMO=victory   (or night, gamble, customer, machine, fever, receipt)
+  /// Does nothing in normal builds.
+  void _runDemo(String demo) {
+    data.markIntroSeen();
+    data.markTutorialComplete();
+    _enter(GameState.title);
+    switch (demo) {
+      case 'title':
+        return;
+      case 'wreck_gas':
+      case 'wreck_fair':
+        // Hits every prop in turn, to check how each one breaks.
+        startRun();
+        _beginWave(demo == 'wreck_gas' ? 4 : 7);
+        intercom.value = null;
+        banners.clear();
+        spawnTimer = 999;
+        _demoSoak = true;
+        Future<void>.delayed(const Duration(seconds: 3), _demoWreckStep);
+        return;
+      case 'ufo':
+      case 'ufo_linda':
+      case 'vending':
+      case 'location_gas':
+      case 'location_fair':
+        startRun();
+        final w = switch (demo) {
+          'location_gas' => 4,
+          'location_fair' => 7,
+          _ => 2,
+        };
+        _beginWave(w);
+        intercom.value = null;
+        banners.clear();
+        if (demo == 'vending') {
+          _vendingTokens = 3;
+          waveClock = 8;
+        } else if (demo == 'ufo') {
+          _rareWait = 2;
+          _demoRareKind = 1;
+          _demoSoak = true; // invincible, so the whole abduction plays out
+          for (var i = 0; i < 3; i++) {
+            _spawn(TargetKind.classic);
+          }
+        } else if (demo == 'ufo_linda') {
+          linda.wait = 0;
+          linda.update(0.01, allowed: true, screenWidth: size.x);
+          linda
+            ..x = size.x * 0.45
+            ..mode = LindaMode.chew
+            ..modeT = 99;
+          Future<void>.delayed(const Duration(seconds: 2), () {
+            if (_startUfo(lindaOnly: true)) _rareKind = 1;
+          });
+        } else {
+          _demoAutoFire = true; // show the location with some action
+        }
+        return;
+      case 'rare':
+        // ?kind=4 walkout, 5 snitch, 6 witness protection, 3 golden bun
+        _demoRareKind =
+            int.tryParse(Uri.base.queryParameters['kind'] ?? '') ?? 5;
+        startRun();
+        _beginWave(2);
+        intercom.value = null;
+        _rareWait = 1;
+        return;
+      case 'humanbot':
+        _demoHuman = true;
+        _simSpeed =
+            double.tryParse(Uri.base.queryParameters['speed'] ?? '') ?? 1;
+        startRun();
+        _runStartedAt = realTime;
+        return;
+      case 'soak':
+        // Hands-free playthrough for QA: ?wave=N picks the starting wave.
+        final w = int.tryParse(Uri.base.queryParameters['wave'] ?? '') ?? 1;
+        _demoSoak = true;
+        _demoAutoFire = true;
+        startRun();
+        if (w > 1) _beginWave(w);
+        return;
+      case 'outfit_goldenHour':
+      case 'outfit_accounting':
+      case 'outfit_salad':
+        final o = Outfit.values.firstWhere((o) => demo == 'outfit_${o.id}');
+        data.unlockOutfit(o);
+        data.equipOutfit(o);
+        startRun();
+        _beginWave(2);
+        intercom.value = null;
+        _demoAutoFire = true;
+        return;
+      case 'encounters':
+        // ChatGPT's encounters, forced on: Linda, a rare event, the vending machine.
+        startRun();
+        _beginWave(3);
+        intercom.value = null;
+        linda.wait = 0;
+        _rareWait = 1.5;
+        _vendingTokens = 1;
+        waveClock = 8;
+        return;
+      case 'linda':
+      case 'linda_glasses':
+      case 'linda_folder':
+        startRun();
+        _beginWave(2);
+        intercom.value = null;
+        spawnTimer = 999;
+        linda.wait = 0;
+        linda.update(0.01, allowed: true, screenWidth: size.x);
+        linda
+          ..x = size.x * 0.32
+          ..dir = 1
+          ..sunglasses = demo == 'linda_glasses'
+          ..accounting = demo == 'linda_folder';
+        return;
+      case 'linda_fever':
+        startRun();
+        _beginWave(2);
+        intercom.value = null;
+        linda.wait = 0;
+        linda.update(0.01, allowed: true, screenWidth: size.x);
+        linda.x = size.x * 0.32;
+        _startFever();
+        return;
+      case 'modifiers':
+        data.markTutorialComplete();
+        data.toggleModifier(ShiftModifier.blackFriday);
+        data.toggleModifier(ShiftModifier.oshaNightmare);
+        overlays.add(ovShiftModifiers);
+        return;
+      case 'props':
+        // Wave 4 (gas station) with OSHA barrels, Alvie talking.
+        data.toggleModifier(ShiftModifier.oshaNightmare);
+        startRun();
+        _beginWave(4);
+        intercom.value = null;
+        alvieSay(AlvieMoment.rareEnemy, force: true);
+        return;
+      case 'daily':
+        overlays.add(ovDaily);
+        return;
+      case 'secret':
+        data.markEndingSeen(Ending.healthy.name);
+        overlays.add(ovSecret);
+        return;
+      case 'shop_outfits':
+        for (final o in Outfit.values) {
+          data.unlockOutfit(o);
+        }
+        data.equipOutfit(Outfit.wantedOutlaw);
+        overlays.add(ovShop);
+        return;
+      case 'stats':
+        data.bump(Stat.burgersBlasted, 14204);
+        data.bump(Stat.saladsShot, 83);
+        data.bump(Stat.bottlesShaken, 1942);
+        data.bump(Stat.ranchWiped, 308);
+        data.recordWave(17);
+        data.recordRun(score: 124300, gold: 0);
+        overlays.add(ovStats);
+        return;
+      case 'alvie':
+        overlays.add(ovTitle);
+        for (var i = 0; i < Tuning.alviePetsForSecret; i++) {
+          _petAlvie();
+        }
+        return;
+      case 'shop_hats':
+        for (final h in Hat.values) {
+          data.unlockHat(h);
+        }
+        data.equipHat(Hat.paperCrown);
+        overlays.add(ovShop);
+        return;
+    }
+    startRun();
+    final waveDemo = RegExp(r'^wave(\d+)$').firstMatch(demo);
+    if (waveDemo != null) {
+      // e.g. YP_DEMO=wave8: that wave's sky, intercom line and Alvie, on autofire.
+      _beginWave(int.parse(waveDemo.group(1)!));
+      _demoAutoFire = true;
+      for (var i = 0; i < 4; i++) {
+        _spawn(i.isEven ? TargetKind.classic : TargetKind.tumbleweed);
+      }
+      return;
+    }
+    switch (demo) {
+      case 'burger_showcase':
+        // Every new burger state, parked in place for a screenshot.
+        _beginWave(2);
+        intercom.value = null;
+        banners.clear();
+        spawnTimer = 999;
+        Target park(
+          String asset,
+          double width,
+          double fx,
+          double fy, {
+          TargetKind kind = TargetKind.classic,
+          String? flag,
+        }) {
+          final t =
+              _makeTarget(kind, asset, size.x * width, motion: Motion.fixed)
+                ..x = size.x * fx
+                ..baseY = size.y * fy
+                ..y = size.y * fy
+                ..flag = flag;
+          targets.add(t);
+          return t;
+        }
+        park('burger_taunt', 0.3, 0.27, 0.24).taunting = true;
+        popups.add(
+          Popup(
+            '*NYEH!*',
+            size.x * 0.27,
+            size.y * 0.17,
+            size: 15,
+            font: GameText.deadpan,
+          ),
+        );
+        park('burger_foil', 0.3, 0.73, 0.24, kind: TargetKind.doubleBacon);
+        park(
+          'burger_foil_damaged',
+          0.32,
+          0.27,
+          0.4,
+          kind: TargetKind.doubleBacon,
+        );
+        popups.add(
+          Popup(
+            'FOIL RIPPED!',
+            size.x * 0.27,
+            size.y * 0.33,
+            color: const Color(0xFFE0E6F5),
+            size: 18,
+          ),
+        );
+        park(
+          'burger_classic',
+          0.17,
+          0.73,
+          0.41,
+          kind: TargetKind.ninetyNine,
+          flag: '99¢',
+        );
+        park('slider_box', 0.26, 0.3, 0.56, kind: TargetKind.sliderBox);
+        for (var i = 0; i < 3; i++) {
+          park(
+            'slider_mini',
+            0.12,
+            0.58 + i * 0.13,
+            0.56,
+            kind: TargetKind.miniSlider,
+          );
+        }
+      case 'burgers':
+      case 'burgers_auto':
+        _beginWave(5);
+        _demoAutoFire = demo == 'burgers_auto';
+        for (final k in [
+          TargetKind.classic,
+          TargetKind.classic,
+          TargetKind.sliderBox,
+          TargetKind.ninetyNine,
+          TargetKind.doubleBacon,
+        ]) {
+          _spawn(k);
+        }
+      case 'ending_healthy':
+        wave = 4;
+        score = 410;
+        saladsShot = 3;
+        startHealthyEnding();
+      case 'ending_alvie':
+        wave = finalWave;
+        score = 5120;
+        alviePetsThisRun = Tuning.alvieEndingPets;
+        _startVictory(Ending.alvie);
+      case 'ending_flawless':
+        wave = finalWave;
+        score = 6400;
+        _startVictory(Ending.flawless);
+      case 'victory':
+        wave = finalWave;
+        score = 4210;
+        goldEarned = 96;
+        _startVictory();
+      case 'night':
+        _beginWave(finalWave + 1, subtitle: 'NIGHT SHIFT. 2X GREASY GOLD.');
+      case 'gamble':
+        _showGamble();
+      case 'customer':
+        wave = 2;
+        wavePart = WavePart.angryCustomer;
+        _spawnCustomer();
+      case 'machine':
+        wave = 3;
+        _startIceCreamMachine();
+      case 'fever':
+        _startFever();
+      case 'hats':
+        data.unlockHat(Hat.paperCrown);
+        data.equipHat(Hat.paperCrown);
+        _unlockHat(Hat.tinFoil);
+      case 'action':
+        _beginWave(3);
+        _demoAutoFire = true;
+        for (var i = 0; i < 4; i++) {
+          _spawn(i.isEven ? TargetKind.classic : TargetKind.doubleBacon);
+        }
+        _spawn(TargetKind.curlyFry);
+      case 'clog':
+        data.addGold(50);
+        data.purchase(Weapon.ketchupCannon);
+        weapon = Weapon.ketchupCannon;
+        _beginWave(2);
+        _spawn(TargetKind.classic);
+        _spawn(TargetKind.classic);
+        _clog();
+        _sensorAlive =
+            true; // show the SHAKE prompt even without a real accelerometer
+      case 'ranch':
+        _beginWave(4);
+        _spawn(TargetKind.classic);
+        _spawn(TargetKind.doubleBacon);
+        final packet =
+            _makeTarget(
+                TargetKind.ranch,
+                'hazard_ranch_packet',
+                size.x * 0.26,
+                motion: Motion.road,
+              )
+              ..x = size.x / 2
+              ..y = size.y / 2;
+        _ranchOnLens(packet);
+        for (var i = 0; i < 6; i++) {
+          smudges.add(
+            Smudge(
+              Offset(size.x * 0.2 + i * 30, size.y * 0.55),
+              Offset(size.x * 0.2 + i * 30 + 40, size.y * 0.5),
+              26,
+            ),
+          );
+        }
+      case 'battery':
+        lowBatteryOutlaw = true;
+        banners.add(
+          GameBanner(
+            '⚡ LOW BATTERY OUTLAW! ⚡',
+            subtitle: '(Battery at 12%) 1.5x GREASY GOLD ACTIVE!',
+            size: 24,
+            color: const Color(0xFFFFCC4D),
+            duration: 30,
+            yFraction: 0.24,
+            band: const Color(0xFF2A1A05),
+          ),
+        );
+      case 'rate':
+        score = 310;
+        lastDeathCause = DeathCause.classic;
+        for (var i = 0; i < Tuning.ratePromptAfterRuns - 1; i++) {
+          data.completeRun();
+        }
+        _finishGameOver();
+      case 'receipt':
+        wave = 4;
+        score = 635;
+        goldEarned = 38;
+        kills.addAll({
+          TargetKind.classic: 14,
+          TargetKind.curlyFry: 3,
+          TargetKind.boss: 1,
+        });
+        earnedBy.addAll({
+          TargetKind.classic: 140,
+          TargetKind.curlyFry: 150,
+          TargetKind.boss: 250,
+        });
+        ranchOnLens = 1;
+        unclogs = 2;
+        saladsShot = 1;
+        lastDeathCause = DeathCause.salad;
+        _finishGameOver();
+    }
+    if (const {'action', 'clog', 'ranch', 'customer'}.contains(demo)) {
+      // Store screenshots: no intercom or WAVE title over the action.
+      intercom.value = null;
+      _intercomTimer = 0;
+      banners.removeWhere((b) => b.title.startsWith('WAVE'));
+    }
+  }
+
+  @override
+  void onGameResize(Vector2 size) {
+    super.onGameResize(size);
+    if (art.isLoaded) _layout();
+  }
+
+  void _layout() {
+    final w = size.x, h = size.y;
+    if (w < 2 || h < 2) return;
+    final loc = propField.location;
+    final bg = art[_backdropFor(loc)];
+    final s = math.max(w / bg.width, h / bg.height);
+    final bw = bg.width * s, bh = bg.height * s;
+    _bgRect = Rect.fromLTWH((w - bw) / 2, (h - bh) / 2, bw, bh);
+    // Each location's road vanishes at its own spot in the painting.
+    final custom = art.hasCustom(_backdropFor(loc));
+    horizonY =
+        _bgRect.top +
+        bh * (custom ? loc.horizon : Tuning.placeholderHorizonFromTop);
+    vanishX =
+        _bgRect.left +
+        bw * (custom ? loc.vanishX : Tuning.placeholderRoadVanishX);
+    pattyWidth = math.min(w * 0.46, 240);
+    groundY = _pattyFeet - _pattyHeight * 0.5;
+    _layoutProps();
+  }
+
+  /// The backdrop for [l] (falls back to the desert if its art is missing).
+  String _backdropFor(Location l) =>
+      art.hasCustom(l.backdrop) ? l.backdrop : 'bg_desert_sunset';
+
+  /// Crossfade from the previous location's backdrop.
+  String? _prevBackdrop;
+  double _bgFade = 0;
+
+  void _setLocation(Location l) {
+    if (art.isLoaded && l != propField.location) {
+      _prevBackdrop = _backdropFor(propField.location);
+      _bgFade = 1;
+    }
+    propField.setLocation(
+      l,
+      osha: _mod(ShiftModifier.oshaNightmare),
+      hasArt: (a) => art.isLoaded && art.hasCustom(a),
+    );
+    if (art.isLoaded) _layout(); // new road, new horizon
+  }
+
+  void _layoutProps() {
+    if (!art.isLoaded || size.x < 2) return;
+    propField.layout(
+      screen: Size(size.x, size.y),
+      horizonY: horizonY,
+      groundY: groundY,
+      backdrop: _bgRect,
+      aspect: (a) {
+        if (a == 'hazard_tumbleweed' || art.hasCustom(a)) {
+          final img = art[a];
+          return img.height / img.width;
+        }
+        return const {
+              'prop_barrel': 1.3,
+              'prop_vehicle': 0.55,
+              'prop_sign': 0.95,
+              'prop_booth': 1.15,
+              'prop_cactus': 3.0,
+            }[a] ??
+            1.0;
+      },
+    );
+  }
+
+  double get _pattyFeet => size.y - safeArea.bottom - 6;
+  double get _pattyHeight {
+    final img = art['patty_idle'];
+    return pattyWidth * img.height / img.width;
+  }
+
+  void updateSafeArea(EdgeInsets insets) {
+    if (insets == safeArea) return;
+    safeArea = insets;
+    if (art.isLoaded) _layout();
+  }
+
+  Offset get muzzle => Offset(
+    size.x / 2 + pattyWidth * Tuning.muzzleX,
+    _pattyFeet - _pattyHeight * Tuning.muzzleY,
+  );
+
+  // ------------------------------------------------------------------
+  // Flow control (called from the Flutter overlays)
+  // ------------------------------------------------------------------
+
+  // ------------------------------------------------------------------
+  // The state machine
+  // ------------------------------------------------------------------
+
+  bool get _inAction => state == GameState.playing || state == GameState.boss;
+  bool get _inRun => _inAction || state == GameState.tutorial;
+
+  /// Overlays owned by each state. Entering a state removes every state
+  /// overlay that doesn't belong to it, so screens can never stack.
+  static const Map<GameState, List<String>> _stateOverlays = {
+    GameState.intro: [ovIntro],
+    GameState.title: [ovTitle],
+    GameState.paused: [ovPause],
+    GameState.gamble: [ovGamble],
+    GameState.victory: [ovVictory],
+    GameState.gameOver: [ovReceipt],
+  };
+  static const _allStateOverlays = [
+    ovIntro,
+    ovTitle,
+    ovPause,
+    ovGamble,
+    ovVictory,
+    ovReceipt,
+    ovRate,
+  ];
+  static const _modalOverlays = [
+    ovShop,
+    ovSettings,
+    ovBadges,
+    ovStats,
+    ovDaily,
+    ovSecret,
+    ovShiftModifiers,
+  ];
+  GameState _resumeTo = GameState.playing;
+
+  void _enter(GameState next) {
+    final prev = state;
+    if (prev == next) return;
+    state = next;
+
+    final keep = _stateOverlays[next] ?? const <String>[];
+    for (final o in _allStateOverlays) {
+      if (!keep.contains(o)) overlays.remove(o);
+    }
+    // Shop / settings / badges / stats only survive on screens that can open them.
+    if (next != GameState.title &&
+        next != GameState.paused &&
+        next != GameState.gameOver) {
+      for (final o in _modalOverlays) {
+        overlays.remove(o);
+      }
+    }
+    for (final o in keep) {
+      overlays.add(o);
+    }
+
+    // Anything that isn't live gameplay halts the accelerometer.
+    final live =
+        next == GameState.playing ||
+        next == GameState.boss ||
+        next == GameState.tutorial;
+    if (!live) {
+      _stopShakeSensor();
+    } else if (clogged && !data.noShakeMode && _accel == null) {
+      _startShakeSensor(); // back from pause while still clogged
+    }
+
+    if (!live || next == GameState.tutorial) {
+      // The intercom only talks during the fight (never over menus or cutscenes).
+      intercom.value = null;
+      _intercomTimer = 0;
+    }
+
+    _syncMusic(next);
+    switch (next) {
+      case GameState.paused:
+      case GameState.gameOver:
+        sound.duckMusic(true);
+      case GameState.victory:
+        sound.stopMusic(); // the chaos cuts to dead silence
+      case GameState.title:
+        _checkOutfits();
+        if (prev == GameState.victory) sound.startMusic();
+        if (prev == GameState.paused ||
+            prev == GameState.victory ||
+            prev == GameState.gameOver) {
+          sound.duckMusic(false);
+        }
+      default:
+        if (prev == GameState.victory) sound.startMusic();
+        if (prev == GameState.paused ||
+            prev == GameState.victory ||
+            prev == GameState.gameOver) {
+          sound.duckMusic(false);
+        }
+    }
+  }
+
+  /// Picks the loop for where the game is: a lazy title tune, the main
+  /// theme, a driving boss track, and a lonely one for the Night Shift.
+  void _syncMusic([GameState? s]) {
+    final st = s ?? state;
+    switch (st) {
+      case GameState.boot:
+      case GameState.intro:
+      case GameState.title:
+        sound.setTrack(SoundManager.titleMusic);
+      case GameState.boss:
+        sound.setTrack(SoundManager.bossMusic);
+      case GameState.playing:
+      case GameState.tutorial:
+        sound.setTrack(
+          nightShift ? SoundManager.nightMusic : SoundManager.musicFile,
+        );
+      case GameState.paused:
+      case GameState.gamble:
+      case GameState.victory:
+      case GameState.gameOver:
+        break; // keep whatever was playing
+    }
+  }
+
+  /// Everything a run touches, back to factory settings. Used by RIDE AGAIN,
+  /// MENU and CASH OUT so nothing leaks from one run into the next.
+  void _resetRunState() {
+    _lastTipWave = -1;
+    _vendingTokens = 0;
+    _vendingKills = 0;
+    _vendingWave = -1;
+    _vendingTime = 0;
+    _vendingJiggle = 0;
+    _secretBoss = 0;
+    _cartelGuards.clear();
+    _rareKind = 0;
+    _ufo = null;
+    _ufoVictim = null;
+    _vendingHatGiven = false;
+    _rareAge = 0;
+    _rareWait = 150 + _rng.nextDouble() * 300;
+    linda.reset();
+    targets.clear();
+    debris.clear();
+    splats.clear();
+    popups.clear();
+    banners.clear();
+    tracers.clear();
+    flashes.clear();
+    ranchGlobs.clear();
+    smudges.clear();
+    _stopShakeSensor();
+    weapon = data.equipped;
+    score = 0;
+    goldEarned = 0;
+    _goldAccum = 0;
+    lives = Tuning.startingLives;
+    streak = 0;
+    wave = 0;
+    waveClock = 0;
+    wavePart = WavePart.regular;
+    spawnTimer = 1.2;
+    elapsed = 0;
+    timeScale = 1;
+    _killCam = 0;
+    flashWhite = 0;
+    killCamPng.value = null;
+    highNoonRemaining = 0;
+    feverRemaining = 0;
+    feverBg = 0;
+    sepia = 0;
+    vignette = 0;
+    letterbox = 0;
+    _letterboxWanted = false;
+    deathPan = 0;
+    _trauma = 0;
+    _rhythm = 0;
+    _shakeOffset = Offset.zero;
+    gameOverCountdown = null;
+    lastDeathCause = DeathCause.unknown;
+    lastShotTime = -1;
+    shootPose = 0;
+    _aim = 0;
+    _aimTarget = 0;
+    _recoil = 0;
+    heat = 0;
+    clogged = false;
+    unclogProgress = 0;
+    frozen = 0;
+    _lastHazard = -100;
+    _pendingTapAt = null;
+    boss = null;
+    customer = null;
+    customerLeaving = false;
+    machine = null;
+    machineSwitch = null;
+    iceCreamAt = null;
+    complaints = 0;
+    complaintsThisWave = 0;
+    supersized = false;
+    _pendingSupersize = false;
+    _pendingRevenge = false;
+    revengeSaladsLeft = 0;
+    saladsThisWave = 0;
+    tutorialStep = 0;
+    tutorialText = null;
+    _tutorialTarget = null;
+    shotASalad = false;
+    badgesThisRun.clear();
+    kills.clear();
+    earnedBy.clear();
+    pettyCrits = 0;
+    bestStreak = 0;
+    saladsShot = ranchOnLens = customersShot = complaintsTotal = unclogs =
+        freezes = 0;
+    customerCalmed = false;
+    lowBatteryOutlaw = false;
+    _ratePromptIn = null;
+    stains.clear();
+    scraps.clear();
+    _spawnQueue.clear();
+    _stampedesThatHit.clear();
+    alvie.reset();
+    alvieSays.value = null;
+    _alvieLineT = 0;
+    _spareHatUsed = false;
+    _spareHatIn = null;
+    runModifiers = {};
+    maxLives = Tuning.startingLives;
+    _chainQueue.clear();
+    _chain = 0;
+    _setLocation(Location.fastFoodRestaurant);
+    ending = Ending.justice;
+    alviePetsThisRun = 0;
+    lostALife = false;
+    traitor = false;
+    hatFlights.clear();
+    _boardRattle = 0;
+    intercom.value = null;
+    _intercomTimer = 0;
+    sound.resetMusic(); // fever banjo off, playback speed back to 1.0x
+  }
+
+  // ------------------------------------------------------------------
+  // Flow control (called from the Flutter overlays)
+  // ------------------------------------------------------------------
+
+  void finishIntro() {
+    data.markIntroSeen();
+    _enter(GameState.title);
+  }
+
+  void replayIntro() {
+    overlays.remove(ovSettings);
+    _enter(GameState.intro);
+  }
+
+  void startRun() {
+    haptics.tap();
+    _resetRunState();
+    _checkBattery();
+    if (!data.hasCompletedTutorial) {
+      _enter(GameState.tutorial);
+      _startTutorialStep(1);
+    } else {
+      _applyModifiers(Set.of(data.activeModifiers));
+      _enter(GameState.playing);
+      _beginWave(1);
+    }
+  }
+
+  /// Locks in the shift modifiers for this run.
+  void _applyModifiers(Set<ShiftModifier> mods) {
+    runModifiers = mods;
+    maxLives = _mod(ShiftModifier.understaffed) ? 1 : Tuning.startingLives;
+    lives = maxLives;
+    if (_mod(ShiftModifier.budgetCuts)) weapon = Weapon.rustySixShooter;
+    for (final m in mods) {
+      data.save.discover('shift.${m.name}'); // Handbook: shift records
+    }
+    _setLocation(Location.fastFoodRestaurant); // OSHA adds barrels
+  }
+
+  void pause() {
+    if (!_inRun) return;
+    _resumeTo = state;
+    _pendingTapAt = null;
+    _enter(GameState.paused);
+  }
+
+  void resume() {
+    if (state != GameState.paused) return;
+    _enter(_resumeTo);
+  }
+
+  /// Settings > Reset All Progress (confirmed): a brand-new save, settings kept.
+  Future<void> resetAllProgress() async {
+    await data.resetAllProgress();
+    _resetRunState();
+    alvieCool = false;
+    _enter(GameState.title);
+    _announce('PROGRESS RESET.', 'Fresh apron. Same grudge.');
+  }
+
+  /// The app went to the background (call, notification shade, app switcher):
+  /// pause the run, silence the loops and stop the accelerometer. Nothing about
+  /// the run itself is lost; coming back shows the Pause menu.
+  void appLifecycleChanged(AppLifecycleState lifecycle) {
+    switch (lifecycle) {
+      case AppLifecycleState.inactive:
+      case AppLifecycleState.paused:
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.detached:
+        pause();
+        _stopShakeSensor();
+        sound.suspend();
+      case AppLifecycleState.resumed:
+        sound.unsuspend();
+    }
+  }
+
+  void quitToMenu() {
+    _resetRunState();
+    _enter(GameState.title);
+  }
+
+  void openOverlay(String name) {
+    haptics.tap();
+    overlays.add(name);
+  }
+
+  /// The hidden 5-tap logo trigger on the title screen.
+  void openSecretMenu() {
+    sound.play(Sfx.radioClick);
+    haptics.success();
+    overlays.add(ovSecret);
+  }
+
+  void closeOverlay(String name) {
+    haptics.tap();
+    overlays.remove(name);
+  }
+
+  /// Android Back button. Returns true if the game handled it.
+  bool handleBack() {
+    for (final o in [ovRate, ..._modalOverlays]) {
+      if (overlays.isActive(o)) {
+        closeOverlay(o);
+        return true;
+      }
+    }
+    if (victoryReplay && overlays.isActive(ovVictory)) {
+      closeReplayedEnding();
+      return true;
+    }
+    switch (state) {
+      case GameState.intro:
+        finishIntro();
+        return true;
+      case GameState.playing:
+      case GameState.boss:
+      case GameState.tutorial:
+        pause();
+        return true;
+      case GameState.paused:
+        resume();
+        return true;
+      case GameState.gameOver:
+        quitToMenu();
+        return true;
+      case GameState.gamble:
+      case GameState.victory:
+        return true; // answer the speaker / watch the ending
+      case GameState.title:
+      case GameState.boot:
+        return false;
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Waves
+  // ------------------------------------------------------------------
+
+  void _beginWave(int n, {String? subtitle}) {
+    wave = n;
+    _syncMusic(); // Night Shift has its own tune
+    data.recordWave(n);
+    _checkDaily();
+    _checkOutfits();
+    final loc = Location.forWave(n);
+    if (loc != propField.location) {
+      _setLocation(loc);
+      _visitLocation(loc);
+      // Only announce a move once the location actually looks different.
+      if (art.hasCustom(loc.backdrop)) {
+        banners.add(
+          GameBanner(
+            loc.title,
+            subtitle: switch (loc) {
+              Location.gasStation => 'Last gas for 400 miles. Last stand?',
+              Location.countyFair => 'Funnel cake. Ferris wheel. Fury.',
+              Location.fastFoodRestaurant =>
+                n == finalWave
+                    ? 'Back where it started. Final showdown.'
+                    : 'Back to the Drive-Thru.',
+            },
+            size: 22,
+            color: const Color(0xFFFFCC4D),
+            duration: 2.2,
+            yFraction: 0.3,
+          ),
+        );
+      }
+    }
+    waveClock = 0;
+    wavePart = WavePart.regular;
+    spawnTimer = 1.0;
+    saladsThisWave = 0;
+    supersized = _pendingSupersize;
+    _pendingSupersize = false;
+    if (_pendingRevenge) {
+      revengeSaladsLeft = Tuning.revengeSalads;
+      _revengeTimer = 1.0;
+      _pendingRevenge = false;
+    }
+    // Wave 6 is the story's soft-serve breach; after that it's a 15% surprise.
+    iceCreamAt =
+        (n == Tuning.iceCreamFromWave ||
+            (_mod(ShiftModifier.oshaNightmare) &&
+                n >= 3 &&
+                _rng.nextDouble() < 0.5) ||
+            (n > Tuning.iceCreamFromWave &&
+                _rng.nextDouble() < Tuning.iceCreamChancePerWave))
+        ? rand(6, 16)
+        : null;
+    final line = storyLines[n];
+    if (line != null) {
+      intercom.value = line;
+      _intercomTimer = 2.5;
+      sound.play(Sfx.radioClick);
+      sound.play(Sfx.speakerCrackle, volume: 0.6);
+    }
+    banners.add(
+      GameBanner(
+        'WAVE $n',
+        subtitle: supersized ? 'SUPERSIZED. 3X GREASY GOLD.' : subtitle,
+        font: GameText.western,
+        size: 46,
+        duration: 1.1,
+        color: supersized ? const Color(0xFFFFCC4D) : const Color(0xFFFFFFFF),
+      ),
+    );
+  }
+
+  // The 10-wave curve: confidence (1-3), comedy chaos (4-7), sweaty panic (8-10).
+  static const _waveIntervals = [
+    1.65,
+    1.48,
+    1.32,
+    1.18,
+    1.06,
+    0.96,
+    0.88,
+    0.80,
+    0.73,
+    0.65,
+  ];
+
+  double get _spawnInterval =>
+      _baseSpawnInterval * (_mod(ShiftModifier.blackFriday) ? 0.5 : 1);
+
+  double get _baseSpawnInterval {
+    if (wave <= 0) return _waveIntervals.first;
+    if (wave <= finalWave) return _waveIntervals[wave - 1];
+    return math.max(
+      0.45,
+      0.65 - (wave - finalWave) * 0.02,
+    ); // Night Shift endless
+  }
+
+  /// Target speed: gentle on Wave 1, sweaty by Wave 10, still creeping up in endless.
+  double get _speed =>
+      (1 +
+          (math.min(wave, finalWave) - 1).clamp(0, 9) * 0.06 +
+          math.min(0.60, math.max(0, wave - finalWave) * 0.015)) *
+      (_mod(ShiftModifier.extraGreasy) ? 1.3 : 1);
+
+  /// Bosses on Waves 3, 5, 7, 9 and 10; every wave in endless.
+  bool get _bossWave =>
+      wave > finalWave || const {3, 5, 7, 9, 10}.contains(wave);
+
+  /// Angry Customer on 5 and 9 (and even endless waves); Triple-Decker otherwise.
+  bool get _customerWave =>
+      wave > finalWave ? wave.isEven : (wave == 5 || wave == 9);
+
+  int get _bossHp => switch (wave) {
+    3 => 12,
+    7 => 18,
+    10 => 25,
+    _ => math.min(35, 25 + math.max(0, wave - finalWave - 1)),
+  };
+
+  void _updateWave(double dt) {
+    switch (wavePart) {
+      case WavePart.regular:
+        if (!machineActive) waveClock += dt;
+        if (iceCreamAt != null && waveClock >= iceCreamAt! && !isFever) {
+          if (_hazardBusy) {
+            iceCreamAt = iceCreamAt! + 1; // wait out the chaos cooldown
+          } else {
+            iceCreamAt = null;
+            _startIceCreamMachine();
+          }
+        }
+        if (waveClock >= Tuning.waveLength && !machineActive) {
+          if (!_bossWave) {
+            _waveCleared();
+            return;
+          }
+          wavePart = WavePart.bossWarning;
+          _partTimer = Tuning.bossWarning;
+          if (_customerWave) {
+            _announceCustomer();
+          } else {
+            _announceBoss();
+          }
+        }
+      case WavePart.bossWarning:
+        _partTimer -= dt;
+        if (_partTimer <= 0) {
+          if (_customerWave) {
+            _spawnCustomer();
+            wavePart = WavePart.angryCustomer;
+          } else {
+            _spawnBoss();
+            wavePart = WavePart.managersSpecial;
+          }
+          _enter(GameState.boss);
+          alvieSay(AlvieMoment.bossFight);
+        }
+      case WavePart.managersSpecial:
+        _updateSecretBoss(dt);
+        if (boss == null || boss!.dead) {
+          boss = null;
+          _waveCleared();
+        }
+      case WavePart.angryCustomer:
+        _updateCustomer(dt);
+      case WavePart.cleared:
+        _partTimer -= dt;
+        if (_partTimer <= 0 && gameOverCountdown == null) {
+          final secret = wave == finalWave
+              ? secretEndingFor(
+                  lostALife: lostALife,
+                  saladsShot: saladsShot,
+                  alviePets: alviePetsThisRun,
+                )
+              : null;
+          if (secret != null ||
+              (wave == finalWave && !data.hasUnlockedNightShift)) {
+            _startVictory(secret ?? Ending.justice);
+          } else if (_bossWave) {
+            _showGamble(); // the speaker only talks after a boss
+          } else {
+            _beginWave(wave + 1);
+          }
+        }
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Wave 10 victory: "Justice Was Served" -> Night Shift
+  // ------------------------------------------------------------------
+
+  /// Which secret ending a Wave 10 clear earns, if any. The true ending wins ties.
+  static Ending? secretEndingFor({
+    required bool lostALife,
+    required int saladsShot,
+    required int alviePets,
+  }) {
+    if (!lostALife && saladsShot == 0) return Ending.flawless;
+    if (alviePets >= Tuning.alvieEndingPets) return Ending.alvie;
+    return null;
+  }
+
+  void _startVictory([Ending which = Ending.justice]) {
+    ending = which;
+    data.unlockNightShift();
+    data.markEndingSeen(which.name);
+    if (which == Ending.alvie || alviePetsThisRun >= Tuning.alvieEndingPets) {
+      data.crownAlvie(); // she owns the franchise now
+    }
+    if (which == Ending.flawless) {
+      _earn(Badge.perfectOrder, announce: false);
+      if (data.save.discover('award.employee_month')) {
+        data.addGold(250);
+        _unlockHat(Hat.paperCrown);
+      }
+    }
+    victoryReplay = false;
+    _enter(GameState.victory);
+    if (_demoHuman) {
+      debugPrint(
+        'HUMANBOT run=${_botRuns + 1} CLEARED_WAVE_10 ending=${which.name} '
+        'time=${(realTime - _runStartedAt).toStringAsFixed(0)}s',
+      );
+    }
+    if (_demoSoak || _demoHuman) {
+      Future<void>.delayed(const Duration(seconds: 4), keepBlasting);
+    }
+  }
+
+  /// Secret joke ending: three salads in one run. Patty hangs up her spurs.
+  void startHealthyEnding() {
+    if (traitor) return;
+    traitor = true;
+    ending = Ending.healthy;
+    lastDeathCause = DeathCause.salad;
+    gameOverCountdown = null;
+    _letterboxWanted = false;
+    highNoonRemaining = 0;
+    if (isFever) _endFever();
+    clogged = false;
+    _unlockHat(Hat.lettuceWig);
+    data.markEndingSeen(Ending.healthy.name);
+    victoryReplay = false;
+    _enter(GameState.victory);
+  }
+
+  /// After the spa flutes: print the (traitorous) Death Receipt.
+  void finishHealthyEnding() => _finishGameOver();
+
+  /// KEEP BLASTING: straight into Wave 11, streak intact, Night Shift on.
+  void keepBlasting() {
+    _enter(GameState.playing);
+    _beginWave(finalWave + 1, subtitle: 'NIGHT SHIFT. 2X GREASY GOLD.');
+  }
+
+  /// CASH OUT: bank the run and ride home to the title screen.
+  void cashOut() {
+    data.save.recordModifierScore(ShiftModifier.keyFor(runModifiers), score);
+    data.recordRun(score: score, gold: goldEarned, wave: wave);
+    data.completeRun();
+    quitToMenu();
+  }
+
+  void replayEnding([Ending which = Ending.justice]) {
+    overlays.remove(ovSettings);
+    overlays.remove(ovSecret);
+    ending = which;
+    victoryReplay = true;
+    sound.stopMusic();
+    overlays.add(ovVictory);
+  }
+
+  void closeReplayedEnding() {
+    overlays.remove(ovVictory);
+    victoryReplay = false;
+    sound.startMusic();
+  }
+
+  void _waveCleared() {
+    if (wave != finalWave) sound.play(Sfx.waveClear, volume: 0.8);
+    if (state == GameState.boss) _enter(GameState.playing);
+    if (!shotASalad && wave >= Tuning.paperCrownWaves) {
+      _unlockHat(Hat.paperCrown);
+    }
+    wavePart = WavePart.cleared;
+    _partTimer = 1.8;
+    supersized = false;
+  }
+
+  void _showGamble() {
+    sound.play(Sfx.speakerCrackle);
+    haptics.tap();
+    _enter(GameState.gamble);
+    if (_demoSoak || _demoHuman) {
+      Future<void>.delayed(
+        const Duration(seconds: 2),
+        () => answerSupersize(_rng.nextBool()),
+      );
+    }
+  }
+
+  /// Called by the drive-thru speaker overlay.
+  void answerSupersize(bool yes) {
+    _enter(GameState.playing);
+    if (yes) {
+      _pendingSupersize = true;
+      sound.play(Sfx.speakerCrackle, rate: 1.3);
+      haptics.success();
+    } else {
+      _pendingRevenge = true;
+      sound.play(Sfx.speakerSigh);
+      haptics.warning();
+      banners.add(
+        GameBanner(
+          '*sigh* "Suit yourself..."',
+          font: GameText.deadpan,
+          size: 28,
+          duration: 1.4,
+          yFraction: 0.32,
+        ),
+      );
+    }
+    _beginWave(wave + 1);
+  }
+
+  // ------------------------------------------------------------------
+  // Tutorial
+  // ------------------------------------------------------------------
+
+  void _startTutorialStep(int step) {
+    tutorialStep = step;
+    _tutorialTimer = 0;
+    final w = size.x;
+    switch (step) {
+      case 1:
+        tutorialText = '*kssshh* STEP 1: Tap the burger. Do not hesitate.';
+        final t =
+            _makeTarget(
+                TargetKind.classic,
+                'burger_classic',
+                w * 0.27,
+                motion: Motion.road,
+              )
+              ..startX = vanishX
+              ..endX = w / 2
+              ..duration = 7
+              ..minScale = 0.4;
+        t.x = vanishX;
+        t.y = horizonY;
+        t.scale = t.minScale;
+        targets.add(t);
+        _tutorialTarget = t;
+      case 2:
+        tutorialText =
+            "*krrk* STEP 2: Do NOT shoot the salad. We don't do that here.";
+        final t =
+            _makeTarget(
+                TargetKind.salad,
+                'hazard_soggy_salad',
+                w * 0.3,
+                motion: Motion.zip,
+              )
+              ..speed = w / 7
+              ..baseY = size.y * 0.45
+              ..amplitude = 10
+              ..frequency = 2;
+        t.x = -t.baseWidth;
+        t.y = t.baseY;
+        targets.add(t);
+        _tutorialTarget = t;
+      case 3:
+        tutorialText = data.noShakeMode
+            ? '*bzzt* STEP 3: Clogged! Tap ${Tuning.tapsToUnclog} times to unclog. (No-Shake Mode)'
+            : '*bzzt* STEP 3: Shake your phone like a stubborn Heinz bottle.';
+        _clog();
+    }
+  }
+
+  void _updateTutorial(double dt) {
+    _tutorialTimer += dt;
+    final t = _tutorialTarget;
+    switch (tutorialStep) {
+      case 1:
+        if (t != null && t.dead && _tutorialTimer > 0) {
+          _tutorialTarget = null;
+          _tutorialTimer = -0.8; // short beat before step 2
+        }
+        if (_tutorialTarget == null && _tutorialTimer >= 0) {
+          _startTutorialStep(2);
+        }
+      case 2:
+        if (t != null && !t.dead && _tutorialTimer >= 2.5) {
+          t.kill(DeathStyle.fade);
+          _tutorialTarget = null;
+          banners.add(
+            GameBanner(
+              'Good.',
+              font: GameText.deadpan,
+              size: 44,
+              duration: 0.9,
+            ),
+          );
+          haptics.success();
+          _tutorialTimer = -0.9;
+        }
+        if (_tutorialTarget == null && _tutorialTimer >= 0) {
+          _startTutorialStep(3);
+        }
+      case 3:
+        break; // advanced by _unclog()
+    }
+  }
+
+  void _finishTutorial() {
+    tutorialText = null;
+    tutorialStep = 0;
+    data.markTutorialComplete();
+    _enter(GameState.playing);
+    _beginWave(1, subtitle: "YOU'RE READY, PARTNER.");
+  }
+
+  // ------------------------------------------------------------------
+  // Update loop
+  // ------------------------------------------------------------------
+
+  @override
+  void update(double dt) {
+    super.update(dt);
+    if (!art.isLoaded) return;
+    if (showPerf) _trackPerf(dt);
+    dt = dt.clamp(0.0, 1 / 20) * _simSpeed;
+    realTime += dt;
+    _updateLinda(dt);
+    _updateRare(dt);
+    _updateVending(dt);
+
+    for (final d in dust) {
+      d.update(dt, screen);
+    }
+    if (_alvieBounce > 0) _alvieBounce = math.max(0, _alvieBounce - dt * 4);
+    _updateSky(dt);
+    if (_intercomTimer > 0) {
+      _intercomTimer -= dt;
+      if (_intercomTimer <= 0) intercom.value = null;
+    }
+    if (_boardRattle > 0) _boardRattle = math.max(0, _boardRattle - dt * 2.5);
+    if (_boardRattle > 0.6 && _rng.nextDouble() < 0.5) {
+      // Dust shaken loose from the wanted board.
+      _spray(
+        'soft_dot',
+        Offset(58 + rand(-30, 30), _hudTop + 50),
+        1,
+        size.x * 0.02,
+        10,
+        40,
+        tint: const Color(0xFFBFA27A),
+      );
+    }
+    stains.removeWhere((st) => !st.update(dt));
+    propField.update(dt);
+    if (_bgFade > 0) _bgFade = math.max(0, _bgFade - dt / 1.2);
+    _updateChain(dt);
+    _updateAnnouncements(dt);
+    if (_alvieLineT > 0) {
+      _alvieLineT -= dt;
+      if (_alvieLineT <= 0) alvieSays.value = null;
+    }
+    if (_spareHatIn != null && state != GameState.paused) {
+      _spareHatIn = _spareHatIn! - dt;
+      if (_spareHatIn! <= 0) {
+        _spareHatIn = null;
+        _giveSpareHat();
+      }
+    }
+    scraps.removeWhere((sc) => !sc.update(dt, size.x));
+    hatFlights.removeWhere((hf) {
+      final wasLanded = hf.landed;
+      final alive = hf.update(dt);
+      if (!wasLanded && hf.landed) {
+        sound.play(Sfx.chomp, volume: 0.8);
+        popups.add(
+          Popup(
+            '*CHOMP*',
+            hf.to.dx + 20,
+            hf.to.dy - 14,
+            size: 13,
+            font: GameText.deadpan,
+          ),
+        );
+      }
+      if (!alive) {
+        // The bitten hat crumbles to dust.
+        _spray(
+          'soft_dot',
+          hf.to,
+          10,
+          size.x * 0.03,
+          40,
+          160,
+          tint: const Color(0xFF8C6133),
+        );
+      }
+      return !alive;
+    });
+    _updateWind(dt);
+    _updateAlvieMood(dt);
+    if (_toastTimer > 0) {
+      _toastTimer -= dt;
+      if (_toastTimer <= 0) toast.value = null;
+    }
+
+    final frozenPhase =
+        state == GameState.paused ||
+        state == GameState.gamble ||
+        state == GameState.victory;
+    if (frozenPhase) return;
+
+    // Slow-mo, sepia, letterbox, fever crossfade
+    if (_killCam > 0) _killCam = math.max(0, _killCam - dt);
+    if (flashWhite > 0) flashWhite = math.max(0, flashWhite - dt * 3);
+    final wantScale = _killCam > 0
+        ? 0.18
+        : (isHighNoon
+              ? Tuning.highNoonTimeScale
+              : (tutorialStep == 1 ? 0.5 : 1.0));
+    timeScale +=
+        (wantScale - timeScale) * math.min(1, dt * (_killCam > 0 ? 20 : 8));
+    final gdt = dt * timeScale;
+    sepia += ((isHighNoon && !isFever ? 1 : 0) - sepia) * math.min(1, dt * 5);
+    final lbWant = (_letterboxWanted || isHighNoon || _killCam > 0) ? 1.0 : 0.0;
+    letterbox += (lbWant - letterbox) * math.min(1, dt * 7);
+    feverBg += ((isFever ? 1 : 0) - feverBg) * math.min(1, dt * 4);
+    if (vignette > 0) vignette = math.max(0, vignette - dt * 1.8);
+    if (shootPose > 0) shootPose -= dt;
+    _aim += (_aimTarget - _aim) * math.min(1, dt * 30);
+    _aimTarget *= math.max(0, 1 - dt * 4);
+    _recoil = math.max(0, _recoil - dt / 0.1);
+    if (frozen > 0) frozen = math.max(0, frozen - dt);
+    _updateShake(dt);
+
+    debris.removeWhere(
+      (d) =>
+          !d.update(gdt) ||
+          d.y > size.y + 80 ||
+          d.x < -120 ||
+          d.x > size.x + 120,
+    );
+    for (final at in _dustQueue) {
+      _spray(
+        'soft_dot',
+        at,
+        2,
+        size.x * 0.025,
+        20,
+        70,
+        tint: const Color(0xFFD9B380),
+      );
+    }
+    _dustQueue.clear();
+    splats.removeWhere((s) => !s.update(dt));
+    popups.removeWhere((p) => !p.update(dt));
+    banners.removeWhere((b) => !b.update(dt));
+    // Stack new banners below any already on screen instead of overlapping.
+    for (final b in banners) {
+      if (b.placed) continue;
+      b.placed = true;
+      for (var tries = 0; tries < 4; tries++) {
+        final clash = banners.any(
+          (o) =>
+              !identical(o, b) &&
+              o.placed &&
+              o.age < o.duration &&
+              (o.y - b.y).abs() < 0.15,
+        );
+        if (!clash) break;
+        b.shift += b.y > 0.7 ? -0.16 : 0.16;
+      }
+    }
+    tracers.removeWhere((t) => !t.update(dt));
+    flashes.removeWhere((f) => !f.update(dt));
+    for (final s in smudges) {
+      s.life -= dt;
+    }
+    smudges.removeWhere((s) => s.life <= 0);
+    for (final g in ranchGlobs) {
+      g.age += dt;
+      if (g.age > 25) g.opacity -= dt; // eventually it slides off on its own
+    }
+    ranchGlobs.removeWhere((g) => g.opacity <= 0.08);
+
+    if (state == GameState.title ||
+        state == GameState.intro ||
+        state == GameState.boot) {
+      _updateAttractMode(dt);
+      _updateTargets(gdt);
+      return;
+    }
+    if (state == GameState.gameOver) {
+      if (_ratePromptIn != null) {
+        _ratePromptIn = _ratePromptIn! - dt;
+        if (_ratePromptIn! <= 0) {
+          _ratePromptIn = null;
+          if (overlays.isActive(ovReceipt) && !data.ratePromptDone) {
+            overlays.add(ovRate);
+          }
+        }
+      }
+      deathPan += (60 - deathPan) * math.min(1, dt * 2);
+      return;
+    }
+
+    if (gameOverCountdown != null) {
+      gameOverCountdown = gameOverCountdown! - dt;
+      _updateTargets(gdt);
+      if (gameOverCountdown! <= 0) _finishGameOver();
+      return;
+    }
+
+    elapsed += gdt;
+    _updateHeat(dt);
+    if (isHighNoon) {
+      highNoonRemaining -= dt;
+      if (highNoonRemaining <= 0) highNoonRemaining = 0;
+    }
+    if (isFever) {
+      feverRemaining -= dt;
+      if (feverRemaining <= 0) {
+        _endFever();
+        // Survived the whole hallucination without losing a hat
+        if (lives == _livesAtFeverStart && gameOverCountdown == null) {
+          _unlockHat(Hat.tinFoil);
+        }
+      }
+    }
+
+    if (state == GameState.tutorial) {
+      _updateTutorial(gdt);
+    } else {
+      _updateWave(gdt);
+      _updateSpawning(gdt);
+      _updateRevengeSalads(gdt);
+      _updateIceCreamMachine(gdt);
+    }
+    if (_demoAutoFire && realTime - lastShotTime > (_demoSoak ? 0.3 : 0.45)) {
+      final live = targets
+          .where((t) => !t.dead && _isBurgerish(t) && t.y > size.y * 0.15)
+          .toList();
+      if (live.isNotEmpty) _fire(Offset(live.first.x, live.first.y));
+      if (!_demoSoak && targets.where((t) => !t.dead).length < 4) {
+        _spawn(TargetKind.classic);
+      }
+    }
+    if (_demoHuman) _updateHumanBot();
+    if (_demoSoak) {
+      if (clogged && realTime - _lastHazard > 1.5) _unclog();
+      if (ranchGlobs.isNotEmpty && realTime - _lastHazard > 2.5) {
+        ranchGlobs.clear();
+      }
+    }
+    _updateTargets(gdt);
+  }
+
+  /// Time of day follows the story: the sun literally sets over a 10-wave standoff.
+  void _updateSky(double dt) {
+    final w =
+        state == GameState.title ||
+            state == GameState.intro ||
+            state == GameState.boot
+        ? 0
+        : wave;
+    final (bright, r, g, b, night) = switch (w) {
+      <= 3 => (0.16, 1.0, 1.0, 1.0, 0.0), // bright, dusty High Noon
+      <= 6 => (0.0, 1.0, 0.86, 0.62, 0.0), // warm Golden Hour
+      <= 9 => (0.0, 0.92, 0.52, 0.42, 0.0), // deep blood-orange Sunset
+      _ => (0.0, 1.0, 1.0, 1.0, 1.0), // Night Shift
+    };
+    final k = math.min(1.0, dt * 1.2); // ~2 second crossfade
+    _skyBright += (bright - _skyBright) * k;
+    _skyR += (r - _skyR) * k;
+    _skyG += (g - _skyG) * k;
+    _skyB += (b - _skyB) * k;
+    _skyNight += (night - _skyNight) * k;
+  }
+
+  /// Every so often the wind kicks up and litter tumbles across the road.
+  void _updateWind(double dt) {
+    if (state == GameState.paused ||
+        state == GameState.gamble ||
+        state == GameState.victory) {
+      return;
+    }
+    _windTimer -= dt;
+    if (_windTimer > 0) return;
+    _windTimer = rand(7, 13);
+    _gust(1 + _rng.nextInt(3));
+  }
+
+  void _gust(int count) {
+    if (_inAction) sound.play(Sfx.wind, volume: 0.4, rate: rand(0.85, 1.15));
+    const litter = ['thrown_receipt', 'thrown_fries', 'thrown_bag'];
+    for (var i = 0; i < count; i++) {
+      final sz = size.x * rand(0.08, 0.13);
+      scraps.add(
+        Scrap(
+          art[litter[_rng.nextInt(litter.length)]],
+          -sz - i * 70.0,
+          groundY - (groundY - horizonY) * rand(0.05, 0.75),
+          sz,
+          size.x / rand(2.4, 3.8),
+        ),
+      );
+    }
+  }
+
+  /// Alvie comments on the chaos: terrified during bosses, hopping during
+  /// FEVER-DREAM, asleep when Patty stops firing.
+  void _updateAlvieMood(double dt) {
+    _alvieEmoteTimer -= dt;
+    if (_alvieEmoteTimer > 0) return;
+    final r = _alvieRect;
+    final head = Offset(r.center.dx + 12, r.top - 4);
+    if (isFever) {
+      _alvieBounce = 1;
+      _alvieEmoteTimer = 0.55;
+      if (_rng.nextDouble() < 0.4) {
+        popups.add(
+          Popup(
+            '*tips hat*',
+            head.dx,
+            head.dy,
+            size: 12,
+            font: GameText.deadpan,
+          ),
+        );
+      }
+    } else if (state == GameState.boss) {
+      _alvieEmoteTimer = 1.4;
+      popups.add(
+        Popup(
+          _rng.nextBool() ? '!!' : '*hides*',
+          head.dx,
+          head.dy,
+          color: const Color(0xFFFF6B4D),
+          size: 14,
+        ),
+      );
+    } else if (_inRun && realTime - lastShotTime > 6) {
+      _alvieEmoteTimer = 1.3;
+      popups.add(
+        Popup(
+          _rng.nextBool() ? 'z' : 'Zz',
+          head.dx,
+          head.dy,
+          color: const Color(0xFFBFD8FF),
+          size: 14,
+          font: GameText.deadpan,
+        ),
+      );
+    } else {
+      _alvieEmoteTimer = 0.5;
+    }
+  }
+
+  void _updateAttractMode(double dt) {
+    _attractTimer -= dt;
+    if (_attractTimer <= 0) {
+      _attractTimer = rand(6, 10);
+      _spawn(
+        TargetKind.tumbleweed,
+      ); // a googly-eyed tumbleweed rolls by the menu
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Spawning
+  // ------------------------------------------------------------------
+
+  Target _makeTarget(
+    TargetKind kind,
+    String asset,
+    double width, {
+    required Motion motion,
+    int hp = 1,
+  }) {
+    final normal = asset;
+    final worn = isFever ? (_feverAsset(kind) ?? asset) : asset;
+    final img = art[worn];
+    final t = Target(
+      kind: kind,
+      motion: motion,
+      asset: worn,
+      baseWidth: width,
+      baseHeight: width * img.height / img.width,
+      hp: hp,
+    );
+    t.lookAsset = normal;
+    return t;
+  }
+
+  String? _feverAsset(TargetKind kind) => switch (kind) {
+    TargetKind.classic ||
+    TargetKind.miniSlider ||
+    TargetKind.ninetyNine => 'fever_burger',
+    TargetKind.doubleBacon => 'fever_burger_alt',
+    TargetKind.boss => 'fever_double',
+    _ => null,
+  };
+
+  void _applyLook(Target t) {
+    t.asset = isFever ? (_feverAsset(t.kind) ?? t.lookAsset) : t.lookAsset;
+  }
+
+  bool get _isBossOnScreen =>
+      wavePart == WavePart.managersSpecial ||
+      wavePart == WavePart.angryCustomer;
+
+  void _updateSpawning(double dt) {
+    if (wavePart == WavePart.bossWarning || wavePart == WavePart.cleared) {
+      return;
+    }
+    spawnTimer -= dt;
+    if (spawnTimer > 0) return;
+
+    final base =
+        _spawnInterval *
+        (isFever ? 0.6 : 1) *
+        (supersized ? Tuning.supersizeSpawn : 1);
+    spawnTimer = (_isBossOnScreen ? base * 2.4 : base * rand(0.8, 1.2));
+    if (targets.where((t) => !t.dead).length >= Tuning.maxTargets) return;
+
+    if (wavePart == WavePart.angryCustomer) {
+      _spawn(
+        _rng.nextDouble() < 0.7 ? TargetKind.classic : TargetKind.curlyFry,
+      );
+      return;
+    }
+    if (wavePart == WavePart.managersSpecial) {
+      final sides = [
+        TargetKind.salad,
+        TargetKind.curlyFry,
+        if (wave >= 4) TargetKind.ranch,
+      ];
+      _spawn(sides[_rng.nextInt(sides.length)]);
+      return;
+    }
+    if (isFever) {
+      final p = _rng.nextDouble();
+      _spawn(
+        p < 0.55
+            ? TargetKind.classic
+            : (p < 0.85 ? TargetKind.doubleBacon : TargetKind.curlyFry),
+      );
+      return;
+    }
+
+    // Unlocks follow the 10-wave table.
+    final roll = _rng.nextDouble();
+    var acc = 0.0;
+    bool pick(double chance) => roll < (acc += chance);
+    final saladChance = wave <= 1
+        ? (saladsThisWave < 2 ? 0.1 : 0.0) // Wave 1: just 1-2 salads
+        : (wave <= 4 ? 0.10 : (wave <= 8 ? 0.12 : 0.16));
+    final osha = _mod(ShiftModifier.oshaNightmare) ? 1.8 : 1.0;
+    if (wave >= 4 && pick((wave >= 8 ? 0.09 : 0.06) * osha)) {
+      return _spawn(TargetKind.ranch);
+    }
+    if (wave >= 4 && pick(wave >= 8 ? 0.035 : 0.025)) {
+      return _spawn(TargetKind.ghostPepper);
+    }
+    if (wave >= 2 && pick(0.05)) return _spawn(TargetKind.tumbleweed);
+    if (pick(saladChance)) return _spawn(TargetKind.salad);
+    if (wave >= 2 && pick(0.08)) return _spawn(TargetKind.curlyFry);
+    if (wave >= 2 && pick(Tuning.ninetyNineChance)) {
+      return _spawn(TargetKind.ninetyNine);
+    }
+    if (wave >= Tuning.sliderBoxFromWave &&
+        pick(wave >= 7 ? 0.07 : Tuning.sliderBoxChance)) {
+      return _spawn(TargetKind.sliderBox);
+    }
+    if (wave >= 3 && pick(wave >= 7 ? 0.3 : 0.18)) {
+      return _spawn(TargetKind.doubleBacon);
+    }
+    _spawn(TargetKind.classic);
+  }
+
+  bool _isBurgerish(Target t) =>
+      t.kind.isBurger || t.kind == TargetKind.sliderBox;
+
+  /// Salads drift into the natural tapping lane, but never within 60px of a
+  /// burger, so every salad hit is the player's own greedy thumb.
+  double? _saladLaneY(double saladRadius) {
+    for (var i = 0; i < 8; i++) {
+      final y = size.y * rand(0.40, 0.62);
+      final clear = targets.every(
+        (t) =>
+            t.dead ||
+            !_isBurgerish(t) ||
+            (t.y - y).abs() >= Tuning.saladGap + saladRadius + t.radius,
+      );
+      if (clear) return y;
+    }
+    return null;
+  }
+
+  void _spawn(TargetKind kind) {
+    data.save.discover('target.${kind.name}'); // Handbook: first sighting
+    if (_inAction &&
+        const {
+          TargetKind.ghostPepper,
+          TargetKind.ninetyNine,
+          TargetKind.sliderBox,
+        }.contains(kind)) {
+      alvieSay(AlvieMoment.rareEnemy);
+    }
+    final w = size.x, h = size.y;
+    final fromLeft = _rng.nextBool();
+    switch (kind) {
+      case TargetKind.classic:
+      case TargetKind.doubleBacon:
+        final isDouble = kind == TargetKind.doubleBacon;
+        final asset = TargetSprites.of(kind).normal;
+        final width = w * (isDouble ? 0.3 : 0.25);
+        // Double Bacon Melts stomp down the road; classics mostly arc across the sky.
+        final roadRun = isDouble
+            ? _rng.nextDouble() < 0.75
+            : _rng.nextDouble() < 0.3;
+        if (roadRun) {
+          final t =
+              _makeTarget(
+                  kind,
+                  asset,
+                  width,
+                  motion: Motion.road,
+                  hp: isDouble ? 2 : 1,
+                )
+                ..startX = vanishX + rand(-w * 0.04, w * 0.04)
+                ..endX = w / 2 + rand(-w * 0.3, w * 0.3)
+                ..duration = 5.2 / _speed * (isDouble ? 1.2 : 1) / pace;
+          t
+            ..x = t.startX
+            ..y = horizonY
+            ..scale = t.minScale;
+          targets.add(t);
+        } else {
+          final t = _makeTarget(
+            kind,
+            asset,
+            width,
+            motion: Motion.lob,
+            hp: isDouble ? 2 : 1,
+          );
+          // Same flight time as before, but the peak is always on screen
+          // (that's where classics do their Pickle Taunt).
+          _launchLob(
+            t,
+            x0: fromLeft ? -width * 0.6 : w + width * 0.6,
+            y0: h * rand(0.3, 0.45),
+            x1: w * rand(0.22, 0.78),
+            apexY: _safeTop + h * rand(0.2, 0.32),
+            flight: 3.7 / _speed / pace,
+          );
+          t
+            ..spin =
+                (_rng.nextBool() ? 1 : -1) *
+                rand(0.6, 1.5) // slow, goofy spin
+            ..z = 12;
+          targets.add(t);
+        }
+      case TargetKind.curlyFry:
+        // Fast sine-wave zip across the upper third, with a sparkle trail.
+        final width = w * 0.2;
+        final t =
+            _makeTarget(kind, 'golden_curly_fry', width, motion: Motion.zip)
+              ..speed =
+                  w /
+                  rand(0.95, 1.3) *
+                  (fromLeft ? 1 : -1) *
+                  pace *
+                  (0.9 + 0.1 * _speed)
+              ..baseY = h * rand(0.12, 0.33)
+              ..amplitude = 34
+              ..frequency = 9
+              ..z = 14;
+        t
+          ..x = fromLeft ? -width : w + width
+          ..y = t.baseY
+          ..spin = fromLeft ? 9 : -9;
+        targets.add(t);
+      case TargetKind.salad:
+        // Slow drift right into the tapping lane: maximum bait.
+        final width = w * 0.27;
+        final img = art['hazard_soggy_salad'];
+        final radius = (width + width * img.height / img.width) / 4;
+        final lane = _saladLaneY(radius);
+        if (lane == null) {
+          return _spawn(TargetKind.classic); // no fair gap right now
+        }
+        saladsThisWave += 1;
+        final t =
+            _makeTarget(kind, 'hazard_soggy_salad', width, motion: Motion.zip)
+              ..speed =
+                  w /
+                  rand(6.0, 7.5) *
+                  (fromLeft ? 1 : -1) *
+                  (wave >= 5 ? 1.35 : 1)
+              ..baseY = lane
+              ..amplitude = 10
+              ..frequency = 2
+              ..z = 13;
+        t
+          ..x = fromLeft ? -width : w + width
+          ..y = t.baseY;
+        targets.add(t);
+      case TargetKind.ranch:
+        // Floats up the road straight at the camera lens, growing as it comes.
+        final t =
+            _makeTarget(
+                kind,
+                'hazard_ranch_packet',
+                w * 0.26,
+                motion: Motion.road,
+              )
+              ..startX = vanishX + rand(-w * 0.04, w * 0.04)
+              ..endX = w * rand(0.3, 0.7)
+              ..duration = math.max(3.0, 4.8 / _speed) / pace
+              ..minScale = 0.28;
+        t
+          ..x = t.startX
+          ..y = horizonY
+          ..scale = t.minScale;
+        targets.add(t);
+      case TargetKind.tumbleweed:
+        final width = w * 0.2;
+        final t =
+            _makeTarget(kind, 'hazard_tumbleweed', width, motion: Motion.zip)
+              ..speed = w / rand(2.2, 3.2) * (fromLeft ? 1 : -1)
+              ..baseY = groundY - (groundY - horizonY) * rand(0.3, 0.7)
+              ..amplitude = 14
+              ..frequency = 8
+              ..z = 11;
+        t
+          ..x = fromLeft ? -width : w + width
+          ..y = t.baseY
+          ..spin = t.speed / (width / 2);
+        targets.add(t);
+      case TargetKind.ghostPepper:
+        final width = w * 0.22;
+        final t =
+            _makeTarget(kind, 'powerup_ghost_pepper', width, motion: Motion.zip)
+              ..speed = w / rand(1.3, 1.7) * (fromLeft ? 1 : -1)
+              ..baseY = h * rand(0.2, 0.48)
+              ..amplitude = 28
+              ..frequency = 6
+              ..z = 16
+              ..tint = const Color(0xFFFF2610);
+        t
+          ..x = fromLeft ? -width : w + width
+          ..y = t.baseY;
+        targets.add(t);
+      case TargetKind.sliderBox:
+        // A takeout box lobbed high: pops open at the top of its arc (or when shot).
+        final width = w * 0.24;
+        final t = _makeTarget(kind, 'slider_box', width, motion: Motion.lob);
+        _launchLob(
+          t,
+          x0: fromLeft ? -width * 0.6 : w + width * 0.6,
+          y0: h * rand(0.35, 0.48),
+          x1: w * rand(0.3, 0.7),
+          apexY: _safeTop + h * rand(0.14, 0.26),
+          flight: 3.4 / _speed / pace,
+        );
+        t
+          ..spin = (fromLeft ? 1 : -1) * 0.8
+          ..z = 12;
+        targets.add(t);
+      case TargetKind.ninetyNine:
+        // The 99¢ Special: a small bargain burger that zips past. Bonus gold.
+        final width = w * 0.17;
+        final t = _makeTarget(kind, 'burger_classic', width, motion: Motion.zip)
+          ..speed = w / rand(1.6, 2.1) * (fromLeft ? 1 : -1) * pace
+          ..baseY = h * rand(0.3, 0.5)
+          ..amplitude = 18
+          ..frequency = 5
+          ..z = 13
+          ..flag = '99¢';
+        t
+          ..x = fromLeft ? -width : w + width
+          ..y = t.baseY
+          ..spin = 0;
+        targets.add(t);
+      case TargetKind.miniSlider:
+        break; // born from a Slider Stampede box
+      case TargetKind.boss:
+        _spawnBoss();
+      case TargetKind.customer:
+      case TargetKind.debris:
+      case TargetKind.iceCreamMachine:
+      case TargetKind.unplugSwitch:
+        break; // spawned by their own events
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Movement
+  // ------------------------------------------------------------------
+
+  void _updateTargets(double dt) {
+    final w = size.x;
+    for (final t in targets) {
+      if (t.dead) {
+        t.updateDeath(dt);
+        continue;
+      }
+      if (t.freeze > 0) {
+        t.freeze -= dt; // hit-stop
+        if (t.flash > 0) t.flash = math.max(0, t.flash - dt * 25);
+        continue;
+      }
+      t.age += dt;
+      if (t.flash > 0) {
+        t.flash = math.max(0, t.flash - dt * 25); // ~40ms white flash
+      }
+      if (t.kind == TargetKind.ghostPepper) {
+        t.tintAmount = 0.25 + 0.2 * math.sin(t.age * 20);
+      }
+
+      switch (t.motion) {
+        case Motion.road:
+          t.progress = math.min(1, t.progress + dt / t.duration);
+          final p = t.progress;
+          final eased = math.pow(p, 1.4).toDouble();
+          final double gallop;
+          if (t.kind == TargetKind.doubleBacon) {
+            // Heavy, stomping bounce with a squash on every landing.
+            final stomp = (math.sin(t.age * 7)).abs();
+            gallop = stomp * 14 * p;
+            t.squash = 1 - 0.1 * (1 - stomp) * p;
+          } else {
+            gallop = (math.sin(t.age * 14)).abs() * 5 * p;
+          }
+          t.x = t.startX + (t.endX - t.startX) * p;
+          t.y = horizonY + (groundY - horizonY) * eased - gallop;
+          t.scale = t.minScale + (1 - t.minScale) * p;
+          t.z = 2 + p * 10;
+          if (p >= 1) _reachedPatty(t);
+        case Motion.lob:
+          // Pickle Taunt: classics hang at the top of their arc and stick a pickle out.
+          if (t.kind == TargetKind.classic &&
+              !t.tauntUsed &&
+              t.vy > -Tuning.tauntApexSpeed &&
+              state != GameState.tutorial) {
+            _startTaunt(t);
+          }
+          if (t.kind == TargetKind.sliderBox && t.vy >= 0) {
+            _popSliderBox(t, shot: false); // pops open mid-air
+            continue;
+          }
+          final hang = t.taunting ? Tuning.tauntHang : 1.0;
+          if (t.taunting) {
+            t.tauntT -= dt;
+            t.rotation = math.sin(t.age * 16) * 0.2;
+            t.scale = 1 + 0.07 * math.sin(t.age * 22);
+            if (t.tauntT <= 0) _endTaunt(t);
+          } else {
+            t.rotation += t.spin * dt;
+          }
+          t.vy += t.gravity * dt * hang;
+          t.x += t.vx * dt * hang;
+          t.y += t.vy * dt * hang;
+          if (t.vy > 0 && t.y >= groundY) _reachedPatty(t);
+          if (t.x < -400 || t.x > w + 400) {
+            t.dead = true; // off-screen cleanup
+            t.deathStyle = null;
+          }
+        case Motion.zip:
+          t.x += t.speed * dt;
+          t.y = t.baseY + math.sin(t.age * t.frequency) * t.amplitude;
+          if (t.kind == TargetKind.curlyFry &&
+              _rng.nextDouble() < 0.6 &&
+              debris.length < 200) {
+            debris.add(
+              Debris(
+                art['soft_dot'],
+                t.x,
+                t.y,
+                size.x * 0.025,
+                tint: const Color(0xFFFFE07A),
+                speedMin: 10,
+                speedMax: 60,
+                life: 0.45,
+              ),
+            ); // sparkle trail
+          }
+          if (t.kind == TargetKind.salad || t.kind == TargetKind.ghostPepper) {
+            t.rotation = math.sin(t.age * 2.2) * 0.08;
+          } else {
+            t.rotation += t.spin * dt;
+          }
+          final margin = t.baseWidth + 40;
+          if ((t.speed > 0 && t.x > w + margin) ||
+              (t.speed < 0 && t.x < -margin)) {
+            t.dead = true;
+            t.deathStyle = null;
+          }
+        case Motion.patrol:
+          if (t.kind == TargetKind.salad && t.age > 12) {
+            t.leaving = true; // offended salads give up
+          }
+          if (!t.leaving) {
+            if (t.x < w * 0.22 && t.vx < 0) t.vx = t.vx.abs();
+            if (t.x > w * 0.78 && t.vx > 0) t.vx = -t.vx.abs();
+          }
+          t.x += t.vx * dt;
+          t.y = t.baseY - (math.sin(t.age * 9)).abs() * 8;
+          t.rotation = math.sin(t.age * 5) * 0.07;
+          if (t.leaving && (t.x > w + t.baseWidth || t.x < -t.baseWidth)) {
+            t.dead = true;
+            t.deathStyle = null;
+          }
+        case Motion.fixed:
+          if (t.dropHeight > 0) {
+            t.dropHeight = math.max(0, t.dropHeight - 1500 * dt);
+            if (t.dropHeight == 0 && t.kind == TargetKind.iceCreamMachine) {
+              _machineLanded(t);
+            }
+          }
+          final rattle =
+              (t.kind == TargetKind.iceCreamMachine && t.dropHeight == 0)
+              ? math.sin(t.age * 47) * 2
+              : 0.0;
+          t.y = t.baseY - t.dropHeight + rattle;
+      }
+
+      // FEVER-DREAM swirl
+      const steady = {
+        TargetKind.ghostPepper,
+        TargetKind.customer,
+        TargetKind.iceCreamMachine,
+        TargetKind.unplugSwitch,
+      };
+      if (isFever && !steady.contains(t.kind)) {
+        t.swirlX = math.cos(t.age * 5.3 + t.swirlPhase) * Tuning.feverSwirl;
+        t.swirlY =
+            math.sin(t.age * 7.1 + t.swirlPhase) * Tuning.feverSwirl * 0.7;
+      } else {
+        t.swirlX *= 0.9;
+        t.swirlY *= 0.9;
+      }
+    }
+    targets.removeWhere((t) => t.finished); // off-screen / finished cleanup
+    if (_spawnQueue.isNotEmpty) {
+      targets.addAll(_spawnQueue);
+      _spawnQueue.clear();
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Burger mechanics: Pickle Taunt, Foil Rip, Slider Stampede, 99¢ Special
+  // ------------------------------------------------------------------
+
+  // ------------------------------------------------------------------
+  // Daily Special & outfits
+  // ------------------------------------------------------------------
+
+  RunTally get runTally => RunTally(
+    wave: wave,
+    burgers: kills.entries
+        .where((e) => e.key.isBurger)
+        .fold(0, (sum, e) => sum + e.value),
+    fries: kills[TargetKind.curlyFry] ?? 0,
+    bestStreak: bestStreak,
+    saladsShot: saladsShot,
+    pettyCrits: pettyCrits,
+    miniSliders: kills[TargetKind.miniSlider] ?? 0,
+    ninetyNines: kills[TargetKind.ninetyNine] ?? 0,
+  );
+
+  /// Marks a single-run Daily Special as done the moment its goal is met.
+  /// (Build-up goals are counted by GameData.) Claimed on the menu.
+  void _checkDaily() {
+    if (!_inRun || state == GameState.tutorial) return;
+    final special = data.dailySpecial;
+    if (special == null || data.dailyClaimed || data.dailyComplete) return;
+    if (!special.isMet(runTally)) return;
+    data.completeDailySpecial();
+    sound.play(Sfx.tipJar);
+    haptics.success();
+    _announce(
+      "TODAY'S SPECIAL: DONE!",
+      '${special.title} · claim +${data.dailyReward} gold on the menu',
+    );
+  }
+
+  /// Free outfits unlock as you play.
+  void _checkOutfits() {
+    for (final o in data.checkOutfits()) {
+      sound.play(Sfx.alvieMeow);
+      _announce(
+        'OUTFIT UNLOCKED: ${o.title.toUpperCase()}',
+        'Equip it in the shop. 100% free.',
+      );
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Interactive props
+  // ------------------------------------------------------------------
+
+  void _hitProp(Prop prop, Offset p, {bool chain = false}) {
+    final hit = propField.hit(prop, p);
+    final c = prop.rect.center;
+    final w = size.x;
+    // Debris flies away from where the shot came from.
+    final dir = p - muzzle;
+    final a = math.atan2(-dir.dy, dir.dx);
+    void fly(
+      String asset,
+      int n,
+      double sz, {
+      Color? tint,
+      double lo = 160,
+      double hi = 420,
+    }) {
+      for (var i = 0; i < n && debris.length < 200; i++) {
+        debris.add(
+          Debris(
+            art[asset],
+            p.dx,
+            p.dy,
+            sz * rand(0.7, 1.3),
+            tint: tint,
+            speedMin: lo,
+            speedMax: hi,
+            angleMin: a - 0.9,
+            angleMax: a + 0.9,
+            life: 1.1,
+          ),
+        );
+      }
+    }
+
+    switch (prop.kind) {
+      case PropKind.vehicle:
+        sound.play(Sfx.metalHit, rate: rand(0.9, 1.1));
+        if (_rng.nextDouble() < 0.3) {
+          sound.play(Sfx.carHorn, volume: 0.6, rate: rand(0.9, 1.1));
+        }
+        fly(
+          'fx_foil',
+          4,
+          w * 0.035,
+          tint: const Color(0xFFB07A52),
+        ); // rusty metal
+        if (prop.hp == prop.kind.hp - 1) {
+          sound.play(
+            Sfx.glassBreak,
+            volume: 0.6,
+          ); // the first hit takes a window
+          _spray(
+            'soft_dot',
+            p,
+            10,
+            w * 0.02,
+            150,
+            400,
+            tint: const Color(0xFFD6ECF5),
+          );
+        }
+      case PropKind.window:
+        sound.play(Sfx.glassBreak, volume: 0.8);
+        _spray(
+          'soft_dot',
+          p,
+          10,
+          w * 0.02,
+          150,
+          420,
+          tint: const Color(0xFFD6ECF5),
+        );
+        fly('fx_twig', 4, w * 0.05);
+      case PropKind.sign:
+        sound.play(Sfx.woodBreak);
+        fly('fx_twig', 8, w * 0.06);
+      case PropKind.cactus:
+        sound.play(Sfx.propHit);
+        _spray(
+          'soft_dot',
+          p,
+          7,
+          w * 0.03,
+          120,
+          320,
+          tint: const Color(0xFF6F9A45),
+        );
+        _spray(
+          'soft_dot',
+          p,
+          4,
+          w * 0.015,
+          120,
+          300,
+          tint: const Color(0xFFDDE8B0),
+        ); // spines
+      case PropKind.barrel:
+        sound.play(Sfx.woodBreak, volume: 0.6, rate: 1.3);
+        _spray(
+          'soft_dot',
+          p,
+          6,
+          w * 0.03,
+          80,
+          260,
+          tint: const Color(0xFFB3160F),
+        ); // it leaks
+      case PropKind.tumbleweed:
+        sound.play(Sfx.twigSnap);
+        fly('fx_twig', 10, w * 0.05);
+    }
+    haptics.tap();
+    if (!hit.broke) {
+      if (prop.kind == PropKind.cactus && !chain) {
+        popups.add(
+          Popup('Ow.', p.dx, p.dy - 20, size: 13, font: GameText.deadpan),
+        );
+      }
+      return;
+    }
+
+    // ---- Broken ----
+    if (!chain) {
+      popups.add(
+        Popup(
+          prop.kind.shout,
+          c.dx,
+          prop.rect.top - 10,
+          color: const Color(0xFFFFCC4D),
+          size: 18,
+        ),
+      );
+    }
+    switch (prop.kind) {
+      case PropKind.vehicle:
+        sound.play(Sfx.thud, rate: 0.7);
+        _shakeLight(6);
+        fly(
+          'fx_foil',
+          10,
+          w * 0.045,
+          tint: const Color(0xFF8C5A3A),
+          lo: 220,
+          hi: 620,
+        );
+        _spray(
+          'soft_dot',
+          c,
+          14,
+          w * 0.06,
+          40,
+          160,
+          tint: const Color(0xFF55504A),
+        ); // smoke
+      case PropKind.window:
+        sound.play(Sfx.woodBreak, rate: 0.8);
+        fly('fx_twig', 12, w * 0.07, lo: 200, hi: 560); // planks everywhere
+        _spray(
+          'soft_dot',
+          c,
+          10,
+          w * 0.04,
+          40,
+          140,
+          tint: const Color(0xFFBFA27A),
+        ); // dust
+        if (_rng.nextDouble() < 0.35) {
+          const finds = [
+            'COUPON: 10% OFF NOTHING',
+            'A SOGGY RECEIPT',
+            'ONE (1) RIDE TICKET',
+          ];
+          popups.add(
+            Popup(
+              finds[_rng.nextInt(finds.length)],
+              c.dx,
+              prop.rect.top - 34,
+              size: 12,
+              font: GameText.deadpan,
+            ),
+          );
+          _addScore(0, 1, c);
+        }
+      case PropKind.sign:
+        fly('fx_twig', 10, w * 0.07, lo: 200, hi: 520);
+      case PropKind.cactus:
+        _spray(
+          'soft_dot',
+          c,
+          12,
+          w * 0.035,
+          150,
+          420,
+          tint: const Color(0xFF6F9A45),
+        );
+      default:
+        break;
+    }
+    _addScore(10, prop.kind.coins, Offset(c.dx, prop.rect.top));
+    for (var i = 0; i < prop.kind.coins && debris.length < 200; i++) {
+      debris.add(
+        Debris(
+          art['icon_greasy_gold'],
+          c.dx,
+          c.dy,
+          w * 0.05,
+          speedMin: 220,
+          speedMax: 420,
+          angleMin: 0.3 * math.pi,
+          angleMax: 0.7 * math.pi,
+          life: 0.9,
+        ),
+      );
+    }
+    sound.play(Sfx.coin);
+    final found = propField.rollCollectible(
+      prop,
+      data.save.handbookDiscoveries.toSet(),
+    );
+    if (found != null && data.save.discover(found.saveId)) {
+      sound.play(Sfx.tipJar);
+      haptics.success();
+      _announce('COLLECTIBLE FOUND!', found.title);
+    }
+    data.save.discover(
+      'scenery.${prop.kind.name}',
+    ); // Handbook: property damage
+    _propDestroyed(prop);
+    if (!chain) _propReaction();
+    if (prop.kind.explodes) _propBlast(prop);
+  }
+
+  /// Lifetime property-damage tally and its achievements.
+  void _propDestroyed(Prop prop) {
+    data.bump(Stat.propsDestroyed);
+    final total = data.stat(Stat.propsDestroyed);
+    _lindaFound(
+      'award.property_damage',
+      'PROPERTY DAMAGE',
+      'Your first casualty: the scenery.',
+    );
+    if (total >= 25) {
+      _lindaFound(
+        'award.insurance_nightmare',
+        'INSURANCE NIGHTMARE',
+        '25 things destroyed.',
+      );
+    }
+    if (total >= 100) {
+      _lindaFound(
+        'award.financial_liability',
+        'FINANCIAL LIABILITY',
+        '100 things destroyed.',
+      );
+    }
+    if (prop.kind == PropKind.vehicle) {
+      _lindaFound(
+        'award.not_my_truck',
+        'NOT MY TRUCK',
+        'That pickup had sentimental value.',
+      );
+    }
+    if (propField.location == Location.countyFair) {
+      final fair = data.save.getInt('yp.fairPropsDestroyed') + 1;
+      data.save.setInt('yp.fairPropsDestroyed', fair);
+      if (fair >= 5) {
+        _lindaFound(
+          'award.fairground_menace',
+          'FAIRGROUND MENACE',
+          'Banned from the fair. Probably.',
+        );
+      }
+    }
+  }
+
+  static const _lindaDamageLines = [
+    "THAT WASN'T IN THE BUDGET.",
+    "I'M NOT APPROVING THAT.",
+    'PLEASE SUBMIT A DAMAGE REPORT.',
+    "I DIDN'T SEE ANYTHING.",
+  ];
+
+  /// Someone usually has an opinion about the property damage.
+  void _propReaction() {
+    if (linda.visible && linda.line == null && _rng.nextDouble() < 0.35) {
+      var line = _lindaDamageLines[_rng.nextInt(_lindaDamageLines.length)];
+      if (line == _lastLindaDamage) {
+        line =
+            _lindaDamageLines[(_lindaDamageLines.indexOf(line) + 1) %
+                _lindaDamageLines.length];
+      }
+      _lastLindaDamage = line;
+      linda
+        ..line = line
+        ..lineT = 1.8;
+      return;
+    }
+    if (_rng.nextDouble() < 0.4) alvieSay(AlvieMoment.propBroken);
+  }
+
+  String? _lastLindaDamage;
+
+  /// Remembers which locations this player has seen (for "Road Trip").
+  void _visitLocation(Location l) {
+    data.save.discover('location.${l.name}');
+    final seen = data.save.handbookDiscoveries;
+    if (Location.values.every((x) => seen.contains('location.${x.name}'))) {
+      _lindaFound(
+        'award.road_trip',
+        'ROAD TRIP',
+        'Drive-Thru, gas station, county fair.',
+      );
+    }
+  }
+
+  /// Ketchup barrels go up in a condiment fireball: nearby burgers are
+  /// splatted and nearby barrels get set off a beat later.
+  void _propBlast(Prop prop) {
+    final c = prop.rect.center;
+    final radius =
+        size.x *
+        Tuning.barrelBlastRadius *
+        (_mod(ShiftModifier.oshaNightmare) ? Tuning.oshaBlastScale : 1);
+    _chain += 1;
+    _splat('splat_ketchup', c, 1.4);
+    _spray(
+      'soft_dot',
+      c,
+      18,
+      size.x * 0.05,
+      250,
+      700,
+      tint: const Color(0xFFC8160F),
+    );
+    for (var i = 0; i < 10 && debris.length < 200; i++) {
+      debris.add(
+        Debris(
+          art['fx_twig'],
+          c.dx,
+          c.dy,
+          size.x * rand(0.05, 0.09),
+          speedMin: 260,
+          speedMax: 680,
+        ),
+      ); // staves
+    }
+    _shakeLight(8);
+    sound.play(Sfx.ranchSplat, rate: 0.6);
+    sound.play(Sfx.burgerSplat, rate: 0.7);
+    haptics.bossHit();
+    const blastable = {
+      TargetKind.classic,
+      TargetKind.doubleBacon,
+      TargetKind.curlyFry,
+      TargetKind.tumbleweed,
+      TargetKind.miniSlider,
+      TargetKind.ninetyNine,
+      TargetKind.sliderBox,
+      TargetKind.ranch,
+    };
+    var splatted = 0;
+    for (final t in targets.toList()) {
+      if (t.dead || !blastable.contains(t.kind)) continue;
+      if ((Offset(t.x, t.y) - c).distance > radius + t.radius) continue;
+      if (t.kind == TargetKind.sliderBox) {
+        _popSliderBox(t, shot: true);
+      } else {
+        _destroy(t, Offset(t.x, t.y), label: 'BLAST!');
+        if (t.kind.isBurger) splatted++;
+      }
+    }
+    if (splatted >= 3) {
+      _lindaFound(
+        'award.extra_ketchup',
+        'EXTRA KETCHUP',
+        '3 burgers, 1 barrel.',
+      );
+    }
+    // Only barrels keep the chain going; anything else just takes a hit.
+    for (final other in propField.near(c, radius)) {
+      if (other == prop) continue;
+      _chainQueue.add((other, other.kind.explodes ? 0.18 : 0.08));
+    }
+    _chainAt = c;
+  }
+
+  Offset _chainAt = Offset.zero;
+
+  void _updateChain(double dt) {
+    if (_chainQueue.isEmpty) {
+      // The dust settles: one shout for the whole chain.
+      if (_chain >= 2) {
+        popups.add(
+          Popup(
+            'CHAIN REACTION x$_chain!',
+            size.x / 2,
+            _chainAt.dy - 70,
+            color: const Color(0xFFFF7A1A),
+            size: 24,
+          ),
+        );
+        alvieSay(AlvieMoment.streak);
+      }
+      _chain = 0;
+      return;
+    }
+    final due = <Prop>[];
+    for (var i = _chainQueue.length - 1; i >= 0; i--) {
+      final (prop, t) = _chainQueue[i];
+      if (t - dt <= 0) {
+        due.add(prop);
+        _chainQueue.removeAt(i);
+      } else {
+        _chainQueue[i] = (prop, t - dt);
+      }
+    }
+    for (final prop in due) {
+      if (prop.broken) continue;
+      if (prop.kind.explodes) prop.hp = 1; // the blast sets it off
+      _hitProp(prop, prop.rect.center, chain: true);
+    }
+  }
+
+  void _drawAlvieBubble(Canvas canvas) {
+    final tp = _alvieBubble;
+    if (tp == null || _alvieLineT <= 0 || alvieSays.value == null) return;
+    final r = _alvieRect;
+    final a = (_alvieLineT / 0.25).clamp(0.0, 1.0);
+    final box = Rect.fromLTWH(
+      math.max(6, r.left + 6),
+      r.top - tp.height - 44,
+      tp.width + 16,
+      tp.height + 12,
+    );
+    final paint = Paint()..color = Color.fromRGBO(250, 240, 215, 0.95 * a);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(box, const Radius.circular(10)),
+      paint,
+    );
+    final tail = Path()
+      ..moveTo(box.left + 20, box.bottom)
+      ..lineTo(box.left + 34, box.bottom)
+      ..lineTo(r.center.dx, r.top + 6)
+      ..close();
+    canvas.drawPath(tail, paint);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(box, const Radius.circular(10)),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5
+        ..color = Color.fromRGBO(60, 36, 16, a),
+    );
+    canvas.saveLayer(
+      box.inflate(2),
+      Paint()..color = Color.fromRGBO(0, 0, 0, a),
+    );
+    tp.paint(canvas, box.topLeft + const Offset(8, 6));
+    canvas.restore();
+  }
+
+  void _demoWreckStep() {
+    final left = propField.props
+        .where((p) => !p.broken && p.spec.backdropRect == null)
+        .toList();
+    if (left.isEmpty) return;
+    final p = left.first;
+    _hitProp(p, p.rect.center + Offset(rand(-8, 8), rand(-8, 8)));
+    Future<void>.delayed(const Duration(milliseconds: 700), _demoWreckStep);
+  }
+
+  /// Throws [t] on a ballistic arc from (x0, y0) that peaks at [apexY] and
+  /// lands on the ground at x1 after exactly [flight] seconds.
+  void _launchLob(
+    Target t, {
+    required double x0,
+    required double y0,
+    required double x1,
+    required double apexY,
+    required double flight,
+  }) {
+    final rise = math.max(20.0, y0 - apexY);
+    final fall = math.max(20.0, groundY - apexY);
+    final g = math
+        .pow((math.sqrt(2 * rise) + math.sqrt(2 * fall)) / flight, 2)
+        .toDouble();
+    t
+      ..gravity = g
+      ..x = x0
+      ..y = y0
+      ..vx = (x1 - x0) / flight
+      ..vy = -math.sqrt(2 * g * rise);
+  }
+
+  /// Below the HUD and the intercom banner.
+  double get _safeTop => _hudTop + 40;
+
+  void _startTaunt(Target t) {
+    t
+      ..tauntUsed = true
+      ..taunting = true
+      ..tauntT = Tuning.tauntWindow;
+    if (!isFever) t.asset = TargetSprites.pickleTaunt.normal;
+    popups.add(
+      Popup('*NYEH!*', t.x, t.y - 46, size: 15, font: GameText.deadpan),
+    );
+    sound.play(Sfx.pickleTaunt, volume: 0.7);
+  }
+
+  void _endTaunt(Target t) {
+    t
+      ..taunting = false
+      ..scale = 1;
+    _applyLook(t);
+  }
+
+  /// Tapped mid-taunt: PETTY CRIT. Double points, bonus gold, and a very sad burger.
+  void _pettyCrit(Target t, Offset p) {
+    t.taunting = false;
+    pettyCrits += 1;
+    sound.play(Sfx.kaChing, volume: 0.8);
+    popups.add(
+      Popup(
+        'PETTY CRIT!',
+        t.x,
+        t.y - 60,
+        color: const Color(0xFFFFCC4D),
+        size: 28,
+      ),
+    );
+    sound.play(Sfx.highNoonWhistle, volume: 0.5, rate: 1.4);
+    haptics.bossHit();
+    _shakeLight(5);
+    _destroy(
+      t,
+      p,
+      pointsMult: Tuning.pettyCritMultiplier,
+      bonusGold: Tuning.pettyCritGold,
+      corpse: TargetSprites.pickleTaunt.defeated,
+    );
+  }
+
+  /// Double Bacon, hit 1: the foil rips off and the burger panics.
+  void _ripFoil(Target t, Offset p) {
+    t.cracked = true;
+    t.hp -= 1;
+    t.lookAsset = TargetSprites.of(t.kind).assetFor(TargetLook.damaged);
+    _applyLook(t);
+    t.freeze = 0.04; // hit-stop
+    t.flash = _hitFlash;
+    t.progress = math.max(0, t.progress - weapon.knockback);
+    if (t.motion == Motion.lob) t.vy -= weapon.knockback * 3000;
+    for (var i = 0; i < 12 && debris.length < 200; i++) {
+      debris.add(
+        Debris(
+          art['fx_foil'],
+          t.x + rand(-20, 20),
+          t.y + rand(-20, 20),
+          size.x * rand(0.03, 0.06),
+          speedMin: 220,
+          speedMax: 620,
+          angleMin: 0,
+          angleMax: math.pi,
+        ),
+      );
+    }
+    _weaponSplat(p, 0.5);
+    popups.add(
+      Popup(
+        'FOIL RIPPED!',
+        t.x,
+        t.y - 34,
+        color: const Color(0xFFE0E6F5),
+        size: 20,
+      ),
+    );
+    sound.play(Sfx.foilRip, volume: 0.8);
+    sound.play(Sfx.burgerSplat, volume: 0.5, rate: 1.2);
+    haptics.splat();
+  }
+
+  /// Slider Stampede: the box pops open and 3 fast mini sliders charge Patty.
+  void _popSliderBox(Target t, {required bool shot}) {
+    if (t.dead) return;
+    if (shot) {
+      final reward = t.kind.reward;
+      _addScore(reward.$1 * multiplier, reward.$2, Offset(t.x, t.y));
+      _record(t.kind, reward.$1 * multiplier);
+    }
+    t.rotation = 0;
+    t.kill(DeathStyle.boxOpen);
+    popups.add(
+      Popup('POP!', t.x, t.y - 40, color: const Color(0xFFFF3B1F), size: 34),
+    );
+    sound.play(Sfx.boxPop);
+    _spray(
+      'soft_dot',
+      Offset(t.x, t.y),
+      8,
+      size.x * 0.05,
+      80,
+      240,
+      tint: const Color(0xFFEDE3CF),
+    );
+    final group = _nextGroup++;
+    final width = size.x * 0.13;
+    for (var i = 0; i < Tuning.slidersPerBox; i++) {
+      const gravity = 520.0;
+      final m = _makeTarget(
+        TargetKind.miniSlider,
+        'slider_mini',
+        width,
+        motion: Motion.lob,
+      )..gravity = gravity;
+      final flight = rand(2.0, 2.4) / _speed / pace;
+      final x1 = size.x * (0.3 + 0.2 * i) + rand(-20, 20);
+      m
+        ..x = t.x + (i - 1) * width * 0.6
+        ..y = t.y
+        ..vx = (x1 - t.x) / flight
+        ..vy = (groundY - t.y - 0.5 * gravity * flight * flight) / flight
+        ..spin = rand(-4, 4)
+        ..z = 13
+        ..group = group
+        ..tauntUsed = true
+        // They hop out and hang by the box, then charge one at a time:
+        // readable, and each one can be picked off before it launches.
+        ..freeze = Tuning.sliderHang + i * Tuning.sliderStagger;
+      _spawnQueue.add(m);
+    }
+  }
+
+  void _reachedPatty(Target t) {
+    if (t.dead) return;
+    if (_demoHuman && _inAction) {
+      final why = [
+        if (isFever) 'F',
+        if (ranchGlobs.isNotEmpty) 'R',
+        if (clogged) 'C',
+        if (frozen > 0) 'Z',
+        if (machineActive) 'M',
+        if (supersized) 'S',
+      ].join();
+      _botHits.add('w$wave:${t.kind.name}${why.isEmpty ? '' : '/$why'}');
+    }
+    if (state == GameState.tutorial) {
+      // Tutorial burgers get a do-over instead of costing a hat.
+      t.kill(DeathStyle.fade);
+      if (tutorialStep == 1) _startTutorialStep(1);
+      return;
+    }
+    if (t.kind == TargetKind.miniSlider && !_stampedesThatHit.add(t.group)) {
+      // The stampede already got her once: the rest just splat.
+      t.kill();
+      _splat('splat_ketchup', Offset(t.x, groundY), 0.6);
+      return;
+    }
+    switch (t.kind) {
+      case TargetKind.debris:
+        return _debrisHitPatty(t);
+      case TargetKind.ranch:
+        return _ranchOnLens(t);
+      default:
+        break;
+    }
+    t.kill();
+    _splat(
+      'splat_ketchup',
+      Offset(t.x, groundY),
+      t.kind == TargetKind.boss ? 2.2 : 1.0,
+    );
+    _explode(t.kind, Offset(t.x, t.y), intensity: 0.6);
+    final DeathCause cause;
+    if (t.kind == TargetKind.boss) {
+      cause = DeathCause.boss;
+      banners.add(
+        GameBanner(
+          'TRAMPLED.',
+          font: GameText.deadpan,
+          size: 40,
+          duration: 1.2,
+        ),
+      );
+    } else if (t.kind == TargetKind.doubleBacon) {
+      cause = DeathCause.doubleBacon;
+    } else {
+      cause = DeathCause.classic;
+    }
+    _loseLife(cause);
+  }
+
+  // ------------------------------------------------------------------
+  // Input (from the Flutter Listener in main.dart)
+  // ------------------------------------------------------------------
+
+  void pointerDown(Offset p) {
+    if (_alvieRect.contains(p) && _canPetAlvie) {
+      _petAlvie();
+      return;
+    }
+    if (!_inRun) return;
+    final pause = Offset(size.x - 36, _hudTop + 20);
+    if ((p - pause).distance < 34) {
+      if (gameOverCountdown == null) this.pause();
+      return;
+    }
+    if (gameOverCountdown != null) return;
+    if (ranchGlobs.any((g) => g.opacity > 0.1)) {
+      // Gesture priority: with ranch on the lens, a touch only becomes a shot
+      // if it lifts quickly without moving. Swipes ONLY scrub.
+      _pendingTapAt = p;
+      _pendingTapTime = realTime;
+      _pendingTapTravel = 0;
+      return;
+    }
+    if (!_tapVending(p) && !_tapLinda(p) && !_tapRareWitness(p)) _fire(p);
+  }
+
+  void pointerUp(Offset p) {
+    final tap = _pendingTapAt;
+    _pendingTapAt = null;
+    if (tap == null || !_inRun || gameOverCountdown != null) return;
+    final quick = _pendingTapTravel < 12 && realTime - _pendingTapTime < 0.3;
+    final onRanch = ranchGlobs.any((g) => g.opacity > 0.1 && g.contains(tap));
+    if (quick &&
+        !onRanch &&
+        !_tapVending(tap) &&
+        !_tapLinda(tap) &&
+        !_tapRareWitness(tap)) {
+      _fire(tap);
+    }
+  }
+
+  /// Windshield-wiper your thumb across the ranch to clear it.
+  void pointerMove(Offset p, Offset delta) {
+    if (!_inRun) return;
+    _pendingTapTravel += delta.distance;
+    if (ranchGlobs.isEmpty) return;
+    final distance = delta.distance;
+    if (distance < 1) return;
+    var scrubbed = false;
+    for (final g in ranchGlobs) {
+      if (g.opacity > 0.08 && g.contains(p)) {
+        g.opacity -= distance / (g.size * Tuning.ranchScrubEffort);
+        scrubbed = true;
+        if (g.opacity <= 0.1 && !g.wiped) {
+          g.wiped = true;
+          data.bump(Stat.ranchWiped);
+          haptics.tap();
+        }
+      }
+    }
+    if (!scrubbed) return;
+    smudges.add(Smudge(p - delta, p, 26));
+    _scrubSound += distance;
+    if (_scrubSound > 80) {
+      _scrubSound = 0;
+      sound.play(Sfx.wiperScrub, volume: 0.7, rate: rand(0.85, 1.2));
+    }
+    if (ranchGlobs.every((g) => g.opacity <= 0.1)) {
+      popups.add(
+        Popup(
+          'LENS CLEAN.',
+          size.x / 2,
+          size.y * 0.45,
+          color: const Color(0xFFFFCC4D),
+          size: 24,
+        ),
+      );
+      haptics.success();
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Shooting
+  // ------------------------------------------------------------------
+
+  void _fire(Offset p) {
+    if (realTime - lastShotTime < weapon.cooldown) return;
+    _shotGap = realTime - lastShotTime;
+    lastShotTime = realTime;
+
+    if (frozen > 0) {
+      if (realTime - _lastFrozenPopup < 0.7) return; // no popup pile-ups
+      _lastFrozenPopup = realTime;
+      popups.add(
+        Popup(
+          'FROZEN.',
+          muzzle.dx,
+          muzzle.dy - 20,
+          color: const Color(0xFFBFE6FF),
+          size: 18,
+        ),
+      );
+      haptics.tap();
+      return;
+    }
+    if (clogged) {
+      sound.play(Sfx.ketchupClog, volume: 0.8, rate: rand(0.85, 1.2));
+      haptics.tap();
+      final tapValue = (data.noShakeMode || !_sensorAlive)
+          ? 1 / Tuning.tapsToUnclog
+          : Tuning.shakeTapValue;
+      _registerUnclog(tapValue, byShake: false);
+      return;
+    }
+
+    sound.play(
+      weapon == Weapon.goldenSpatula ? Sfx.spatulaClang : Sfx.revolver,
+      volume: 0.9,
+      rate: weapon.soundRate,
+    );
+    haptics.shot(weapon);
+    shootPose = 0.1;
+    final chest = Offset(size.x / 2, _pattyFeet - _pattyHeight * 0.6);
+    _aimTarget = math
+        .atan2(p.dx - chest.dx, chest.dy - p.dy)
+        .clamp(-0.14, 0.14);
+    _recoil = 1;
+    final m = muzzle;
+    flashes.add(
+      MuzzleFlash(
+        art['soft_dot'],
+        m,
+        size.x * 0.2 * (weapon == Weapon.ketchupCannon ? 1.6 : 1),
+        isFever ? _neon() : weapon.flashColor,
+      ),
+    );
+    if (weapon == Weapon.mustardRepeater && !isFever) {
+      // Messy squeeze-bottle arcs that droop with gravity.
+      tracers.add(
+        Tracer(m, p, const Color(0xFFFFD21A), 5, sag: 46, life: 0.26),
+      );
+      _spray(
+        'soft_dot',
+        Offset((m.dx + p.dx) / 2, (m.dy + p.dy) / 2 + 30),
+        2,
+        size.x * 0.02,
+        20,
+        80,
+        tint: const Color(0xFFFFD21A),
+      );
+    } else {
+      tracers.add(
+        Tracer(
+          m,
+          p,
+          isFever ? _neon() : weapon.flashColor,
+          weapon == Weapon.goldenSpatula
+              ? 8
+              : (weapon == Weapon.ketchupCannon ? 6 : 2.5),
+        ),
+      );
+    }
+    if (weapon == Weapon.rustySixShooter && debris.length < 200) {
+      // Brass shell casing: ejects, bounces on the dirt, tink-tink, puff of dust.
+      debris.add(
+        Debris(
+          art['fx_casing'],
+          m.dx - 14,
+          m.dy + 24,
+          12,
+          speedMin: 170,
+          speedMax: 260,
+          angleMin: 0.3 * math.pi,
+          angleMax: 0.46 * math.pi,
+          life: 1.6,
+          bounceY: _pattyFeet - 6,
+          onBounce: (x, y) {
+            sound.play(Sfx.casingTink, volume: 0.5, rate: rand(0.9, 1.3));
+            _dustQueue.add(Offset(x, y)); // added after the debris loop
+          },
+        ),
+      );
+    }
+    _shakeLight(weapon.shake);
+
+    final hit = _targetAt(p);
+    if (_hitGoldenBun(p)) {
+      // Bonus target handled without a miss penalty.
+    } else if (hit != null) {
+      _hit(hit, p);
+    } else {
+      // Props only catch shots that missed every target.
+      final prop = _inAction ? propField.hitTest(p) : null;
+      if (prop != null) {
+        _hitProp(prop, p);
+      } else {
+        _missed(p);
+      }
+    }
+
+    // Clog heat meter: sustained fire builds pressure
+    if (weapon.canClog) {
+      heat += weapon.heatPerShot;
+      if (heat >= 1 && _inAction) {
+        if (_hazardBusy) {
+          heat = 0.97; // chaos cooldown: the clog waits its turn
+        } else {
+          _clog();
+        }
+      }
+    }
+  }
+
+  Target? _targetAt(Offset p) {
+    Target? best;
+    var bestScore = double.infinity;
+    for (final t in targets) {
+      if (t.dead) continue;
+      if (identical(t, _ufoVictim)) continue; // in the tractor beam
+      final d = (Offset(t.x + t.swirlX, t.y + t.swirlY) - p).distance;
+      final r = t.radius + Tuning.touchSlop;
+      if (d > r) continue;
+      var s = d / r - t.z * 0.001;
+      if (t.kind == TargetKind.customer ||
+          t.kind == TargetKind.iceCreamMachine) {
+        s += 1; // anything else wins
+      }
+      if (t.kind == TargetKind.salad) {
+        s += 0.6; // a burger in range always beats a salad
+      }
+      if (s < bestScore) {
+        bestScore = s;
+        best = t;
+      }
+    }
+    return best;
+  }
+
+  void _hit(Target t, Offset p) {
+    switch (t.kind) {
+      case TargetKind.salad:
+        _shotSalad(t);
+      case TargetKind.boss:
+        _damageBoss(t, p);
+      case TargetKind.doubleBacon when !t.cracked:
+        _ripFoil(t, p);
+      case TargetKind.classic when t.taunting:
+        _pettyCrit(t, p);
+      case TargetKind.sliderBox:
+        _popSliderBox(t, shot: true);
+      case TargetKind.ranch:
+        if (t.progress < Tuning.ranchSafeProgress) {
+          _destroy(t, p, label: 'RANCH AVERTED.');
+        } else {
+          _ranchOnLens(t);
+        }
+      case TargetKind.customer:
+        _shotCustomer(t);
+      case TargetKind.debris:
+        if (t.lookAsset == 'thrown_ice_cream') {
+          t.kill(DeathStyle.wilt); // frozen glob slides down...
+          _freezeWeapon('BRAIN FREEZE.');
+        } else {
+          _swatDebris(t, p);
+        }
+      case TargetKind.iceCreamMachine:
+        // Missed the lever, hit the ice cream.
+        _freezeWeapon('YOU HIT THE ICE CREAM.');
+      case TargetKind.unplugSwitch:
+        _tapUnplug(t);
+      case TargetKind.doubleBacon:
+        _destroy(t, p, corpse: TargetSprites.of(t.kind).defeated);
+      case TargetKind.ninetyNine:
+        _destroy(
+          t,
+          p,
+          bonusGold: Tuning.ninetyNineGold,
+          label: '99¢ SPECIAL! +${Tuning.ninetyNineGold} GOLD',
+        );
+      case TargetKind.miniSlider:
+        _destroy(t, p, corpse: TargetSprites.of(t.kind).defeated);
+      case TargetKind.classic:
+      case TargetKind.curlyFry:
+      case TargetKind.tumbleweed:
+      case TargetKind.ghostPepper:
+        _destroy(t, p);
+    }
+  }
+
+  int _lastTipWave = -1;
+
+  void _missed(Offset p) {
+    if (_inAction) sound.play(Sfx.miss, volume: 0.55, rate: rand(0.9, 1.15));
+    if (_inAction && (streak >= 5 || _rng.nextDouble() < 0.35)) {
+      alvieSay(AlvieMoment.miss);
+    }
+    if (streak >= 3) {
+      popups.add(
+        Popup(
+          'STREAK LOST',
+          p.dx,
+          p.dy - 20,
+          color: const Color(0xCCFFFFFF),
+          size: 15,
+        ),
+      );
+    }
+    streak = 0;
+    _spray(
+      'soft_dot',
+      p,
+      6,
+      size.x * 0.05,
+      60,
+      170,
+      tint: const Color(0xFFD9B380),
+    );
+  }
+
+  /// 4-6 toppings burst outward and arc off the bottom of the screen.
+  void _toppingBurst(Offset p) {
+    final n = 4 + _rng.nextInt(3);
+    for (var i = 0; i < n; i++) {
+      _spray(
+        i.isEven ? 'flying_pickle' : 'flying_cheese',
+        p,
+        1,
+        size.x * 0.06,
+        260,
+        560,
+      );
+    }
+  }
+
+  void _destroy(
+    Target t,
+    Offset p, {
+    String? label,
+    int pointsMult = 1,
+    int bonusGold = 0,
+    String? corpse,
+  }) {
+    final reward = t.kind.reward;
+    final points = reward.$1 * multiplier * pointsMult;
+    _addScore(points, reward.$2 + bonusGold, Offset(t.x, t.y));
+    _record(t.kind, points);
+    if (t.kind.isBurger) {
+      data.bump(Stat.burgersBlasted);
+      if (_inAction &&
+          art.hasCustom('encounter_vending') &&
+          ++_vendingKills % 20 == 0) {
+        _vendingTokens++;
+        popups.add(Popup('+1 VENDING TOKEN', t.x, t.y - 50, size: 14));
+      }
+      if (_inAction &&
+          wavePart == WavePart.regular &&
+          _rareKind == 0 &&
+          _rareWait < 90 &&
+          _rng.nextDouble() < 0.005) {
+        _rareKind = 2;
+        _rareAge = 0;
+        data.save.discover('event.burger_funeral');
+        _announce('BURGER FUNERAL', 'Please respect the family.');
+      }
+    }
+    streak += 1;
+    bestStreak = math.max(bestStreak, streak);
+    if (const {5, 10, 20, 30}.contains(streak)) alvieSay(AlvieMoment.streak);
+    if (_inAction &&
+        streak >= 10 &&
+        _lastTipWave != wave &&
+        _rng.nextDouble() < 0.15) {
+      _lastTipWave = wave;
+      data.save.discover('event.alvie_tip');
+      _addScore(0, 15, p);
+      _announce("ALVIE'S TIP JAR", '15 base gold. Do not get used to it.');
+    }
+    _checkDaily();
+    if (t.kind == TargetKind.tumbleweed) {
+      // Shatters into dozens of tumbling twigs, scattered the way the shot was going.
+      final dir = Offset(t.x, t.y) - muzzle;
+      final a = math.atan2(-dir.dy, dir.dx);
+      for (var i = 0; i < 30 && debris.length < 200; i++) {
+        debris.add(
+          Debris(
+            art['fx_twig'],
+            t.x,
+            t.y,
+            size.x * rand(0.04, 0.08),
+            speedMin: 180,
+            speedMax: 620,
+            angleMin: a - 0.7,
+            angleMax: a + 0.7,
+          ),
+        );
+      }
+    }
+    _explode(t.kind, Offset(t.x, t.y));
+    _weaponSplat(p, 1);
+    // Each target breaks in its own way.
+    switch (t.kind) {
+      case TargetKind.curlyFry:
+        sound.play(Sfx.crunch, rate: rand(0.9, 1.1));
+      case TargetKind.tumbleweed:
+        sound.play(Sfx.twigSnap, rate: rand(0.9, 1.1));
+      case TargetKind.ghostPepper:
+        sound.play(Sfx.sizzle);
+      default:
+        sound.play(Sfx.burgerSplat, volume: 0.9, rate: rand(0.92, 1.08));
+    }
+    haptics.splat();
+    if (label != null) {
+      popups.add(
+        Popup(label, t.x, t.y - 34, color: const Color(0xFFFFCC4D), size: 15),
+      );
+    }
+    if (weapon == Weapon.goldenSpatula) {
+      // Cast-iron CLANG: the burger is sent flying backward in a burst of toppings.
+      popups.add(
+        Popup(
+          'CLANG!',
+          p.dx,
+          p.dy - 40,
+          color: const Color(0xFFE0E6F5),
+          size: 36,
+        ),
+      );
+      _toppingBurst(p);
+      _shakeLight(9);
+      t.flingDir = p.dx < size.x / 2 ? -1 : 1;
+      t.kill(DeathStyle.fling);
+    } else if (corpse != null && !isFever) {
+      // X eyes, tongue out: the defeated sprite slumps and fades.
+      t.asset = corpse;
+      t.rotation = 0;
+      t.kill(DeathStyle.slump);
+    } else {
+      t.kill();
+    }
+    if (t.kind == TargetKind.ghostPepper) {
+      _startFever();
+    } else {
+      _checkHighNoon();
+    }
+  }
+
+  void _shotSalad(Target t) {
+    alvieSay(AlvieMoment.saladShot, force: true);
+    if (state == GameState.tutorial) {
+      t.kill(DeathStyle.wilt);
+      banners.add(
+        GameBanner(
+          "We don't do that here.",
+          font: GameText.deadpan,
+          size: 28,
+          duration: 1.4,
+        ),
+      );
+      sound.play(Sfx.saladFail);
+      haptics.warning();
+      _tutorialTarget = null;
+      _tutorialTimer = -1.2;
+      tutorialStep = 2;
+      Future<void>.delayed(const Duration(milliseconds: 1300), () {
+        if (state == GameState.tutorial &&
+            tutorialStep == 2 &&
+            _tutorialTarget == null) {
+          _startTutorialStep(2);
+        }
+      });
+      return;
+    }
+    t.kill(DeathStyle.wilt);
+    shotASalad = true;
+    saladsShot += 1;
+    data.bump(Stat.saladsShot);
+    if (data.stat(Stat.saladsShot) >= Tuning.lettuceWigSalads) {
+      _unlockHat(Hat.lettuceWig);
+    }
+    streak = 0;
+    highNoonRemaining = 0;
+    sound.play(Sfx.saladFail);
+    sound.play(Sfx.pattySalad);
+    haptics.warning();
+    _shakeHeavy();
+    vignette = 1;
+    banners.add(
+      GameBanner(
+        'REALLY? A SALAD?',
+        font: GameText.deadpan,
+        size: 32,
+        duration: 1.6,
+      ),
+    );
+    _spray(
+      'flying_lettuce',
+      Offset(t.x, t.y),
+      6,
+      size.x * 0.08,
+      120,
+      320,
+      tint: const Color(0xFF808C52),
+    );
+    _loseLife(DeathCause.salad, quiet: true);
+    if (saladsShot >= Tuning.healthyEndingSalads) startHealthyEnding();
+  }
+
+  void _weaponSplat(Offset p, double scale) {
+    if (isFever) {
+      for (final c in _neonColors) {
+        _spray('soft_dot', p, 3, size.x * 0.035, 250, 800, tint: c);
+      }
+      for (var i = 0; i < 3; i++) {
+        _splat(
+          _rng.nextBool() ? 'splat_ketchup' : 'splat_mustard',
+          p + Offset(rand(-50, 50), rand(-50, 50)),
+          0.7 * scale,
+          tint: _neon(),
+          additive: true,
+        );
+      }
+      return;
+    }
+    if (weapon == Weapon.goldenSpatula) {
+      _spray(
+        'soft_dot',
+        p,
+        8,
+        size.x * 0.03,
+        300,
+        700,
+        tint: const Color(0xFFE0E6F5),
+      );
+      return;
+    }
+    final asset = weapon.splat == SplatStyle.mustard
+        ? 'splat_mustard'
+        : 'splat_ketchup';
+    if (weapon == Weapon.ketchupCannon) {
+      // Pressurized: the longer you wait between shots, the bigger the blast.
+      scale *= 0.8 + 0.5 * (_shotGap / 0.6).clamp(0.0, 1.0);
+    }
+    _splat(asset, p, weapon.splatScale * scale);
+    for (var i = 0; i < weapon.extraSplats; i++) {
+      final spread = 46 * weapon.splatScale;
+      _splat(
+        asset,
+        p + Offset(rand(-spread, spread), rand(-spread, spread)),
+        weapon.splatScale * scale * 0.55,
+      );
+    }
+  }
+
+  void _addScore(int points, int gold, Offset at) {
+    score += points;
+    final goldMultiplier = math.min(
+      Tuning.maxGoldMultiplier,
+      (supersized ? Tuning.supersizeGold : 1) *
+          (nightShift ? 2 : 1) *
+          (lowBatteryOutlaw ? Tuning.lowBatteryGold : 1) *
+          ShiftModifier.goldFor(runModifiers),
+    );
+    _goldAccum += gold * goldMultiplier;
+    goldEarned = _goldAccum.floor();
+    final m = multiplier;
+    popups.add(
+      Popup(
+        m > 1 ? '+$points x$m' : '+$points',
+        at.dx,
+        at.dy,
+        color: isFever
+            ? _neon()
+            : (isHighNoon ? const Color(0xFFFFCC4D) : const Color(0xFFFFFFFF)),
+        size: isFever ? 32 : 26,
+      ),
+    );
+  }
+
+  void _record(TargetKind kind, int points) {
+    kills[kind] = (kills[kind] ?? 0) + 1;
+    earnedBy[kind] = (earnedBy[kind] ?? 0) + points;
+  }
+
+  // ------------------------------------------------------------------
+  // Lives & game over
+  // ------------------------------------------------------------------
+
+  void _loseLife(DeathCause cause, {bool quiet = false}) {
+    if (lives <= 0 || gameOverCountdown != null) return;
+    if (_demoSoak) {
+      _boardRattle = 1; // QA soak: show the hit, never die
+      return;
+    }
+    lives -= 1;
+    if (!quiet) sound.play(Sfx.hatLost);
+    alvieSay(AlvieMoment.hatLost);
+    lostALife = true;
+    lastDeathCause = cause;
+    streak = 0;
+    _boardRattle = 1;
+    // The hat flies off Patty's head to its HUD slot, gets bitten, and crumbles.
+    hatFlights.add(
+      HatFlight(
+        Offset(size.x / 2, _pattyFeet - _pattyHeight + 10),
+        _hatSlot(lives),
+      ),
+    );
+    if (!quiet) {
+      vignette = math.max(vignette, 0.7);
+      haptics.warning();
+    }
+    if (lives == 1 && maxLives > 1) {
+      alvieSay(AlvieMoment.nearDeath, force: true);
+      // Once a run, maybe, Alvie digs a spare hat out from under the fryer.
+      if (!_spareHatUsed &&
+          !_mod(ShiftModifier.noRefunds) &&
+          state != GameState.tutorial &&
+          _rng.nextDouble() < Tuning.alvieSpareHatChance) {
+        _spareHatUsed = true;
+        _spareHatIn = 3;
+      }
+    }
+    if (lives <= 0) _triggerGameOver();
+  }
+
+  /// Alvie's emergency power-up: one hat back (never with No Refunds).
+  void _giveSpareHat() {
+    if (!_inAction || gameOverCountdown != null || lives >= maxLives) return;
+    if (_mod(ShiftModifier.noRefunds)) return;
+    lives += 1;
+    alvieSay(AlvieMoment.emergencyPowerUp, force: true);
+    final r = _alvieRect;
+    popups.add(
+      Popup(
+        '+1 HAT',
+        r.center.dx + 30,
+        r.top - 30,
+        color: const Color(0xFFFFCC4D),
+        size: 22,
+      ),
+    );
+    sound.play(Sfx.tipJar);
+    haptics.success();
+  }
+
+  /// Alvie says something, if she isn't on cooldown and has a fresh line.
+  void alvieSay(AlvieMoment moment, {bool force = false}) {
+    final line = alvie.say(
+      moment,
+      realTime,
+      manager: wave >= 8 && _inRun,
+      force: force,
+    );
+    if (line == null) return;
+    alvieSays.value = line;
+    _alvieLineT = Tuning.alvieLineDuration;
+    _alvieBubble = TextPainter(
+      text: TextSpan(
+        text: line,
+        style: const TextStyle(
+          fontFamily: 'SpecialElite',
+          fontSize: 12,
+          color: Color(0xFF2B1A0E),
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout(maxWidth: 150);
+  }
+
+  /// Called by the shop: Alvie notices big purchases.
+  void onPurchase(Weapon w) {
+    if (w.cost >= 120) alvieSay(AlvieMoment.expensivePurchase, force: true);
+  }
+
+  Offset _hatSlot(int i) => Offset(20 + i * 36.0 + 15, _hudTop + 76 + 9);
+
+  void _triggerGameOver() {
+    // Rare encounters pack up when the run ends.
+    _ufo = null;
+    _ufoVictim = null;
+    if (_rareKind == 1) _rareKind = 0;
+    _vendingTime = 0;
+    sound.play(Sfx.gameOver);
+    sound.play(Sfx.pattyGameOver);
+    gameOverCountdown = 1.8;
+    highNoonRemaining = 0;
+    if (isFever) _endFever();
+    _stopShakeSensor();
+    clogged = false;
+    _letterboxWanted = true;
+    for (final t in targets) {
+      if (!t.dead) t.kill(DeathStyle.fade);
+    }
+    banners.add(
+      GameBanner('THE END.', font: GameText.deadpan, size: 44, duration: 1.4),
+    );
+  }
+
+  void _finishGameOver() {
+    if (_demoHuman) {
+      _botRuns += 1;
+      debugPrint(
+        'HUMANBOT run=$_botRuns wave=$wave part=${wavePart.name} '
+        'score=$score time=${(realTime - _runStartedAt).toStringAsFixed(0)}s '
+        'cause=${lastDeathCause.name} salads=$saladsShot hits=${_botHits.join(',')}',
+      );
+      _botHits.clear();
+      Future<void>.delayed(const Duration(milliseconds: 600), () {
+        startRun();
+        _runStartedAt = realTime;
+      });
+    }
+    _checkOutfits();
+    data.save.recordModifierScore(ShiftModifier.keyFor(runModifiers), score);
+    gameOverCountdown = null;
+    _letterboxWanted = false;
+    if (!shotASalad && score >= Tuning.noSaladsBadgeScore) {
+      _earn(Badge.noSaladsAllowed, announce: false);
+    }
+    final isNew = data.recordRun(score: score, gold: goldEarned, wave: wave);
+    lastRun = RunSummary(
+      score: score,
+      gold: goldEarned,
+      highScore: data.highScore,
+      isNewHighScore: isNew,
+      epitaph: _epitaph(),
+      lines: _receiptLines(),
+      newBadges: List.of(badgesThisRun),
+      wave: wave,
+      review: _review(),
+      traitor: traitor,
+      reviewer: const [
+        'disgruntled_patron78',
+        'ranchlover_1987',
+        'NoPicklesPlease',
+        'AlvieFanClub',
+        'hungry_in_tucson',
+        'TrueCowboy99',
+      ][_rng.nextInt(6)],
+    );
+    sound.play(Sfx.receiptPrint);
+    _enter(GameState.gameOver);
+    final runs = data.completeRun();
+    if (runs >= Tuning.ratePromptAfterRuns && !data.ratePromptDone) {
+      _ratePromptIn = 2.6;
+    }
+  }
+
+  String _epitaph() {
+    final now = DateTime.now();
+    final hour = now.hour % 12 == 0 ? 12 : now.hour % 12;
+    final time =
+        '$hour:${now.minute.toString().padLeft(2, '0')} ${now.hour < 12 ? 'AM' : 'PM'}';
+    final specific = switch (lastDeathCause) {
+      DeathCause.doubleBacon => [
+        'Trampled by a Double Bacon Melt at $time.',
+        'Two patties. Zero mercy.',
+      ],
+      DeathCause.classic => [
+        'Outdrawn by a sesame seed bun.',
+        'Flattened by a perfectly ordinary cheeseburger at $time.',
+      ],
+      DeathCause.boss => [
+        "The Manager's Special was, in fact, very special.",
+        'Trampled by a Triple-Decker at $time. No refunds.',
+      ],
+      DeathCause.salad => [
+        'She died doing what she loved: refusing to eat a side salad.',
+        'Shot a salad. The desert does not forgive.',
+      ],
+      DeathCause.customer => [
+        'Asked to speak to the manager. The manager was Death.',
+        'Killed by a strongly worded receipt at $time.',
+      ],
+      DeathCause.unknown => <String>[],
+    };
+    const generic = [
+      'Outdrawn by a sesame seed bun.',
+      'Too much cheddar. Not enough grit.',
+      'The drive-thru claimed another soul.',
+      'Hold the pickles. Hold the funeral.',
+      'Survived by her horse, who is a vegetarian.',
+    ];
+    if (specific.isNotEmpty && _rng.nextDouble() < 0.6) {
+      return specific[_rng.nextInt(specific.length)];
+    }
+    return generic[_rng.nextInt(generic.length)];
+  }
+
+  /// A fake 1-star drive-thru review, based on how the run ended.
+  String _review() {
+    const days = [
+      'Monday',
+      'Tuesday',
+      'Wednesday',
+      'Thursday',
+      'Friday',
+      'Saturday',
+      'Sunday',
+    ];
+    final day = days[DateTime.now().weekday - 1];
+    final options = switch (lastDeathCause) {
+      DeathCause.salad => [
+        'Shot a Caesar salad by mistake. Ruined my whole $day.',
+        'Shot a Caesar salad. Ruined my whole week.',
+        'The salad was the only healthy thing here and I shot it.',
+      ],
+      DeathCause.boss => [
+        'Flattened by a Triple-Decker. Service was too fast.',
+        "Ordered the Manager's Special. It ordered me.",
+      ],
+      DeathCause.doubleBacon => [
+        'Two patties, zero respect. Would not get trampled again.',
+        'Double Bacon Melt ran me over. Bacon was crispy though.',
+      ],
+      DeathCause.classic => [
+        'A regular cheeseburger ran me over. Not even a combo.',
+        'Outdrawn by a sesame seed bun. Embarrassing.',
+      ],
+      DeathCause.customer => [
+        'Another customer complained harder than me. Unacceptable.',
+        'Got hit with a receipt. Emotionally.',
+      ],
+      DeathCause.unknown => [
+        'The drive-thru claimed my soul. Fries were cold.',
+      ],
+    };
+    return '★☆☆☆☆ — ${options[_rng.nextInt(options.length)]}';
+  }
+
+  List<ReceiptLine> _receiptLines() {
+    const menu = [
+      (TargetKind.classic, 'Classic Burger'),
+      (TargetKind.doubleBacon, 'Double Bacon Melt'),
+      (TargetKind.miniSlider, 'Mini Slider'),
+      (TargetKind.sliderBox, 'Slider Box Opened'),
+      (TargetKind.ninetyNine, '99c Special'),
+      (TargetKind.curlyFry, 'Curly Fries'),
+      (TargetKind.boss, "Manager's Special"),
+      (TargetKind.tumbleweed, 'Feral Tumbleweed'),
+      (TargetKind.ghostPepper, 'Ghost Pepper'),
+      (TargetKind.debris, 'Thrown Item Returned'),
+      (TargetKind.ranch, 'Ranch Averted'),
+      (TargetKind.unplugSwitch, 'Ice Cream Machine Unplugged'),
+      (TargetKind.customer, 'Angry Customer Survived'),
+    ];
+    final lines = <ReceiptLine>[];
+    for (final (kind, name) in menu) {
+      final n = kills[kind] ?? 0;
+      if (n > 0) {
+        lines.add(ReceiptLine('${n}x $name', '\$${earnedBy[kind] ?? 0}'));
+      }
+    }
+    if ((kills[TargetKind.boss] ?? 0) == 0 &&
+        (earnedBy[TargetKind.boss] ?? 0) > 0) {
+      lines.add(
+        ReceiptLine(
+          '1x Triple-Decker (Escaped)',
+          '\${earnedBy[TargetKind.boss]}',
+        ),
+      );
+    }
+    if (ranchOnLens > 0) {
+      lines.add(ReceiptLine('${ranchOnLens}x Lens Cleaning Fee', '\$4.99'));
+    }
+    if (unclogs > 0) {
+      lines.add(ReceiptLine('${unclogs}x Bottle Shake', '\$0.00'));
+    }
+    if (freezes > 0) {
+      lines.add(ReceiptLine('${freezes}x Brain Freeze', 'ON US'));
+    }
+    if (customerCalmed) {
+      lines.add(const ReceiptLine('1x Karen Compliment', 'PRICELESS'));
+    }
+    if (customersShot > 0) {
+      lines.add(
+        ReceiptLine(
+          '${customersShot}x Customer Shot',
+          '-\$${customersShot * Tuning.customerPenalty}',
+        ),
+      );
+    }
+    if (complaintsTotal > 0) {
+      lines.add(ReceiptLine('${complaintsTotal}x Complaint Filed', 'NOTED'));
+    }
+    const jokes = [
+      ReceiptLine('1x Extra Napkins', '\$0.00'),
+      ReceiptLine('1x Lost Hat', 'SENTIMENTAL'),
+      ReceiptLine('1x Alvie Tip Jar', '\$1.00'),
+      ReceiptLine('1x Existential Dread', 'REFILL'),
+    ];
+    lines.add(jokes[_rng.nextInt(jokes.length)]);
+    if (runModifiers.isNotEmpty) {
+      lines.add(
+        ReceiptLine(
+          '${runModifiers.length}x Shift Modifier',
+          'x${ShiftModifier.goldFor(runModifiers).toStringAsFixed(1)} GOLD',
+        ),
+      );
+    }
+    if (pettyCrits > 0) {
+      lines.add(ReceiptLine('${pettyCrits}x Petty Crit', 'WORTH IT'));
+    }
+    if (traitor) {
+      lines.add(
+        const ReceiptLine('1x Kale Smoothie (Lg)', 'FOREVER', fatal: true),
+      );
+    }
+    if (saladsShot > 0) {
+      lines.add(
+        ReceiptLine(
+          '${saladsShot}x Side Salad Shot',
+          lastDeathCause == DeathCause.salad ? 'FATAL' : '-$saladsShot HAT',
+          fatal: lastDeathCause == DeathCause.salad,
+        ),
+      );
+    }
+    switch (lastDeathCause) {
+      case DeathCause.classic:
+        lines.add(
+          const ReceiptLine('1x Trampled By Burger', 'FATAL', fatal: true),
+        );
+      case DeathCause.doubleBacon:
+        lines.add(
+          const ReceiptLine('1x Trampled By Bacon', 'FATAL', fatal: true),
+        );
+      case DeathCause.boss:
+        lines.add(
+          const ReceiptLine('1x Triple-Decker Trample', 'FATAL', fatal: true),
+        );
+      case DeathCause.customer:
+        lines.add(
+          const ReceiptLine('1x Death By Complaint', 'FATAL', fatal: true),
+        );
+      case DeathCause.salad:
+      case DeathCause.unknown:
+        break;
+    }
+    return lines;
+  }
+
+  // ------------------------------------------------------------------
+  // HIGH NOON & FEVER-DREAM
+  // ------------------------------------------------------------------
+
+  void _checkHighNoon() {
+    if (isHighNoon ||
+        isFever ||
+        streak < Tuning.highNoonStreak ||
+        gameOverCountdown != null) {
+      return;
+    }
+    streak = 0;
+    _alvieBounce = 1; // Alvie hops for the 10x combo
+    highNoonRemaining = Tuning.highNoonDuration;
+    sound.play(Sfx.highNoonWhistle);
+    haptics.success();
+    banners.add(
+      GameBanner(
+        'HIGH NOON',
+        subtitle: '2X POINTS',
+        color: const Color(0xFFFFCC4D),
+        size: 52,
+        duration: 1.6,
+      ),
+    );
+  }
+
+  void _startFever() {
+    if (gameOverCountdown != null) return;
+    final wasFever = isFever;
+    feverRemaining = Tuning.feverDuration;
+    highNoonRemaining = 0;
+    streak = 0;
+    if (!wasFever) {
+      alvieSay(AlvieMoment.fever);
+      _livesAtFeverStart = lives;
+      for (final t in targets) {
+        _applyLook(t);
+      }
+      sound.setFever(true);
+      sound.play(_rng.nextBool() ? Sfx.pattyYeehaw : Sfx.pattyEatMustard);
+      popups.add(
+        Popup(
+          _rng.nextBool() ? 'YEE-HAW!' : 'EAT MUSTARD, YOU PATTY!',
+          size.x / 2,
+          _pattyFeet - _pattyHeight - 20,
+          color: const Color(0xFFFFE01A),
+          size: 22,
+        ),
+      );
+    }
+    haptics.bossHit();
+    vignette = 0.5;
+    banners.add(
+      GameBanner(
+        'FEVER-DREAM TIME!',
+        subtitle: 'x${Tuning.feverMultiplier}!!',
+        color: const Color(0xFFFFCC4D),
+        size: 38,
+        duration: 1.8,
+      ),
+    );
+  }
+
+  void _endFever() {
+    sound.play(Sfx.feverEnd, volume: 0.7);
+    feverRemaining = 0;
+    sound.setFever(false);
+    for (final t in targets) {
+      _applyLook(t);
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Boss wave 1: The Manager's Special
+  // ------------------------------------------------------------------
+
+  int _secretBoss = 0;
+  int _secretPhase = 0;
+  double _secretAttack = 0;
+  final List<Target> _cartelGuards = [];
+  String get _secretBossName => switch (_secretBoss) {
+    1 => 'BURGER CARTEL',
+    2 => 'DRIVE-THRU DEMON',
+    3 => 'FDA VIOLATION',
+    _ => "THE MANAGER'S SPECIAL",
+  };
+
+  void _updateSecretBoss(double dt) {
+    final t = boss;
+    if (_secretBoss == 0 || t == null || t.dead) return;
+    _secretAttack -= dt;
+    if (_secretAttack > 0) return;
+    _secretAttack = _secretBoss == 1 ? 5.5 : (_secretBoss == 2 ? 2.2 : 3.2);
+    if (_secretBoss == 1) {
+      _cartelGuards.removeWhere((g) => g.dead || !targets.contains(g));
+      if (_cartelGuards.length < 2) {
+        final before = targets.length;
+        _spawn(TargetKind.classic);
+        if (targets.length > before) _cartelGuards.add(targets.last);
+      }
+    } else if (_secretBoss == 2) {
+      _lobDebris(
+        _rng.nextBool() ? 'thrown_receipt' : 'thrown_bag',
+        size.x * 0.14,
+        Offset(t.x, t.y),
+      );
+    } else {
+      _lobDebris(
+        _secretPhase == 0 ? 'thrown_fries' : 'thrown_ranch_cup',
+        size.x * 0.12,
+        Offset(t.x, t.y),
+      );
+    }
+  }
+
+  void _announceBoss() {
+    sound.play(Sfx.orderBell); // order up
+    _secretBoss = wave > finalWave && _rng.nextDouble() < 0.25
+        ? 1 + _rng.nextInt(3)
+        : 0;
+    _secretPhase = 0;
+    _secretAttack = 1;
+    _cartelGuards.clear();
+    if (_secretBoss != 0) {
+      data.save.discover('boss.secret.$_secretBoss');
+      _announce(_secretBossName, switch (_secretBoss) {
+        1 => 'Clear the bodyguards first.',
+        2 => 'Your receipt is your problem.',
+        _ => 'This burger failed inspection.',
+      });
+      sound.play(Sfx.siren);
+      haptics.warning();
+      return;
+    }
+    banners.add(
+      GameBanner(
+        wave == finalWave
+            ? 'THE FINAL ORDER\nAPPROACHES.'
+            : "THE MANAGER'S SPECIAL\nAPPROACHES.",
+        subtitle: '$_bossHp TAPS. NO SUBSTITUTIONS.',
+        size: 26,
+        duration: Tuning.bossWarning,
+        blink: true,
+        band: const Color(0xFF8C0A08),
+      ),
+    );
+    sound.play(Sfx.siren);
+    haptics.warning();
+    vignette = 0.6;
+  }
+
+  void _spawnBoss() {
+    final w = size.x;
+    final mega = wave == finalWave;
+    final width = mega ? math.min(w * 0.9, 470.0) : math.min(w * 0.8, 420.0);
+    final t =
+        _makeTarget(
+            TargetKind.boss,
+            _secretBoss == 3 ? 'fever_double' : 'boss_triple_decker',
+            width,
+            motion: Motion.road,
+            hp: _bossHp,
+          )
+          ..startX = vanishX
+          ..endX = w / 2
+          ..duration =
+              (mega ? 12.0 : 11.0) /
+              pace // a boss fight should last 8-12 seconds
+          ..minScale = 0.42;
+    t
+      ..x = vanishX
+      ..y = horizonY
+      ..scale = t.minScale;
+    targets.add(t);
+    boss = t;
+  }
+
+  void _damageBoss(Target t, Offset p) {
+    if (_secretBoss == 1 &&
+        _cartelGuards.any((g) => !g.dead && targets.contains(g))) {
+      popups.add(Popup('BODYGUARDS FIRST!', t.x, t.y - 35, size: 15));
+      haptics.tap();
+      return;
+    }
+    t.hp -= 1;
+    if (_secretBoss == 3 && _secretPhase == 0 && t.hp <= _bossHp ~/ 2) {
+      _secretPhase = 1;
+      t.asset = 'fever_burger_alt';
+      _secretAttack = 0;
+      _announce('MUTATION DETECTED', 'Definitely not food safe.');
+    }
+    score += 5 * multiplier;
+    earnedBy[TargetKind.boss] =
+        (earnedBy[TargetKind.boss] ?? 0) +
+        5 * multiplier; // counted on the boss line
+    t.flash = _hitFlash;
+    t.freeze = 0.04; // hit-stop
+    t.progress = math.max(0, t.progress - weapon.knockback * 0.35);
+    _toppingBurst(p);
+    _weaponSplat(p, 0.5);
+    sound.play(Sfx.burgerSplat, volume: 0.7, rate: rand(0.85, 1.1));
+    haptics.bossHit();
+    _shakeLight(weapon.shake + 3);
+    if (t.hp > 0) return;
+
+    _boardRattle = 1; // the wanted board rattles when a boss goes down
+    sound.play(Sfx.bossDown);
+    sound.play(Sfx.pattyBossKill);
+    // KILL-CAM: freeze-frame-ish slow-mo and a punch-in on the final blow.
+    _killCam = _killCamLength;
+    // Grab the punch-in frame once the zoom has landed.
+    Future<void>.delayed(const Duration(milliseconds: 380), _captureKillCam);
+    _killCamAt = Offset(t.x, t.y);
+    flashWhite = data.reducedFlashing ? 0.25 : 0.9;
+    _shakeHeavy();
+    haptics.success();
+    _gust(4); // ...and the wind picks up the wreckage
+    final reward = TargetKind.boss.reward;
+    final points = reward.$1 * multiplier;
+    final secretBonus = _secretBoss == 0 ? 0 : 40 + 20 * _secretBoss;
+    _addScore(points, reward.$2 + secretBonus, Offset(t.x, t.y));
+    if (_secretBoss != 0) {
+      data.save.discover('boss.secret.$_secretBoss.defeated');
+      data.save.discover('document.boss_$_secretBoss');
+      _announce('$_secretBossName DEFEATED', '+$secretBonus bonus base gold');
+      for (final guard in _cartelGuards) {
+        if (!guard.dead) guard.kill(DeathStyle.fade);
+      }
+      _cartelGuards.clear();
+    }
+    _record(TargetKind.boss, points);
+    data.bump(Stat.burgersBlasted);
+    streak += 3;
+    _explode(TargetKind.boss, Offset(t.x, t.y));
+    for (var i = 0; i < 3; i++) {
+      _splat(
+        i.isEven ? 'splat_ketchup' : 'splat_mustard',
+        Offset(t.x + rand(-60, 60), t.y + rand(-60, 60)),
+        1.6,
+      );
+    }
+    t.kill();
+    banners.add(
+      GameBanner(
+        'ORDER UP.',
+        subtitle: '+$points  ·  +${reward.$2} GREASY GOLD',
+        font: GameText.deadpan,
+        color: const Color(0xFFFFCC4D),
+        duration: 1.4,
+      ),
+    );
+    _earn(Badge.burgerBrawler);
+    haptics.success();
+    _shakeLight(10);
+    _checkHighNoon();
+  }
+
+  // ------------------------------------------------------------------
+  // Boss wave 2: The Angry Customer
+  // ------------------------------------------------------------------
+
+  void _announceCustomer() {
+    sound.play(Sfx.orderBell);
+    banners.add(
+      GameBanner(
+        'SHE WANTS TO SPEAK\nTO THE MANAGER.',
+        subtitle: "SHOOT WHAT SHE THROWS. NOT HER.",
+        size: 26,
+        duration: Tuning.bossWarning,
+        blink: true,
+        band: const Color(0xFF8C0A08),
+      ),
+    );
+    sound.play(Sfx.siren);
+    haptics.warning();
+    vignette = 0.6;
+  }
+
+  void _spawnCustomer() {
+    final w = size.x;
+    final t =
+        _makeTarget(
+            TargetKind.customer,
+            'boss_angry_customer',
+            math.min(w * 0.42, 230),
+            motion: Motion.patrol,
+          )
+          ..baseY = size.y * 0.38
+          ..vx = -w * 0.24
+          ..z = 18;
+    t
+      ..x = w + t.baseWidth * 0.6
+      ..y = t.baseY;
+    targets.add(t);
+    customer = t;
+    customerThrowTotal = Tuning.customerThrows + (wave >= 9 ? 4 : 0);
+    customerThrowsLeft = customerThrowTotal;
+    customerShotDown = 0;
+    customerThrowTimer = 1;
+    customerLeaving = false;
+    complaintsThisWave = 0;
+    sound.play(Sfx.karenManager);
+    popups.add(
+      Popup(
+        'I WANT TO SPEAK TO THE FRONTIER MANAGER!',
+        w / 2,
+        t.baseY - t.baseHeight * 0.6,
+        size: 14,
+        font: GameText.deadpan,
+      ),
+    );
+  }
+
+  void _updateCustomer(double dt) {
+    final c = customer;
+    if (c == null || c.dead) {
+      _finishCustomerWave();
+      return;
+    }
+    if (customerLeaving) return;
+    customerThrowTimer -= dt;
+    if (customerThrowTimer <= 0 && customerThrowsLeft > 0) {
+      _customerThrows(c);
+      customerThrowsLeft -= 1;
+      // Tuned with the human-like bot: the first meeting was a wall.
+      customerThrowTimer = wave >= 9 ? rand(0.6, 0.9) : rand(0.95, 1.35);
+    }
+    final inFlight = targets.any((t) => t.kind == TargetKind.debris && !t.dead);
+    if (customerThrowsLeft <= 0 && !inFlight) {
+      customerLeaving = true;
+      c
+        ..leaving = true
+        ..vx = size.x * 0.6;
+      banners.add(
+        GameBanner(
+          'SHE LEFT A 1-STAR REVIEW.',
+          font: GameText.deadpan,
+          size: 26,
+          duration: 1.6,
+        ),
+      );
+    }
+  }
+
+  void _customerThrows(Target c) {
+    final w = size.x;
+    final hand = Offset(c.x - c.baseWidth * 0.3, c.y - c.baseHeight * 0.15);
+    final roll = _rng.nextDouble();
+    if (roll < 0.25) {
+      // A fry volley: 3 on Wave 9+, 2 the first time you meet her.
+      final n = wave >= 9 ? 3 : 2;
+      for (var i = 0; i < n; i++) {
+        _lobDebris('thrown_fries', w * 0.1, hand, slow: 1 + i * 0.16);
+      }
+    } else if (roll < 0.5) {
+      _lobDebris('hazard_soggy_salad', w * 0.2, hand);
+    } else if (roll < 0.7) {
+      _lobDebris('thrown_receipt', w * 0.18, hand);
+    } else if (roll < 0.85) {
+      _lobDebris('thrown_bag', w * 0.13, hand);
+    } else {
+      _lobDebris('thrown_ranch_cup', w * 0.13, hand);
+    }
+    if (_rng.nextDouble() < 0.4) {
+      const lines = [
+        'THIS IS UNACCEPTABLE!',
+        'MANAGER!',
+        'I HAVE A COUPON.',
+        "I'M A REGULAR.",
+        'RUINED.',
+      ];
+      popups.add(
+        Popup(
+          lines[_rng.nextInt(lines.length)],
+          c.x,
+          c.y - c.baseHeight * 0.55,
+          size: 15,
+          font: GameText.deadpan,
+        ),
+      );
+      if (_rng.nextDouble() < 0.4) sound.play(Sfx.karenUnacceptable);
+    }
+  }
+
+  void _lobDebris(String asset, double width, Offset from, {double slow = 1}) {
+    sound.play(Sfx.whoosh, volume: 0.5, rate: rand(0.85, 1.2));
+    const gravity = 520.0;
+    final t = _makeTarget(TargetKind.debris, asset, width, motion: Motion.lob)
+      ..gravity = gravity
+      ..spin = rand(-6, 6)
+      ..z = 20;
+    final flight = rand(1.5, 2.0) * slow;
+    final landX = size.x / 2 + rand(-size.x * 0.12, size.x * 0.12);
+    t
+      ..x = from.dx
+      ..y = from.dy
+      ..vx = (landX - from.dx) / flight
+      ..vy = (groundY - from.dy - 0.5 * gravity * flight * flight) / flight;
+    targets.add(t);
+  }
+
+  void _swatDebris(Target t, Offset p) {
+    final points = TargetKind.debris.reward.$1 * multiplier;
+    _addScore(points, 0, Offset(t.x, t.y));
+    _record(TargetKind.debris, points);
+    if (wavePart == WavePart.angryCustomer) customerShotDown += 1;
+    streak += 1;
+    _explode(TargetKind.debris, Offset(t.x, t.y));
+    _weaponSplat(p, 0.6);
+    final line = t.lookAsset == 'hazard_soggy_salad'
+        ? 'SALAD EXCEPTION.'
+        : const [
+            'DENIED.',
+            'NO REFUNDS.',
+            'RETURN TO SENDER.',
+            'NOT TODAY.',
+          ][_rng.nextInt(4)];
+    popups.add(
+      Popup(line, t.x, t.y - 30, color: const Color(0xFFFFCC4D), size: 15),
+    );
+    sound.play(Sfx.burgerSplat, volume: 0.6, rate: 1.3);
+    haptics.splat();
+    t.kill();
+    _checkHighNoon();
+  }
+
+  void _debrisHitPatty(Target t) {
+    sound.play(Sfx.thud);
+    t.kill(DeathStyle.fade);
+    _explode(TargetKind.debris, Offset(t.x, t.y), intensity: 0.6);
+    if (t.lookAsset == 'thrown_ice_cream') {
+      _freezeWeapon('BRAIN FREEZE.');
+      return;
+    }
+    if (t.lookAsset == 'thrown_bolt') {
+      popups.add(Popup('BONK.', size.x / 2, groundY - 60, size: 18));
+      streak = 0;
+      return;
+    }
+    complaints += 1;
+    complaintsThisWave += 1;
+    complaintsTotal += 1;
+    streak = 0;
+    popups.add(Popup('COMPLAINT FILED.', size.x / 2, groundY - 60, size: 16));
+    vignette = math.max(vignette, 0.35);
+    haptics.splat();
+    if (complaints >= Tuning.complaintsPerHat) {
+      complaints = 0;
+      _loseLife(DeathCause.customer);
+    }
+  }
+
+  void _shotCustomer(Target t) {
+    score = math.max(0, score - Tuning.customerPenalty);
+    customersShot += 1;
+    streak = 0;
+    customerThrowsLeft += 3;
+    customerThrowTotal += 3;
+    customerThrowTimer = 0.2;
+    t.flash = _hitFlash;
+    banners.add(
+      GameBanner(
+        "SHE'S A CUSTOMER.",
+        subtitle: "-${Tuning.customerPenalty}. SHE'S CALLING CORPORATE.",
+        font: GameText.deadpan,
+        size: 30,
+        duration: 1.4,
+      ),
+    );
+    sound.play(Sfx.karenUnacceptable);
+    haptics.warning();
+    vignette = 0.8;
+  }
+
+  void _finishCustomerWave() {
+    customer = null;
+    final calm = customerThrowTotal == 0
+        ? 0.0
+        : customerShotDown / customerThrowTotal;
+    final gold =
+        Tuning.customerBaseGold + (Tuning.customerCalmBonusGold * calm).round();
+    _addScore(300 * multiplier, gold, Offset(size.x / 2, size.y * 0.5));
+    _record(TargetKind.customer, 300 * multiplier); // so the receipt adds up
+    final flawless = complaintsThisWave == 0;
+    customerCalmed = customerCalmed || calm >= 0.5;
+    banners.add(
+      GameBanner(
+        flawless
+            ? 'CALMED DOWN. FLAWLESS SERVICE.'
+            : 'SHE CALMED DOWN. MOSTLY.',
+        subtitle: '+$gold GREASY GOLD',
+        font: GameText.deadpan,
+        size: 26,
+        color: const Color(0xFFFFCC4D),
+        duration: 1.6,
+      ),
+    );
+    if (flawless) _earn(Badge.managersBadge);
+    haptics.success();
+    _waveCleared();
+  }
+
+  /// 0..1 "Calmed Down" meter for the HUD.
+  double get calmMeter => customerThrowTotal == 0
+      ? 0
+      : (customerShotDown / customerThrowTotal).clamp(0.0, 1.0);
+
+  // ------------------------------------------------------------------
+  // Ranch on the lens
+  // ------------------------------------------------------------------
+
+  void _ranchOnLens(Target t) {
+    if (_hazardBusy) {
+      // Chaos cooldown: something else is already ruining your day.
+      t.kill(DeathStyle.pop);
+      _explode(TargetKind.ranch, Offset(t.x, t.y), intensity: 0.5);
+      popups.add(
+        Popup(
+          'LUCKY. NO RANCH.',
+          t.x,
+          t.y - 30,
+          color: const Color(0xFFFFCC4D),
+          size: 15,
+        ),
+      );
+      return;
+    }
+    _lastHazard = realTime;
+    t.kill(DeathStyle.pop);
+    streak = 0;
+    ranchOnLens += 1;
+    highNoonRemaining = 0;
+    sound.play(Sfx.ranchSplat, rate: 0.55);
+    haptics.bossHit();
+    banners.add(
+      GameBanner(
+        'RANCH ON THE LENS!',
+        subtitle: 'SCRUB IT OFF WITH YOUR THUMB!',
+        size: 30,
+        duration: 1.6,
+        yFraction: 0.18,
+      ),
+    );
+    // 2-3 big, messy splats on one side, so you can still see where you're wiping.
+    final count = 2 + _rng.nextInt(2);
+    final left = _rng.nextBool();
+    for (var i = 0; i < count; i++) {
+      final x = left ? size.x * rand(0.12, 0.45) : size.x * rand(0.55, 0.88);
+      ranchGlobs.add(
+        RanchGlob(x, size.y * rand(0.3, 0.75), size.x * rand(0.5, 0.7)),
+      );
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Clog heat meter + shake to unclog
+  // ------------------------------------------------------------------
+
+  void _updateHeat(double dt) {
+    if (clogged) {
+      _sputterTimer -= dt;
+      if (_sputterTimer <= 0) {
+        _sputterTimer = 0.25;
+        // A few useless drops of sauce
+        _spray(
+          'soft_dot',
+          muzzle,
+          2,
+          size.x * 0.025,
+          40,
+          140,
+          tint: weapon == Weapon.mustardRepeater
+              ? const Color(0xFFFFCC1A)
+              : const Color(0xFFD9261A),
+        );
+      }
+      if (!_sensorAlive &&
+          realTime - _clogStartedAt > 1.5 &&
+          tutorialText == null) {
+        // No accelerometer data (simulator / web / no sensor): taps count fully.
+      }
+      return;
+    }
+    if (realTime - lastShotTime > Tuning.heatCoolDelay && heat > 0) {
+      heat = math.max(0, heat - Tuning.heatCoolPerSecond * dt);
+    }
+  }
+
+  void _clog() {
+    if (clogged) return;
+    clogged = true;
+    _lastHazard = realTime;
+    heat = 1;
+    unclogProgress = 0;
+    _clogStartedAt = realTime;
+    _unclogByShake = false;
+    sound.play(Sfx.ketchupClog, rate: 0.8);
+    haptics.warning();
+    popups.add(Popup('pffft.', muzzle.dx, muzzle.dy, size: 18));
+    if (!data.noShakeMode) _startShakeSensor();
+  }
+
+  void _startShakeSensor() {
+    _accel?.cancel();
+    _sensorAlive = false;
+    try {
+      _accel =
+          userAccelerometerEventStream(
+            samplingPeriod: SensorInterval.gameInterval,
+          ).listen(
+            (e) {
+              _sensorAlive = true;
+              final magnitude = math.sqrt(e.x * e.x + e.y * e.y + e.z * e.z);
+              if (magnitude > Tuning.shakeThreshold &&
+                  realTime - _lastShake > 0.15) {
+                _lastShake = realTime;
+                if (_inAction || state == GameState.tutorial) {
+                  _registerUnclog(1 / Tuning.shakesToUnclog, byShake: true);
+                }
+              }
+            },
+            onError: (Object _) => _sensorAlive = false,
+            cancelOnError: true,
+          );
+    } catch (_) {
+      _sensorAlive = false;
+    }
+  }
+
+  void _stopShakeSensor() {
+    _accel?.cancel();
+    _accel = null;
+  }
+
+  void _registerUnclog(double amount, {required bool byShake}) {
+    if (!clogged) return;
+    unclogProgress += amount;
+    if (byShake) {
+      _unclogByShake = true;
+      data.bump(Stat.bottlesShaken);
+      sound.play(Sfx.bottleShake, rate: rand(0.8, 1.3));
+      haptics.wetThud();
+      _shakeRhythmic();
+    }
+    _spray(
+      'soft_dot',
+      muzzle,
+      byShake ? 5 : 2,
+      size.x * 0.03,
+      120,
+      360,
+      tint: weapon == Weapon.mustardRepeater
+          ? const Color(0xFFFFCC1A)
+          : const Color(0xFFD9261A),
+    );
+    if (unclogProgress >= 0.999) _unclog();
+  }
+
+  void _unclog() {
+    alvieSay(AlvieMoment.unclog);
+    clogged = false;
+    _lastHazard = realTime;
+    heat = 0;
+    unclogs += 1;
+    _stopShakeSensor();
+    // Cartoonish "Splat-Reload" flash: condiment everywhere.
+    final asset = weapon == Weapon.mustardRepeater
+        ? 'splat_mustard'
+        : 'splat_ketchup';
+    for (var i = 0; i < 6; i++) {
+      _splat(
+        asset,
+        Offset(size.x * rand(0.1, 0.9), size.y * rand(0.15, 0.75)),
+        rand(1.0, 1.8),
+      );
+    }
+    sound.play(Sfx.splatReload);
+    _shakeRhythmic();
+    haptics.bossHit();
+    banners.add(
+      GameBanner(
+        'SPLAT-RELOAD!',
+        color: const Color(0xFFFFCC4D),
+        size: 40,
+        duration: 0.9,
+        yFraction: 0.58,
+      ),
+    );
+    if (_unclogByShake) _earn(Badge.certifiedKetchupShaker);
+    if (state == GameState.tutorial && tutorialStep == 3) _finishTutorial();
+  }
+
+  // ------------------------------------------------------------------
+  // CRITICAL ERROR: ICE CREAM MACHINE BROKEN
+  // ------------------------------------------------------------------
+
+  /// True while any major disruption is active, or one ended under 4 seconds ago.
+  bool get _hazardBusy =>
+      clogged ||
+      machineActive ||
+      ranchGlobs.any((g) => g.opacity > 0.1) ||
+      realTime - _lastHazard <
+          Tuning.hazardCooldown * (_mod(ShiftModifier.oshaNightmare) ? 0.6 : 1);
+
+  void _startIceCreamMachine() {
+    _lastHazard = realTime;
+    final w = size.x;
+    banners.add(
+      GameBanner(
+        'CRITICAL ERROR:\nICE CREAM MACHINE BROKEN',
+        subtitle: 'TAP THE RED UNPLUG SWITCH 5 TIMES!',
+        size: 24,
+        duration: 2.2,
+        blink: true,
+        band: const Color(0xFF8C0A08),
+      ),
+    );
+    sound.play(Sfx.siren);
+    haptics.warning();
+    final width = math.min(w * 0.36, 190.0);
+    final baseY = groundY - (groundY - horizonY) * 0.62;
+    final x = w * rand(0.3, 0.62);
+    final body =
+        _makeTarget(
+            TargetKind.iceCreamMachine,
+            'event_ice_cream_machine',
+            width,
+            motion: Motion.fixed,
+          )
+          ..baseY = baseY
+          ..dropHeight = size.y
+          ..z = 16;
+    body
+      ..x = x
+      ..y = baseY - body.dropHeight;
+    targets.add(body);
+    machine = body;
+    final plug =
+        _makeTarget(
+            TargetKind.unplugSwitch,
+            'unplug_switch',
+            width * 0.42,
+            motion: Motion.fixed,
+          )
+          ..baseY = baseY - body.baseHeight * 0.05
+          ..dropHeight = size.y
+          ..z = 17;
+    plug
+      ..x = x + width * 0.52
+      ..y = plug.baseY - plug.dropHeight;
+    targets.add(plug);
+    machineSwitch = plug;
+    machineLife = 0;
+    machineSprayTimer = 0.8;
+  }
+
+  void _machineLanded(Target m) {
+    _shakeHeavy();
+    haptics.bossHit();
+    sound.play(Sfx.spatulaClang, rate: 0.6);
+    _spray(
+      'soft_dot',
+      Offset(m.x, m.y + m.baseHeight * 0.45),
+      10,
+      size.x * 0.06,
+      60,
+      220,
+      tint: const Color(0xFFD9B380),
+    );
+  }
+
+  void _updateIceCreamMachine(double dt) {
+    final m = machine;
+    if (m == null) return;
+    if (m.dead) {
+      machine = null;
+      return;
+    }
+    if (m.dropHeight > 0) return;
+    machineLife += dt;
+    machineSprayTimer -= dt;
+    machineSmokeTimer -= dt;
+    if (machineSprayTimer <= 0) {
+      machineSprayTimer = rand(0.4, 0.65);
+      final nozzle = Offset(m.x, m.y + m.baseHeight * 0.1);
+      if (_rng.nextDouble() < 0.65) {
+        _lobDebris('thrown_ice_cream', size.x * 0.13, nozzle);
+      } else {
+        _lobDebris('thrown_bolt', size.x * 0.07, nozzle);
+      }
+    }
+    if (machineSmokeTimer <= 0) {
+      machineSmokeTimer = 0.12;
+      final top = Offset(m.x + rand(-20, 20), m.y - m.baseHeight * 0.45);
+      _spray(
+        'soft_dot',
+        top,
+        2,
+        size.x * 0.09,
+        40,
+        90,
+        tint: const Color(0xFF404040),
+      );
+      if (_rng.nextBool()) {
+        _spray(
+          'soft_dot',
+          top,
+          3,
+          size.x * 0.02,
+          150,
+          420,
+          tint: const Color(0xFFFFCC4D),
+        );
+      }
+    }
+    if (machineLife >= Tuning.machineMaxLife) {
+      m.kill(DeathStyle.pop);
+      machineSwitch?.kill(DeathStyle.fade);
+      _explode(TargetKind.iceCreamMachine, Offset(m.x, m.y));
+      banners.add(
+        GameBanner(
+          'THE MACHINE GAVE UP.',
+          subtitle: 'NO SOFT SERVE TODAY.',
+          font: GameText.deadpan,
+          size: 30,
+          duration: 1.4,
+        ),
+      );
+      machine = null;
+    }
+  }
+
+  void _tapUnplug(Target plug) {
+    plug.tapsTaken += 1;
+    plug.flash = _hitFlash;
+    haptics.tap();
+    sound.play(Sfx.spatulaClang, volume: 0.5, rate: 1.5);
+    if (plug.tapsTaken < Tuning.unplugTaps) {
+      popups.add(
+        Popup(
+          'UNPLUG ${plug.tapsTaken}/${Tuning.unplugTaps}',
+          plug.x,
+          plug.y - 40,
+          color: const Color(0xFFFF5040),
+          size: 18,
+        ),
+      );
+      return;
+    }
+    plug.kill(DeathStyle.fade);
+    final m = machine;
+    if (m == null) return;
+    final points = TargetKind.unplugSwitch.reward.$1 * multiplier;
+    _addScore(points, TargetKind.unplugSwitch.reward.$2, Offset(m.x, m.y));
+    _record(TargetKind.unplugSwitch, points);
+    m
+      ..tint = const Color(0xFF333333)
+      ..tintAmount = 0.6;
+    m.kill(DeathStyle.fade);
+    machine = null;
+    _explode(TargetKind.unplugSwitch, Offset(plug.x, plug.y));
+    banners.add(
+      GameBanner(
+        'MACHINE UNPLUGGED.',
+        subtitle: 'SERVICE RESUMES IN 6–8 BUSINESS DAYS.',
+        font: GameText.deadpan,
+        size: 30,
+        color: const Color(0xFFFFCC4D),
+        duration: 1.6,
+      ),
+    );
+    sound.play(Sfx.unplug);
+    haptics.success();
+  }
+
+  void _freezeWeapon(String why) {
+    frozen = Tuning.freezeSeconds;
+    _shakeHeavy();
+    freezes += 1;
+    streak = 0;
+    sound.play(Sfx.freeze);
+    haptics.warning();
+    popups.add(
+      Popup(
+        why,
+        size.x / 2,
+        groundY - 70,
+        color: const Color(0xFFBFE6FF),
+        size: 18,
+      ),
+    );
+    popups.add(
+      Popup(
+        'WEAPON FROZEN!',
+        size.x / 2,
+        groundY - 40,
+        color: const Color(0xFFBFE6FF),
+        size: 22,
+      ),
+    );
+  }
+
+  // ------------------------------------------------------------------
+  // Salad Revenge (you said NO to the speaker)
+  // ------------------------------------------------------------------
+
+  void _updateRevengeSalads(double dt) {
+    if (revengeSaladsLeft <= 0) return;
+    _revengeTimer -= dt;
+    if (_revengeTimer > 0) return;
+    _revengeTimer = 0.55;
+    revengeSaladsLeft -= 1;
+    final w = size.x;
+    final fromLeft = _rng.nextBool();
+    final t =
+        _makeTarget(
+            TargetKind.salad,
+            'hazard_soggy_salad',
+            w * 0.24,
+            motion: Motion.patrol,
+          )
+          ..baseY = groundY - (groundY - horizonY) * rand(0.55, 1.2)
+          ..vx = w * rand(0.18, 0.3) * (fromLeft ? 1 : -1)
+          ..tint = const Color(0xFFFF3326)
+          ..tintAmount = 0.3
+          ..z = 19;
+    t
+      ..x = fromLeft ? -t.baseWidth : w + t.baseWidth
+      ..y = t.baseY;
+    targets.add(t);
+    const hmph = ['HMPH.', 'RUDE.', "WE'RE HEALTHY.", 'WOW. OKAY.'];
+    popups.add(
+      Popup(
+        hmph[_rng.nextInt(hmph.length)],
+        fromLeft ? t.baseWidth : w - t.baseWidth,
+        t.baseY - 40,
+        size: 14,
+        font: GameText.deadpan,
+      ),
+    );
+  }
+
+  // ------------------------------------------------------------------
+  // Badges
+  // ------------------------------------------------------------------
+
+  // ------------------------------------------------------------------
+  // 5-star polish pack
+  // ------------------------------------------------------------------
+
+  /// LOW BATTERY OUTLAW: real battery at or under 15% pays 1.5x Greasy Gold this run.
+  void _checkBattery() {
+    lowBatteryOutlaw = false;
+    Battery().batteryLevel
+        .then((level) {
+          if (level > 0 &&
+              level <= Tuning.lowBatteryPercent &&
+              (_inAction || state == GameState.tutorial)) {
+            lowBatteryOutlaw = true;
+            sound.play(Sfx.achievement);
+            banners.add(
+              GameBanner(
+                '⚡ LOW BATTERY OUTLAW! ⚡',
+                subtitle: '(Battery at $level%) 1.5x GREASY GOLD ACTIVE!',
+                size: 24,
+                color: const Color(0xFFFFCC4D),
+                duration: 2.2,
+                yFraction: 0.24,
+                band: const Color(0xFF2A1A05),
+              ),
+            );
+            haptics.success();
+          }
+        })
+        .catchError((Object _) {}); // no battery info (web/simulator): no buff
+  }
+
+  Rect get _alvieRect {
+    final alvie = art['sidekick_alvie'];
+    final aw = math.min(size.x * 0.26, 140.0);
+    final ah = aw * alvie.height / alvie.width;
+    final feet = size.y - safeArea.bottom - 4;
+    return Rect.fromLTWH(aw * 0.45 - aw / 2, feet - ah, aw, ah);
+  }
+
+  bool get _canPetAlvie {
+    if (state == GameState.title) {
+      return overlays.isActive(ovTitle) &&
+          ![..._modalOverlays, ovIntro].any(overlays.isActive);
+    }
+    return (_inAction || state == GameState.tutorial) &&
+        gameOverCountdown == null;
+  }
+
+  void _petAlvie() {
+    _alvieBounce = 1;
+    if (_inRun) alviePetsThisRun += 1;
+    sound.play(Sfx.alvieMeow, rate: rand(0.9, 1.25));
+    haptics.tap();
+    _alviePets = realTime - _lastAlviePet < 0.7 ? _alviePets + 1 : 1;
+    if (_alviePets == 1) alvieSay(AlvieMoment.petted);
+    _lastAlviePet = realTime;
+    final r = _alvieRect;
+    popups.add(
+      Popup(
+        _alviePets.isOdd ? '*mrrow*' : '*tips hat*',
+        r.center.dx + 10,
+        r.top - 6,
+        size: 13,
+        font: GameText.deadpan,
+      ),
+    );
+    if (_alviePets < Tuning.alviePetsForSecret) return;
+    _alviePets = 0;
+    alvieCool = true;
+    sound.play(Sfx.tipJar);
+    var message = 'ALVIE IS NOW WEARING SUNGLASSES.';
+    if (!data.catPetRewarded) {
+      data.markCatPetRewarded();
+      data.addGold(Tuning.alvieSecretGold);
+      _earn(Badge.catPetter, announce: false);
+      message =
+          '+${Tuning.alvieSecretGold} GREASY GOLD · BADGE: CERTIFIED CAT PETTER';
+    }
+    _announce('EMPLOYEE OF THE MONTH', message);
+    haptics.success();
+  }
+
+  void _unlockHat(Hat hat) {
+    if (!data.unlockHat(hat)) return;
+    sound.play(Sfx.alvieMeow);
+    _announce(
+      'HAT UNLOCKED: ${hat.title.toUpperCase()}',
+      'Equip it in the shop. 100% free.',
+    );
+  }
+
+  /// A banner in-game, or a toast on the title screen (where banners would hide behind the menu).
+  /// Announcements play one after another instead of stacking.
+  final List<(String, String)> _announceQueue = [];
+  double _announceBusy = 0;
+
+  void _updateAnnouncements(double dt) {
+    if (_announceBusy > 0) _announceBusy -= dt;
+    if (_announceBusy <= 0 && _announceQueue.isNotEmpty) {
+      final (t, sub) = _announceQueue.removeAt(0);
+      _announce(t, sub);
+    }
+  }
+
+  void _announce(String title, String subtitle) {
+    if (state == GameState.title) {
+      toast.value = '$title\n$subtitle';
+      _toastTimer = 3;
+    } else if (_announceBusy > 0) {
+      _announceQueue.add((title, subtitle));
+    } else {
+      _announceBusy = 2.3;
+      banners.add(
+        GameBanner(
+          title,
+          subtitle: subtitle,
+          size: 24,
+          color: const Color(0xFFFFCC4D),
+          duration: 2,
+          yFraction: linda.visible ? 0.4 : 0.62, // keep Linda's bubble clear
+        ),
+      );
+    }
+  }
+
+  void _earn(Badge badge, {bool announce = true}) {
+    if (!data.unlockBadge(badge)) return;
+    badgesThisRun.add(badge);
+    sound.play(Sfx.alvieMeow);
+    if (announce) {
+      _announce('BADGE: ${badge.title.toUpperCase()}', badge.requirement);
+      popups.add(
+        Popup(
+          '*mrrow*',
+          60,
+          _pattyFeet - 140,
+          size: 14,
+          font: GameText.deadpan,
+        ),
+      );
+    }
+    haptics.success();
+  }
+
+  // ------------------------------------------------------------------
+  // Effects helpers
+  // ------------------------------------------------------------------
+
+  static const _neonColors = [
+    Color(0xFFFF1A99),
+    Color(0xFF33FFE6),
+    Color(0xFFB3FF1A),
+    Color(0xFFFFD91A),
+    Color(0xFFA64DFF),
+  ];
+
+  /// White hit-flash strength (softer with Reduced Flashing on).
+  double get _hitFlash => data.reducedFlashing ? 0.3 : 1;
+
+  Color _neon() => _neonColors[_rng.nextInt(_neonColors.length)];
+
+  /// Light: revolver and boss hits.
+  void _shakeLight([double amount = 4]) =>
+      _trauma = math.max(_trauma, (amount / 18).clamp(0.0, 1.0));
+
+  /// Heavy: salad and ice cream disasters.
+  void _shakeHeavy() => _trauma = 1;
+
+  /// Rhythmic: shaking a clogged bottle.
+  void _shakeRhythmic() => _rhythm = 0.3;
+
+  void _updateShake(double dt) {
+    _trauma = math.max(0, _trauma - dt * 2.5); // decaying
+    final a = _trauma * 18 * data.screenShakeScale;
+    var dx = rand(-a, a);
+    final dy = rand(-a, a);
+    if (_rhythm > 0) {
+      _rhythm = math.max(0, _rhythm - dt);
+      dx +=
+          math.sin(realTime * 45) * 7 * (_rhythm / 0.3) * data.screenShakeScale;
+    }
+    _shakeOffset = Offset(dx, dy);
+  }
+
+  void _spray(
+    String asset,
+    Offset at,
+    int count,
+    double width,
+    double sMin,
+    double sMax, {
+    Color? tint,
+  }) {
+    if (debris.length > 200) return;
+    final img = art[asset];
+    for (var i = 0; i < count; i++) {
+      debris.add(
+        Debris(
+          img,
+          at.dx,
+          at.dy,
+          width * rand(0.7, 1.2),
+          tint: tint,
+          speedMin: sMin,
+          speedMax: sMax,
+        ),
+      );
+    }
+  }
+
+  void _splat(
+    String asset,
+    Offset at,
+    double scale, {
+    Color? tint,
+    bool additive = false,
+  }) {
+    if (scale <= 0) return;
+    splats.add(
+      Splat(
+        art[asset],
+        at.dx,
+        at.dy,
+        size.x * 0.2 * scale,
+        tint: tint,
+        additive: additive,
+      ),
+    );
+    if (additive) return; // neon fever splats don't stain
+    // The sauce also hits the scenery behind: it slides down and fades over 10 s.
+    stains.add(
+      Stain(
+        art[asset],
+        at.dx + rand(-12, 12),
+        at.dy + rand(-8, 8),
+        size.x * 0.11 * scale,
+        asset == 'splat_mustard'
+            ? const Color(0xFFE6B40D)
+            : const Color(0xFFA80D0A),
+      ),
+    );
+    if (stains.length > 30) stains.removeAt(0);
+  }
+
+  void _explode(TargetKind kind, Offset p, {double intensity = 1}) {
+    final w = size.x;
+    int n(int c) => math.max(1, (c * intensity).round());
+    const crumb = Color(0xFFE09A4D);
+    switch (kind) {
+      case TargetKind.classic:
+      case TargetKind.miniSlider:
+      case TargetKind.ninetyNine:
+        _spray('flying_lettuce', p, n(4), w * 0.09, 250, 650);
+        _spray('flying_pickle', p, n(3), w * 0.06, 250, 650);
+        _spray('flying_cheese', p, n(3), w * 0.06, 250, 650);
+        _spray('soft_dot', p, n(5), w * 0.035, 200, 550, tint: crumb);
+      case TargetKind.doubleBacon:
+        _spray('flying_lettuce', p, n(4), w * 0.09, 250, 700);
+        _spray('flying_pickle', p, n(3), w * 0.06, 250, 700);
+        _spray('flying_cheese', p, n(6), w * 0.065, 250, 700);
+        _spray(
+          'soft_dot',
+          p,
+          n(6),
+          w * 0.04,
+          200,
+          600,
+          tint: const Color(0xFF9E2E1A),
+        );
+      case TargetKind.boss:
+        _spray('flying_lettuce', p, n(12), w * 0.11, 350, 950);
+        _spray('flying_pickle', p, n(10), w * 0.07, 350, 950);
+        _spray('flying_cheese', p, n(14), w * 0.08, 350, 950);
+        _spray('soft_dot', p, n(16), w * 0.045, 300, 900, tint: crumb);
+      case TargetKind.curlyFry:
+        _spray(
+          'soft_dot',
+          p,
+          n(16),
+          w * 0.04,
+          150,
+          600,
+          tint: const Color(0xFFFFCC4D),
+        );
+      case TargetKind.ghostPepper:
+        _spray(
+          'soft_dot',
+          p,
+          n(24),
+          w * 0.05,
+          300,
+          900,
+          tint: const Color(0xFFFF5914),
+        );
+        for (final c in _neonColors) {
+          _spray('soft_dot', p, n(4), w * 0.04, 300, 900, tint: c);
+        }
+      case TargetKind.tumbleweed:
+        _spray(
+          'soft_dot',
+          p,
+          n(14),
+          w * 0.035,
+          150,
+          550,
+          tint: const Color(0xFF8C6133),
+        );
+      case TargetKind.ranch:
+        _spray(
+          'soft_dot',
+          p,
+          n(12),
+          w * 0.05,
+          200,
+          600,
+          tint: const Color(0xFFF7F2DC),
+        );
+      case TargetKind.debris:
+        _spray(
+          'soft_dot',
+          p,
+          n(8),
+          w * 0.035,
+          150,
+          500,
+          tint: const Color(0xFFF2EBD6),
+        );
+      case TargetKind.iceCreamMachine:
+        _spray('thrown_bolt', p, n(10), w * 0.06, 300, 800);
+        _spray(
+          'soft_dot',
+          p,
+          n(14),
+          w * 0.05,
+          200,
+          700,
+          tint: const Color(0xFFFFFAEB),
+        );
+      case TargetKind.unplugSwitch:
+        _spray(
+          'soft_dot',
+          p,
+          n(14),
+          w * 0.03,
+          200,
+          600,
+          tint: const Color(0xFFFFCC4D),
+        );
+      case TargetKind.salad:
+      case TargetKind.sliderBox:
+      case TargetKind.customer:
+        break;
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Rendering
+  // ------------------------------------------------------------------
+
+  double get _hudTop => math.max(safeArea.top, 20) + 6;
+
+  @override
+  void render(Canvas canvas) {
+    super.render(canvas);
+    if (!art.isLoaded) return;
+    final w = size.x, h = size.y;
+    final full = Rect.fromLTWH(0, 0, w, h);
+
+    canvas.save();
+    canvas.translate(_shakeOffset.dx, _shakeOffset.dy - deathPan);
+    if (_killCam > 0) {
+      // Ease in fast, hold, ease back out.
+      final t = 1 - _killCam / _killCamLength;
+      final z = t < 0.15
+          ? t / 0.15
+          : (t > 0.75 ? (1 - (t - 0.75) / 0.25) : 1.0);
+      // Motion-sensitive players: the punch-in follows the Screen Shake setting.
+      final zoom =
+          1 +
+          0.28 *
+              data.screenShakeScale *
+              Curves.easeOut.transform(z.clamp(0.0, 1.0));
+      canvas.translate(_killCamAt.dx, _killCamAt.dy);
+      canvas.scale(zoom);
+      canvas.translate(-_killCamAt.dx, -_killCamAt.dy);
+    }
+
+    _drawImage(canvas, art[_backdropFor(propField.location)], _bgRect);
+    if (_bgFade > 0.01 && _prevBackdrop != null) {
+      _drawImage(canvas, art[_prevBackdrop!], _bgRect, opacity: _bgFade);
+    }
+    if (feverBg > 0.01) {
+      _drawImage(canvas, art['bg_fever'], _bgRect, opacity: feverBg);
+    }
+    _drawSky(canvas);
+    _drawLinda(canvas);
+    _drawRare(canvas);
+    for (final st in stains) {
+      st.render(canvas);
+    }
+    for (final sc in scraps) {
+      sc.render(canvas);
+    }
+    propField.render(
+      canvas,
+      time: realTime,
+      image: (a) => art.hasCustom(a) ? art[a] : null,
+      tumbleweed: art['hazard_tumbleweed'],
+      reducedFlashing: data.reducedFlashing,
+    );
+    _drawVending(canvas); // in front of the scenery
+
+    final dot = art['soft_dot'];
+    for (final d in dust.where((d) => !d.near)) {
+      _drawImage(
+        canvas,
+        dot,
+        Rect.fromCenter(
+          center: Offset(d.x, d.y),
+          width: d.size,
+          height: d.size,
+        ),
+        opacity: d.alpha,
+        tint: const Color(0xFFF5D19E),
+      );
+    }
+
+    final sorted = targets.toList()..sort((a, b) => a.z.compareTo(b.z));
+    for (final t in sorted) {
+      t.render(canvas, art[t.asset]);
+    }
+
+    _drawSidekicks(canvas);
+    _drawPatty(canvas);
+    _drawAlvieBubble(canvas); // on top of Patty
+
+    for (final d in dust.where((d) => d.near)) {
+      _drawImage(
+        canvas,
+        dot,
+        Rect.fromCenter(
+          center: Offset(d.x, d.y),
+          width: d.size,
+          height: d.size,
+        ),
+        opacity: d.alpha,
+        tint: const Color(0xFFF5D19E),
+      );
+    }
+    for (final s in splats) {
+      s.render(canvas);
+    }
+    for (final d in debris) {
+      d.render(canvas);
+    }
+    for (final t in tracers) {
+      t.render(canvas);
+    }
+    for (final f in flashes) {
+      f.render(canvas);
+    }
+    for (final p in popups) {
+      p.render(canvas);
+    }
+    canvas.restore();
+
+    // Golden sepia grade (HIGH NOON)
+    if (sepia > 0.01) {
+      canvas.drawRect(
+        full,
+        Paint()
+          ..color = Color.fromRGBO(
+            255,
+            (255 * (1 - 0.18 * sepia)).round(),
+            (255 * (1 - 0.48 * sepia)).round(),
+            1,
+          )
+          ..blendMode = BlendMode.multiply,
+      );
+    }
+    // Fiery FEVER-DREAM border
+    if (feverBg > 0.01) {
+      final flicker = data.reducedFlashing
+          ? 0.85
+          : 0.75 + 0.25 * math.sin(realTime * 30);
+      canvas.drawRect(
+        full.deflate(6),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 26
+          ..color = const Color(0xFFFF7314).withValues(alpha: feverBg * flicker)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 16),
+      );
+      canvas.drawRect(
+        full.deflate(2),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 6
+          ..color = const Color(0xFFFFD94D)
+              .withValues(alpha: feverBg * flicker),
+      );
+    }
+    // SUPERSIZED red edge glow
+    if (supersized && state != GameState.title) {
+      final pulse = 0.55 + 0.25 * math.sin(realTime * 6);
+      canvas.drawRect(
+        full.deflate(4),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 18
+          ..color = const Color(0xFFE6140D).withValues(alpha: pulse)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 14),
+      );
+    }
+    // Red vignette flash
+    if (vignette > 0.01) {
+      canvas.drawRect(
+        full,
+        Paint()
+          ..shader = ui.Gradient.radial(
+            Offset(w / 2, h / 2),
+            math.sqrt(w * w + h * h) / 2,
+            [
+              const Color(0x00CC0000),
+              const Color(0x00CC0000),
+              Color.fromRGBO(190, 0, 0, 0.85 * vignette.clamp(0.0, 1.0)),
+            ],
+            const [0, 0.45, 1],
+          ),
+      );
+    }
+    if (flashWhite > 0.01) {
+      canvas.drawRect(
+        full,
+        Paint()
+          ..color = Color.fromRGBO(255, 250, 235, flashWhite.clamp(0.0, 1.0)),
+      );
+    }
+    // Cinematic letterbox bars
+    if (letterbox > 0.01) {
+      final bar = (math.max(56, h * 0.1) + safeArea.top) * letterbox;
+      final bottomBar = (math.max(56, h * 0.1) + safeArea.bottom) * letterbox;
+      final black = Paint()..color = const Color(0xFF000000);
+      canvas.drawRect(Rect.fromLTWH(0, 0, w, bar), black);
+      canvas.drawRect(Rect.fromLTWH(0, h - bottomBar, w, bottomBar), black);
+    }
+
+    _drawRanch(canvas);
+
+    if (state != GameState.title && state != GameState.boot) _drawHud(canvas);
+    if (showPerf) _drawPerf(canvas);
+    for (final b in banners) {
+      b.render(canvas, screen);
+    }
+  }
+
+  void _drawImage(
+    Canvas canvas,
+    ui.Image img,
+    Rect dst, {
+    double opacity = 1,
+    Color? tint,
+    BlendMode? blend,
+  }) {
+    final paint = Paint()
+      ..filterQuality = FilterQuality.medium
+      ..color = Color.fromRGBO(255, 255, 255, opacity.clamp(0.0, 1.0));
+    if (tint != null) {
+      paint.colorFilter = ColorFilter.mode(tint, BlendMode.modulate);
+    }
+    if (blend != null) paint.blendMode = blend;
+    canvas.drawImageRect(
+      img,
+      Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()),
+      dst,
+      paint,
+    );
+  }
+
+  /// Night Shift: darker dusk/night lighting, a moon and a few stars.
+  void _drawSky(Canvas canvas) {
+    final full = Rect.fromLTWH(0, 0, size.x, size.y);
+    final calm = 1 - feverBg; // FEVER-DREAM overrides the time of day
+    if (_skyBright > 0.01 && calm > 0.01) {
+      canvas.drawRect(
+        full,
+        Paint()
+          ..color = Color.fromRGBO(255, 244, 214, _skyBright * calm)
+          ..blendMode = BlendMode.screen,
+      );
+    }
+    if ((_skyR < 0.99 || _skyG < 0.99 || _skyB < 0.99) && calm > 0.01) {
+      canvas.drawRect(
+        full,
+        Paint()
+          ..color = Color.fromRGBO(
+            (255 * (1 - (1 - _skyR) * calm)).round(),
+            (255 * (1 - (1 - _skyG) * calm)).round(),
+            (255 * (1 - (1 - _skyB) * calm)).round(),
+            1,
+          )
+          ..blendMode = BlendMode.multiply,
+      );
+    }
+    if (_skyNight > 0.01 && calm > 0.01) _drawNight(canvas, _skyNight * calm);
+  }
+
+  /// Alvie owns the franchise (secret ending): a tiny golden crown on her hat.
+  void _drawAlvieCrown(Canvas canvas, double aw, double ah) {
+    final cx = -aw / 2 + aw * Tuning.alvieCrownX;
+    final base = -ah + ah * Tuning.alvieCrownY;
+    final cw = aw * 0.15, ch = aw * 0.10;
+    final crown = Path()
+      ..moveTo(cx - cw / 2, base)
+      ..lineTo(cx - cw / 2, base - ch * 0.55)
+      ..lineTo(cx - cw * 0.25, base - ch * 0.25)
+      ..lineTo(cx, base - ch)
+      ..lineTo(cx + cw * 0.25, base - ch * 0.25)
+      ..lineTo(cx + cw / 2, base - ch * 0.55)
+      ..lineTo(cx + cw / 2, base)
+      ..close();
+    canvas.drawPath(
+      crown,
+      Paint()
+        ..shader = ui.Gradient.linear(
+          Offset(cx, base - ch),
+          Offset(cx, base),
+          const [Color(0xFFFFF0A0), Color(0xFFE6B23A), Color(0xFF9A6A12)],
+          const [0, 0.5, 1],
+        ),
+    );
+    canvas.drawPath(
+      crown,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2
+        ..color = const Color(0xFF6A4608),
+    );
+    canvas.drawCircle(
+      Offset(cx, base - ch * 0.3),
+      cw * 0.08,
+      Paint()..color = const Color(0xFFD8203A),
+    );
+    // A little sparkle now and then.
+    final t = (realTime % 3.1) / 3.1;
+    if (t < 0.15) {
+      final a = 1 - (t / 0.15 - 0.5).abs() * 2;
+      final sp = Paint()
+        ..color = Color.fromRGBO(255, 255, 255, a)
+        ..strokeWidth = 1.5;
+      final c = Offset(cx + cw * 0.3, base - ch * 0.9);
+      canvas.drawLine(c - const Offset(5, 0), c + const Offset(5, 0), sp);
+      canvas.drawLine(c - const Offset(0, 5), c + const Offset(0, 5), sp);
+    }
+  }
+
+  void _drawNight(Canvas canvas, double amount) {
+    final w = size.x, h = size.y;
+    canvas.drawRect(
+      Rect.fromLTWH(0, 0, w, h),
+      Paint()
+        ..color = Color.fromRGBO(110, 125, 200, amount)
+        ..blendMode = BlendMode.multiply,
+    );
+    final moon = Offset(w * 0.84, h * 0.27);
+    canvas.drawCircle(
+      moon,
+      46,
+      Paint()
+        ..color = Color.fromRGBO(220, 230, 255, 0.25 * amount)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 24),
+    );
+    canvas.drawCircle(
+      moon,
+      26,
+      Paint()..color = Color.fromRGBO(240, 244, 255, 0.95 * amount),
+    );
+    final star = Paint()..color = Color.fromRGBO(255, 255, 255, 0.8 * amount);
+    for (var i = 0; i < 40; i++) {
+      final x = (math.sin(i * 12.9898) * 43758.5453) % 1;
+      final y = (math.sin(i * 78.233) * 12345.678) % 1;
+      final twinkle = 0.6 + 0.4 * math.sin(realTime * 2 + i);
+      canvas.drawCircle(
+        Offset(x.abs() * w, y.abs() * h * 0.5),
+        1.2 * twinkle,
+        star,
+      );
+    }
+    // The wooden DRIVE-THRU sign glows neon after dark.
+    if (propField.location == Location.fastFoodRestaurant &&
+        art.hasCustom('bg_desert_sunset')) {
+      final sign = Rect.fromLTRB(
+        _bgRect.left + _bgRect.width * 0.665,
+        _bgRect.top + _bgRect.height * 0.575,
+        _bgRect.left + _bgRect.width * 0.975,
+        _bgRect.top + _bgRect.height * 0.648,
+      );
+      final flicker = (!data.reducedFlashing && math.sin(realTime * 23) > 0.93)
+          ? 0.35
+          : 1.0;
+      final neon = RRect.fromRectAndRadius(sign, const Radius.circular(10));
+      canvas.drawRRect(
+        neon,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 10
+          ..color = Color.fromRGBO(255, 50, 170, 0.55 * amount * flicker)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12),
+      );
+      canvas.drawRRect(
+        neon,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.5
+          ..color = Color.fromRGBO(255, 170, 230, 0.95 * amount * flicker),
+      );
+    }
+  }
+
+  void _drawSidekicks(Canvas canvas) {
+    final w = size.x;
+    final feet = size.y - safeArea.bottom - 4;
+    // Alvie rocks in her chair, bottom-left.
+    final alvie = art['sidekick_alvie'];
+    final aw = math.min(w * 0.26, 140.0);
+    final ah = aw * alvie.height / alvie.width;
+    canvas.save();
+    final scared = state == GameState.boss;
+    final asleep = _inRun && !scared && !isFever && realTime - lastShotTime > 6;
+    canvas.translate(aw * 0.45 + (scared ? rand(-1.6, 1.6) : 0), feet);
+    canvas.rotate(
+      math.sin(realTime * (asleep ? 1.2 : 2.6)) * (asleep ? 0.04 : 0.087) -
+          _alvieBounce * 0.12,
+    );
+    final hop = math.sin(_alvieBounce * math.pi) * 10;
+    canvas.translate(0, -hop);
+    canvas.scale(1 + _alvieBounce * 0.05, 1 - _alvieBounce * 0.05);
+    _drawImage(canvas, alvie, Rect.fromLTWH(-aw / 2, -ah, aw, ah));
+    if (wave >= 8 && state != GameState.title) {
+      // Alvie has defected: a tiny gold MANAGER badge, glinting.
+      final badgeAt = Offset(-aw / 2 + aw * 0.42, -ah + ah * 0.42);
+      canvas.drawCircle(
+        badgeAt,
+        aw * 0.065,
+        Paint()..color = const Color(0xFFE6B23A),
+      );
+      canvas.drawCircle(
+        badgeAt,
+        aw * 0.065,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5
+          ..color = const Color(0xFF7A5210),
+      );
+      final glint = (realTime % 2.2) / 2.2;
+      if (glint < 0.25) {
+        final gx = badgeAt.dx - aw * 0.06 + aw * 0.12 * (glint / 0.25);
+        canvas.drawLine(
+          Offset(gx, badgeAt.dy - aw * 0.05),
+          Offset(gx + 3, badgeAt.dy + aw * 0.05),
+          Paint()
+            ..color = const Color(0xE6FFFFFF)
+            ..strokeWidth = 2,
+        );
+      }
+    }
+    if (alvieCool) {
+      // Tiny sunglasses. Employee of the Month.
+      final shades = Paint()..color = const Color(0xF0101010);
+      final eyeY = -ah + ah * Tuning.alvieEyesY;
+      for (final ex in [Tuning.alvieLeftEyeX, Tuning.alvieRightEyeX]) {
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromCenter(
+              center: Offset(-aw / 2 + aw * ex, eyeY),
+              width: aw * 0.15,
+              height: aw * 0.09,
+            ),
+            const Radius.circular(4),
+          ),
+          shades,
+        );
+      }
+      canvas.drawLine(
+        Offset(-aw / 2 + aw * Tuning.alvieLeftEyeX, eyeY),
+        Offset(-aw / 2 + aw * Tuning.alvieRightEyeX, eyeY),
+        shades..strokeWidth = 2,
+      );
+    }
+    if (data.alvieCrowned) _drawAlvieCrown(canvas, aw, ah);
+    canvas.restore();
+    // The pony waits patiently with the order, bottom-right.
+    final pony = art['mount_pony'];
+    final pw = math.min(w * 0.36, 200.0);
+    final ph =
+        pw * pony.height / pony.width * (1 + 0.02 * math.sin(realTime * 2.2));
+    _drawImage(
+      canvas,
+      pony,
+      Rect.fromLTWH(w - pw * 0.88, feet - ph + 2, pw, ph),
+    );
+  }
+
+  void _drawPatty(Canvas canvas) {
+    final pose = shootPose > 0 ? 'patty_shoot' : 'patty_idle';
+    final outfit = data.equippedOutfit;
+    final outfitArt = '${pose}_${outfit.id}';
+    final dressed = outfit != Outfit.classic && art.hasCustom(outfitArt);
+    final img = art[dressed ? outfitArt : pose];
+    final pw = pattyWidth;
+    final ph = _pattyHeight;
+    final feet = _pattyFeet;
+    canvas.save();
+    var dx = size.x / 2;
+    if (clogged) {
+      dx += math.sin(realTime * 60) * 3; // she's furiously shaking the bottle
+    }
+    canvas.translate(dx, feet);
+    if (gameOverCountdown != null || state == GameState.gameOver) {
+      final t = state == GameState.gameOver
+          ? 1.0
+          : (1 - (gameOverCountdown! / 1.8)).clamp(0.0, 1.0) * 1.6;
+      canvas.rotate(-math.pi / 2 * 0.95 * t.clamp(0.0, 1.0));
+    }
+    canvas.rotate(_aim); // snaps slightly toward the tap
+    canvas.translate(
+      0,
+      6 * math.sin(_recoil * math.pi / 2),
+    ); // 6px kick, eased back
+    _drawImage(
+      canvas,
+      img,
+      // Outfit art keeps its own width (arms and guns spread wider).
+      dressed
+          ? Rect.fromLTWH(
+              -ph * img.width / img.height / 2,
+              -ph,
+              ph * img.width / img.height,
+              ph,
+            )
+          : Rect.fromLTWH(-pw / 2, -ph, pw, ph),
+      tint: frozen > 0
+          ? const Color(0xFFA6D9FF)
+          : (dressed ? null : outfit.tint),
+    );
+    final hat = dressed ? null : data.equippedHat; // outfits bring their own
+    if (hat != null) {
+      final img = art[hat.asset];
+      final hx = -pw / 2 + pw * Tuning.hatCenterX;
+      final hatTop = -ph + ph * Tuning.hatTopY;
+      final (width, lift) = switch (hat) {
+        Hat.paperCrown => (pw * 0.30, 0.75), // perched on top of her cowboy hat
+        Hat.tinFoil => (pw * 0.30, 0.55), // pointy foil over the hat
+        Hat.lettuceWig => (pw * 0.50, -0.35), // draped over her hair
+      };
+      final hh = width * img.height / img.width;
+      _drawImage(
+        canvas,
+        img,
+        Rect.fromLTWH(hx - width / 2, hatTop - hh * lift, width, hh),
+      );
+    }
+    canvas.restore();
+  }
+
+  void _drawRanch(Canvas canvas) {
+    final lens = art['splat_ranch_lens'];
+    for (final s in smudges) {
+      canvas.drawLine(
+        s.from,
+        s.to,
+        Paint()
+          ..color = Color.fromRGBO(250, 245, 225, 0.22 * (s.life / 2.2))
+          ..strokeWidth = s.width
+          ..strokeCap = StrokeCap.round
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
+      );
+    }
+    for (final g in ranchGlobs) {
+      canvas.save();
+      canvas.translate(g.x, g.y);
+      canvas.rotate(g.rotation);
+      final grow = (g.age / 0.08).clamp(0.25, 1.0);
+      final s = g.size * grow;
+      _drawImage(
+        canvas,
+        lens,
+        Rect.fromCenter(center: Offset(0, g.age * 1.6), width: s, height: s),
+        opacity: g.opacity,
+      );
+      canvas.restore();
+    }
+  }
+
+  void _drawHud(Canvas canvas) {
+    final w = size.x;
+    final top = _hudTop;
+    // Weathered wanted-board scoreboard: rattles and drops dust on damage / boss kills.
+    final board = art['sign_score'];
+    final rattle = _boardRattle > 0
+        ? math.sin(realTime * 70) * 3 * _boardRattle
+        : 0.0;
+    final srcH = board.height * 0.62;
+    const boardW = 92.0;
+    final boardH = boardW * srcH / board.width;
+    canvas.save();
+    canvas.translate(12 + rattle, top - 4);
+    canvas.rotate(rattle * 0.01);
+    canvas.drawImageRect(
+      board,
+      Rect.fromLTWH(0, 0, board.width.toDouble(), srcH),
+      Rect.fromLTWH(0, 0, boardW, boardH),
+      Paint()..filterQuality = FilterQuality.medium,
+    );
+    canvas.restore();
+    GameText.draw(
+      canvas,
+      '$score',
+      Offset(12 + boardW + 8, top),
+      size: 32,
+      anchor: TextAnchor.topLeft,
+    );
+    GameText.draw(
+      canvas,
+      'BEST ${math.max(data.highScore, score)}',
+      Offset(12 + boardW + 10, top + 38),
+      size: 12,
+      color: const Color(0xCCFFFFFF),
+      anchor: TextAnchor.topLeft,
+    );
+    final hat = art['ui_cowboy_hat_life'];
+    for (var i = 0; i < maxLives; i++) {
+      final hw = 30.0, hh = hw * hat.height / hat.width;
+      _drawImage(
+        canvas,
+        hat,
+        Rect.fromLTWH(20 + i * 36.0, top + 76, hw, hh),
+        opacity: i < lives ? 1 : 0.2,
+      );
+    }
+
+    for (final hf in hatFlights) {
+      final t = (hf.age / HatFlight.flight).clamp(0.0, 1.0);
+      final pos =
+          Offset.lerp(hf.from, hf.to, t)! -
+          Offset(0, math.sin(t * math.pi) * 70);
+      final chomp = hf.landed
+          ? (hf.age - HatFlight.flight) / HatFlight.chomp
+          : 0.0;
+      final hw = 30.0 * (1 - 0.5 * chomp), hh = hw * hat.height / hat.width;
+      canvas.save();
+      canvas.translate(
+        pos.dx + (hf.landed ? math.sin(hf.age * 80) * 2 : 0),
+        pos.dy,
+      );
+      canvas.rotate(t * 6);
+      _drawImage(
+        canvas,
+        hat,
+        Rect.fromCenter(center: Offset.zero, width: hw, height: hh),
+        opacity: 1 - chomp * 0.8,
+      );
+      if (hf.landed) {
+        // A bite taken out of the brim.
+        canvas.drawCircle(
+          Offset(hw * 0.35, -hh * 0.1),
+          hw * 0.22 * (0.5 + chomp),
+          Paint()..color = const Color(0xFF2A1608),
+        );
+      }
+      canvas.restore();
+    }
+
+    // Pause button
+    final pause = Offset(w - 36, top + 20);
+    canvas.drawCircle(pause, 19, Paint()..color = const Color(0x59000000));
+    canvas.drawCircle(
+      pause,
+      19,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5
+        ..color = const Color(0x99FFFFFF),
+    );
+    final bar = Paint()..color = const Color(0xFFFFFFFF);
+    canvas.drawRect(
+      Rect.fromCenter(center: pause - const Offset(5, 0), width: 4, height: 14),
+      bar,
+    );
+    canvas.drawRect(
+      Rect.fromCenter(center: pause + const Offset(5, 0), width: 4, height: 14),
+      bar,
+    );
+
+    // Greasy Gold
+    final coin = art['icon_greasy_gold'];
+    final goldSize = GameText.draw(
+      canvas,
+      '+$goldEarned',
+      Offset(w - 18, top + 46),
+      size: 18,
+      color: const Color(0xFFFFCC4D),
+      anchor: TextAnchor.topRight,
+    );
+    _drawImage(
+      canvas,
+      coin,
+      Rect.fromLTWH(w - 18 - goldSize.width - 28, top + 46, 24, 24),
+    );
+    GameText.draw(
+      canvas,
+      wave == 0 ? 'TUTORIAL' : 'WAVE $wave',
+      Offset(w - 18, top + 74),
+      size: 12,
+      color: const Color(0xCCFFFFFF),
+      anchor: TextAnchor.topRight,
+    );
+
+    // Status line
+    String? status;
+    var statusColor = const Color(0xFFFFFFFF);
+    if (isFever) {
+      status =
+          'FEVER-DREAM · x${Tuning.feverMultiplier} · ${feverRemaining.ceil()}';
+      statusColor = _neonColors[(realTime * 8).floor() % _neonColors.length];
+    } else if (isHighNoon) {
+      status = 'HIGH NOON · 2X · ${highNoonRemaining.ceil()}';
+      statusColor = const Color(0xFFFFCC4D);
+    } else if (streak >= 2) {
+      status = 'STREAK $streak/${Tuning.highNoonStreak}';
+    } else if (supersized) {
+      status = 'SUPERSIZED · ${Tuning.supersizeGold}X GOLD';
+      statusColor = const Color(0xFFFF6B4D);
+    } else if (nightShift) {
+      status = 'NIGHT SHIFT · 2X GREASY GOLD';
+      statusColor = const Color(0xFF9FC2FF);
+    } else if (lowBatteryOutlaw) {
+      status = '⚡ LOW BATTERY OUTLAW · 1.5X GOLD';
+      statusColor = const Color(0xFFFFCC4D);
+    }
+    if (status != null) {
+      GameText.draw(
+        canvas,
+        status,
+        Offset(w / 2, top + 110),
+        size: 17,
+        color: statusColor,
+      );
+    }
+
+    // Boss meters
+    if (wavePart == WavePart.managersSpecial && boss != null && !boss!.dead) {
+      _meter(
+        canvas,
+        "THE MANAGER'S SPECIAL",
+        boss!.hp / boss!.maxHp,
+        top + 146,
+        const Color(0xFFD91F14),
+      );
+    } else if (wavePart == WavePart.angryCustomer) {
+      _meter(
+        canvas,
+        'CALMED DOWN',
+        calmMeter,
+        top + 146,
+        const Color(0xFF4DCC66),
+      );
+      final dots = List.generate(
+        Tuning.complaintsPerHat,
+        (i) => i < complaints ? '●' : '○',
+      ).join();
+      GameText.draw(
+        canvas,
+        'COMPLAINT METER $dots',
+        Offset(w / 2, top + 172),
+        size: 13,
+      );
+    }
+
+    // Sauce pressure (clog heat) above Patty
+    if (weapon.canClog && heat > 0.02 && !clogged) {
+      final barW = 120.0;
+      final y = _pattyFeet - _pattyHeight - 18;
+      final r = Rect.fromLTWH(w / 2 - barW / 2, y, barW, 8);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(r, const Radius.circular(4)),
+        Paint()..color = const Color(0x99000000),
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(r.left, r.top, barW * heat.clamp(0.0, 1.0), 8),
+          const Radius.circular(4),
+        ),
+        Paint()
+          ..color = Color.lerp(
+            const Color(0xFFFFCC4D),
+            const Color(0xFFE61A0D),
+            heat,
+          )!,
+      );
+      GameText.draw(
+        canvas,
+        'SAUCE PRESSURE',
+        Offset(w / 2, y - 10),
+        size: 10,
+        font: GameText.deadpan,
+      );
+    }
+
+    // CLOGGED! SHAKE THE BOTTLE!
+    if (clogged) {
+      final cy = size.y * 0.42;
+      final blink =
+          0.4 + 0.6 * (0.5 + 0.5 * math.cos(realTime * math.pi * 2 / 0.44));
+      canvas.drawRect(
+        Rect.fromCenter(center: Offset(w / 2, cy), width: w, height: 150),
+        Paint()..color = const Color(0xE0990805),
+      );
+      final icon = weapon.iconAsset;
+      if (icon != null) {
+        final img = art[icon];
+        canvas.save();
+        canvas.translate(w * 0.17, cy);
+        canvas.rotate(math.sin(realTime * 40) * 0.3);
+        _drawImage(
+          canvas,
+          img,
+          Rect.fromCenter(
+            center: Offset.zero,
+            width: 70,
+            height: 70 * img.height / img.width,
+          ),
+        );
+        canvas.restore();
+      }
+      final tapMode =
+          data.noShakeMode ||
+          (!_sensorAlive && realTime - _clogStartedAt > 1.5);
+      GameText.draw(
+        canvas,
+        'CLOGGED!',
+        Offset(w / 2 + 30, cy - 36),
+        size: 42,
+        opacity: blink,
+      );
+      GameText.draw(
+        canvas,
+        tapMode
+            ? 'TAP THE GUN ${Tuning.tapsToUnclog} TIMES!'
+            : 'SHAKE THE BOTTLE!',
+        Offset(w / 2 + 30, cy + 4),
+        size: 19,
+        color: const Color(0xFFFFD94D),
+        font: GameText.deadpan,
+      );
+      final total = tapMode ? Tuning.tapsToUnclog : Tuning.shakesToUnclog;
+      final filled = (unclogProgress * total).floor().clamp(0, total);
+      GameText.draw(
+        canvas,
+        '${tapMode ? 'TAP' : 'SHAKE'} ${'●' * filled}${'○' * (total - filled)}',
+        Offset(w / 2 + 30, cy + 40),
+        size: 20,
+      );
+    }
+
+    // Tutorial speaker banner
+    if (tutorialText != null) {
+      final r = Rect.fromLTWH(14, size.y * 0.2, w - 28, 86);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(r, const Radius.circular(12)),
+        Paint()..color = const Color(0xE61A120A),
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(r, const Radius.circular(12)),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3
+          ..color = const Color(0xFFD9A83A),
+      );
+      final jitter = Offset(rand(-1, 1), rand(-0.5, 0.5));
+      GameText.draw(
+        canvas,
+        tutorialText!,
+        r.center + jitter,
+        size: 18,
+        font: GameText.deadpan,
+        maxWidth: w - 60,
+        opacity: data.reducedFlashing
+            ? 1
+            : 0.85 + 0.15 * math.sin(realTime * 40),
+      );
+    }
+  }
+
+  void _meter(Canvas canvas, String label, double fill, double y, Color color) {
+    final w = size.x;
+    final barW = w * 0.72;
+    final r = Rect.fromLTWH(w / 2 - barW / 2, y, barW, 14);
+    canvas.drawRect(r, Paint()..color = const Color(0xB3000000));
+    canvas.drawRect(
+      Rect.fromLTWH(
+        r.left + 2,
+        r.top + 2,
+        (barW - 4) * fill.clamp(0.0, 1.0),
+        10,
+      ),
+      Paint()..color = color,
+    );
+    GameText.draw(canvas, label, Offset(w / 2, y - 12), size: 14);
+  }
+
+  @override
+  void onRemove() {
+    _stopShakeSensor();
+    super.onRemove();
+  }
+}

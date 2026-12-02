@@ -65,6 +65,13 @@ enum GameAsset: String, CaseIterable {
     case thrownRanchCup        = "thrown_ranch_cup"
     case thrownFries           = "thrown_fries"
     case badgeManager          = "badge_manager"
+
+    // Mid-run chaos
+    case iceCreamMachine       = "hazard_ice_cream_machine"
+    case unplugSwitch          = "ice_cream_unplug_switch"
+    case thrownIceCream        = "thrown_ice_cream"
+    case thrownBolt            = "thrown_bolt"
+    case driveThruSpeaker      = "drive_thru_speaker"
 }
 
 /// Internal effect textures that are always generated in code.
@@ -202,6 +209,11 @@ enum PlaceholderArt {
         case .thrownRanchCup:        return emoji("🥛", CGSize(width: 120, height: 120))
         case .thrownFries:           return emoji("🍟", CGSize(width: 100, height: 70))
         case .badgeManager:          return emoji("📛", CGSize(width: 160, height: 120))
+        case .iceCreamMachine:       return render(CGSize(width: 220, height: 300), drawIceCreamMachine)
+        case .unplugSwitch:          return render(CGSize(width: 90, height: 90), drawUnplugSwitch)
+        case .thrownIceCream:        return render(CGSize(width: 96, height: 84), drawIceCreamGlob)
+        case .thrownBolt:            return render(CGSize(width: 60, height: 60), drawBolt)
+        case .driveThruSpeaker:      return render(CGSize(width: 200, height: 300), drawSpeaker)
         }
     }
 
@@ -236,6 +248,133 @@ enum PlaceholderArt {
                 }
             }
         }
+    }
+
+    // MARK: Mid-run chaos art
+
+    private static func drawIceCreamMachine(_ ctx: CGContext, _ size: CGSize) {
+        let steelLight = rgb(0.86, 0.87, 0.9), steelDark = rgb(0.45, 0.47, 0.52)
+        // Hopper
+        let hopper = UIBezierPath(roundedRect: CGRect(x: 44, y: 8, width: 132, height: 42), cornerRadius: 8)
+        linear(ctx, in: CGRect(x: 44, y: 8, width: 132, height: 42), colors: [steelLight, steelDark], clip: hopper)
+        // Body
+        let bodyRect = CGRect(x: 18, y: 44, width: 184, height: 228)
+        let body = UIBezierPath(roundedRect: bodyRect, cornerRadius: 14)
+        linear(ctx, in: bodyRect, colors: [rgb(0.92, 0.93, 0.95), rgb(0.62, 0.64, 0.68), rgb(0.40, 0.42, 0.46)], clip: body)
+        rgb(0.2, 0.2, 0.22).setStroke(); body.lineWidth = 3; body.stroke()
+        // Brushed-steel streaks
+        rgb(1, 1, 1, 0.25).setStroke()
+        for i in 0..<8 {
+            let streak = UIBezierPath()
+            streak.move(to: CGPoint(x: 30 + CGFloat(i) * 22, y: 52))
+            streak.addLine(to: CGPoint(x: 24 + CGFloat(i) * 22, y: 262))
+            streak.lineWidth = 2
+            streak.stroke()
+        }
+        // Error display
+        let panel = UIBezierPath(roundedRect: CGRect(x: 42, y: 62, width: 136, height: 46), cornerRadius: 6)
+        rgb(0.05, 0.05, 0.06).setFill(); panel.fill()
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: UIFont(name: "Courier-Bold", size: 22) ?? UIFont.boldSystemFont(ofSize: 22),
+            .foregroundColor: rgb(1, 0.15, 0.1)
+        ]
+        ("ERR 0x1CE" as NSString).draw(at: CGPoint(x: 52, y: 72), withAttributes: attrs)
+        // Scorch marks
+        rgb(0.1, 0.08, 0.06, 0.55).setFill()
+        UIBezierPath(ovalIn: CGRect(x: 140, y: 118, width: 50, height: 36)).fill()
+        UIBezierPath(ovalIn: CGRect(x: 26, y: 200, width: 40, height: 26)).fill()
+        // Nozzle + melting soft-serve
+        rgb(0.3, 0.31, 0.34).setFill()
+        UIBezierPath(roundedRect: CGRect(x: 94, y: 140, width: 32, height: 46), cornerRadius: 6).fill()
+        rgb(1, 0.98, 0.92).setFill()
+        blob([CGPoint(x: 92, y: 186), CGPoint(x: 128, y: 186), CGPoint(x: 134, y: 214), CGPoint(x: 116, y: 236),
+              CGPoint(x: 104, y: 222), CGPoint(x: 90, y: 238), CGPoint(x: 86, y: 210)]).fill()
+        // Drip tray
+        rgb(0.18, 0.18, 0.2).setFill()
+        UIBezierPath(roundedRect: CGRect(x: 40, y: 250, width: 140, height: 18), cornerRadius: 4).fill()
+        // Feet
+        rgb(0.15, 0.15, 0.17).setFill()
+        UIBezierPath(rect: CGRect(x: 30, y: 270, width: 22, height: 22)).fill()
+        UIBezierPath(rect: CGRect(x: 168, y: 270, width: 22, height: 22)).fill()
+    }
+
+    private static func drawUnplugSwitch(_ ctx: CGContext, _ size: CGSize) {
+        let c = CGPoint(x: size.width / 2, y: size.height / 2)
+        radial(ctx, center: c, from: 0, to: size.width / 2,
+               colors: [rgb(1, 0.15, 0.1, 0.9), rgb(1, 0.1, 0.05, 0.35), rgb(1, 0, 0, 0)], locations: [0, 0.55, 1])
+        rgb(0.12, 0.12, 0.14).setFill()
+        UIBezierPath(roundedRect: CGRect(x: 26, y: 18, width: 38, height: 54), cornerRadius: 6).fill()
+        rgb(0.95, 0.12, 0.08).setFill()
+        UIBezierPath(roundedRect: CGRect(x: 32, y: 24, width: 26, height: 24), cornerRadius: 4).fill()
+        rgb(1, 0.6, 0.55).setFill()
+        UIBezierPath(roundedRect: CGRect(x: 35, y: 27, width: 20, height: 6), cornerRadius: 3).fill()
+    }
+
+    private static func drawIceCreamGlob(_ ctx: CGContext, _ size: CGSize) {
+        var points: [CGPoint] = []
+        let c = CGPoint(x: size.width / 2, y: size.height * 0.45)
+        for i in 0..<14 {
+            let a = CGFloat(i) / 14 * 2 * .pi
+            let r = size.width * 0.34 * (0.75 + 0.25 * abs(sin(CGFloat(i) * 2.1)))
+            points.append(CGPoint(x: c.x + cos(a) * r, y: c.y + sin(a) * r * 0.8))
+        }
+        rgb(1, 0.98, 0.92).setFill()
+        blob(points).fill()
+        for (x, len) in [(0.35, 0.3), (0.6, 0.42)] as [(CGFloat, CGFloat)] {
+            UIBezierPath(roundedRect: CGRect(x: size.width * x, y: c.y, width: 9, height: size.height * len),
+                         cornerRadius: 4.5).fill()
+        }
+        rgb(0.85, 0.8, 0.72).setStroke()
+        let swirl = UIBezierPath()
+        swirl.move(to: CGPoint(x: c.x - 18, y: c.y))
+        swirl.addQuadCurve(to: CGPoint(x: c.x + 16, y: c.y - 6), controlPoint: CGPoint(x: c.x, y: c.y - 18))
+        swirl.lineWidth = 3
+        swirl.stroke()
+        rgb(1, 1, 1, 0.8).setFill()
+        UIBezierPath(ovalIn: CGRect(x: c.x - 18, y: c.y - 16, width: 14, height: 8)).fill()
+    }
+
+    private static func drawBolt(_ ctx: CGContext, _ size: CGSize) {
+        let c = CGPoint(x: size.width / 2, y: size.height / 2)
+        var hex: [CGPoint] = []
+        for i in 0..<6 {
+            let a = CGFloat(i) / 6 * 2 * .pi
+            hex.append(CGPoint(x: c.x + cos(a) * 26, y: c.y + sin(a) * 26))
+        }
+        let nut = polygon(hex)
+        linear(ctx, in: CGRect(origin: .zero, size: size), colors: [rgb(0.8, 0.82, 0.86), rgb(0.38, 0.4, 0.44)], clip: nut)
+        rgb(0.15, 0.15, 0.17).setStroke(); nut.lineWidth = 2; nut.stroke()
+        rgb(0.22, 0.23, 0.26).setFill()
+        UIBezierPath(ovalIn: CGRect(x: c.x - 11, y: c.y - 11, width: 22, height: 22)).fill()
+    }
+
+    private static func drawSpeaker(_ ctx: CGContext, _ size: CGSize) {
+        // Post
+        rgb(0.22, 0.22, 0.24).setFill()
+        UIBezierPath(rect: CGRect(x: 90, y: 160, width: 20, height: 140)).fill()
+        // Housing
+        let box = CGRect(x: 26, y: 14, width: 148, height: 160)
+        let housing = UIBezierPath(roundedRect: box, cornerRadius: 18)
+        linear(ctx, in: box, colors: [rgb(0.32, 0.36, 0.34), rgb(0.16, 0.18, 0.17)], clip: housing)
+        rgb(0.08, 0.08, 0.08).setStroke(); housing.lineWidth = 4; housing.stroke()
+        // ORDER HERE strip
+        rgb(0.98, 0.78, 0.15).setFill()
+        UIBezierPath(roundedRect: CGRect(x: 40, y: 26, width: 120, height: 26), cornerRadius: 5).fill()
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: UIFont(name: "Copperplate-Bold", size: 17) ?? UIFont.boldSystemFont(ofSize: 17),
+            .foregroundColor: rgb(0.15, 0.1, 0.05)
+        ]
+        ("ORDER HERE" as NSString).draw(at: CGPoint(x: 50, y: 29), withAttributes: attrs)
+        // Grille
+        rgb(0.05, 0.05, 0.05).setFill()
+        for row in 0..<6 {
+            for col in 0..<8 {
+                UIBezierPath(ovalIn: CGRect(x: 46 + CGFloat(col) * 14, y: 66 + CGFloat(row) * 14, width: 8, height: 8)).fill()
+            }
+        }
+        // Red "talking" light
+        radial(ctx, center: CGPoint(x: 156, y: 160), from: 0, to: 14,
+               colors: [rgb(1, 0.2, 0.15, 1), rgb(1, 0.1, 0.05, 0)])
     }
 
     /// Generic placeholder: an emoji on a transparent canvas.

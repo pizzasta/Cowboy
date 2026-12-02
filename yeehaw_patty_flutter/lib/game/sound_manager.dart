@@ -1,0 +1,431 @@
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:audioplayers/audioplayers.dart';
+
+import 'game_data.dart';
+
+/// Every sound the game knows about. Drop a file with this name
+/// (.wav, .mp3, .m4a, .ogg or .aac) into assets/audio/ and it plays.
+/// Missing files are skipped silently.
+enum Sfx {
+  revolver('sfx_revolver'),
+  burgerSplat('sfx_burger_splat'),
+  ketchupClog('sfx_ketchup_clog'),
+  bottleShake('sfx_bottle_shake'),
+  splatReload('sfx_splat_reload'),
+  wiperScrub('sfx_wiper_scrub'),
+  saladFail('sfx_salad_fail'),
+  highNoonWhistle('sfx_high_noon_whistle'),
+  spatulaClang('sfx_spatula_clang'),
+  siren('sfx_siren'),
+  receiptPrint('sfx_receipt_print'),
+  speakerCrackle('sfx_speaker_crackle'),
+  speakerSigh('sfx_speaker_sigh'),
+  freeze('sfx_freeze'),
+  unplug('sfx_unplug'),
+  alvieMeow('sfx_alvie_meow'),
+  tipJar('sfx_tip_jar'),
+  casingTink('sfx_casing_tink'),
+  radioClick('sfx_radio_click'),
+  westernWhistle('sfx_western_whistle'),
+  recordScratch('sfx_record_scratch'),
+  spaFlutes('sfx_spa_flutes'),
+  pickleTaunt('sfx_pickle_taunt'),
+  foilRip('sfx_foil_rip'),
+  boxPop('sfx_box_pop'),
+  propHit('sfx_prop_hit'),
+  glassBreak('sfx_glass_break'),
+  carHorn('sfx_car_horn'),
+  coin('sfx_coin'),
+  lindaMoo('sfx_moo'),
+  lindaMooAnnoyed('sfx_moo_annoyed'),
+  chew('sfx_chew'),
+  hoofstep('sfx_hoofstep'),
+  documentFound('sfx_document'),
+  achievement('sfx_achievement'),
+  // Moments that used to be silent
+  miss('sfx_miss'),
+  hatLost('sfx_hat_lost'),
+  chomp('sfx_chomp'),
+  gameOver('sfx_game_over'),
+  waveClear('sfx_wave_clear'),
+  bossDown('sfx_boss_down'),
+  orderBell('sfx_order_bell'),
+  whoosh('sfx_whoosh'),
+  thud('sfx_thud'),
+  crunch('sfx_crunch'),
+  twigSnap('sfx_twig_snap'),
+  sizzle('sfx_sizzle'),
+  feverEnd('sfx_fever_end'),
+  ranchSplat('sfx_ranch_splat'),
+  kaChing('sfx_ka_ching'),
+  wind('sfx_wind'),
+  uiTap('sfx_ui_tap'),
+  vending('sfx_vending'),
+  ufo('sfx_ufo'),
+  metalHit('sfx_metal_hit'),
+  woodBreak('sfx_wood_break'),
+  tractorBeam('sfx_tractor_beam'),
+  vendRattle('sfx_vend_rattle'),
+  spark('sfx_spark'),
+  // Low-budget voice acting
+  pattyYeehaw('vo_patty_yeehaw'),
+  pattyEatMustard('vo_patty_eat_mustard'),
+  karenManager('vo_karen_manager'),
+  karenUnacceptable('vo_karen_unacceptable'),
+  // Optional extra voice moments (silent until recorded)
+  pattyBossKill('vo_patty_boss_kill'),
+  pattyGameOver('vo_patty_game_over'),
+  pattySalad('vo_patty_salad'),
+  lindaClassified('vo_linda_classified');
+
+  const Sfx(this.file);
+  final String file;
+}
+
+class SoundManager {
+  SoundManager._();
+  static final SoundManager instance = SoundManager._();
+
+  static const musicFile = 'bgm_western_loop';
+
+  /// Music for each part of the game (see YeehawGame._enter).
+  static const titleMusic = 'bgm_title';
+  static const bossMusic = 'bgm_boss';
+  static const nightMusic = 'bgm_night';
+  String _track = titleMusic;
+  String? _loadedTrack;
+  static const feverMusicFile = 'sfx_banjo_hallucination';
+  static const _extensions = ['wav', 'mp3', 'm4a', 'ogg', 'aac'];
+
+  final Map<String, Uint8List> _generated = {};
+  late GameData _data;
+  final Map<String, String> _paths =
+      {}; // base name -> path relative to assets/
+  final List<AudioPlayer> _voices = [];
+  int _nextVoice = 0;
+  final Map<Sfx, int> _lastPlayed = {};
+  AudioPlayer? _music;
+  AudioPlayer? _fever;
+  bool _musicWanted = false;
+  bool _musicHeld = false; // stopMusic() (cutscenes) until startMusic()
+  bool _suspended = false; // app in the background
+  bool _feverOn = false;
+
+  /// [assetList] is every asset path in the bundle (from the AssetManifest).
+  Future<void> init(GameData data, Iterable<String> assetList) async {
+    _data = data;
+    for (final path in assetList) {
+      if (!path.startsWith('assets/audio/')) continue;
+      final file = path.substring('assets/audio/'.length);
+      final dot = file.lastIndexOf('.');
+      if (dot <= 0) continue;
+      if (!_extensions.contains(file.substring(dot + 1).toLowerCase())) {
+        continue;
+      }
+      _paths[file.substring(0, dot)] = 'audio/$file';
+    }
+    data.addListener(_applyVolumes);
+    // Original synthesized fallback audio; recorded assets override it.
+    // (Voice lines are never faked with beeps: no file, no voice.)
+    for (final name in [
+      musicFile,
+      feverMusicFile,
+      ...Sfx.values.map((e) => e.file).where((f) => !f.startsWith('vo_')),
+    ]) {
+      if (!_paths.containsKey(name)) _generated[name] = _synthesize(name);
+    }
+    if (!enabled) return; // tests: no audio plugin
+    // Preload every sound at boot so the first splat never stutters.
+    try {
+      await AudioCache.instance.loadAll(_paths.values.toList());
+    } catch (_) {}
+    try {
+      for (var i = 0; i < 8; i++) {
+        _voices.add(AudioPlayer()..setReleaseMode(ReleaseMode.stop));
+      }
+    } catch (_) {
+      _voices.clear();
+    }
+  }
+
+  /// True only for a real recorded file (not the synthesized fallback).
+  bool hasRecorded(Sfx sfx) => _paths.containsKey(sfx.file);
+
+  bool has(String file) =>
+      _paths.containsKey(file) || _generated.containsKey(file);
+  Source? _source(String name) {
+    final path = _paths[name];
+    if (path != null) return AssetSource(path);
+    final bytes = _generated[name];
+    return bytes == null ? null : BytesSource(bytes, mimeType: 'audio/wav');
+  }
+
+  Uint8List _synthesize(String name) {
+    const sr = 22050;
+    final music = name == musicFile || name == feverMusicFile;
+    final fever = name == feverMusicFile;
+    final beat = fever ? 0.18 : 0.30;
+    final duration = music ? beat * 32 : (name.contains('siren') ? 1.1 : 0.38);
+    final count = (sr * duration).round();
+    final bytes = ByteData(44 + count * 2);
+    void tag(int offset, String value) {
+      for (var i = 0; i < value.length; i++) {
+        bytes.setUint8(offset + i, value.codeUnitAt(i));
+      }
+    }
+
+    tag(0, 'RIFF');
+    bytes.setUint32(4, 36 + count * 2, Endian.little);
+    tag(8, 'WAVE');
+    tag(12, 'fmt ');
+    bytes.setUint32(16, 16, Endian.little);
+    bytes.setUint16(20, 1, Endian.little);
+    bytes.setUint16(22, 1, Endian.little);
+    bytes.setUint32(24, sr, Endian.little);
+    bytes.setUint32(28, sr * 2, Endian.little);
+    bytes.setUint16(32, 2, Endian.little);
+    bytes.setUint16(34, 16, Endian.little);
+    tag(36, 'data');
+    bytes.setUint32(40, count * 2, Endian.little);
+    final rng = math.Random(name.codeUnits.fold<int>(0, (a, b) => a * 31 + b));
+    const notes = [
+      55,
+      62,
+      67,
+      71,
+      69,
+      67,
+      62,
+      59,
+      60,
+      64,
+      67,
+      72,
+      71,
+      67,
+      64,
+      60,
+      55,
+      59,
+      62,
+      67,
+      69,
+      71,
+      67,
+      62,
+      57,
+      62,
+      66,
+      69,
+      67,
+      62,
+      59,
+      55,
+    ];
+    double hz(int n) => 440 * math.pow(2, (n - 69) / 12).toDouble();
+    for (var i = 0; i < count; i++) {
+      final t = i / sr;
+      final noise = rng.nextDouble() * 2 - 1;
+      double v;
+      if (music) {
+        final step = (t / beat).floor() % 32;
+        final u = t % beat;
+        final f = hz(notes[step] + (fever ? 12 : 0));
+        final env = math.min(1.0, u * 300) * math.exp(-u * 12);
+        final p = 2 * math.pi * f * u;
+        final bass = hz(notes[(step ~/ 8) * 8] - 12);
+        v =
+            env *
+            (0.36 * math.sin(p) +
+                0.16 * math.sin(2 * p) +
+                0.08 * math.sin(3 * p) +
+                0.12 * math.sin(2 * math.pi * bass * u));
+        if (fever) v = math.sin(v * 2.5) * 0.65;
+      } else {
+        final env = math.min(1.0, t * 500) * math.exp(-t * 9);
+        final f = name.contains('meow')
+            ? 650 - 900 * t
+            : name.contains('siren')
+            ? 700 + 250 * math.sin(t * 18)
+            : name.contains('whistle')
+            ? 1300 - 700 * t
+            : name.contains('tink') ||
+                  name.contains('clang') ||
+                  name.contains('tip')
+            ? 1250
+            : name.contains('freeze')
+            ? 1600 - 1800 * t
+            : 180 - 220 * t;
+        final noisy =
+            name.contains('revolver') ||
+            name.contains('splat') ||
+            name.contains('rip') ||
+            name.contains('scrub') ||
+            name.contains('crackle') ||
+            name.contains('shake') ||
+            name.contains('print') ||
+            name.contains('pop');
+        v =
+            env *
+            (noisy
+                ? 0.55 * noise + 0.25 * math.sin(2 * math.pi * f * t)
+                : 0.45 * math.sin(2 * math.pi * f * t) +
+                      0.12 * math.sin(4 * math.pi * f * t));
+      }
+      final fade = math.min(1.0, (count - i) / 100);
+      bytes.setInt16(
+        44 + i * 2,
+        (v * fade * 28000).round().clamp(-32768, 32767).toInt(),
+        Endian.little,
+      );
+    }
+    return bytes.buffer.asUint8List();
+  }
+
+  void play(Sfx sfx, {double volume = 1.0, double rate = 1.0}) {
+    if (_suspended) return;
+    // Throttle: at most one of each sound every 60ms, so rapid thumb-tapping
+    // can't distort or overrun Android's audio buffer.
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (now - (_lastPlayed[sfx] ?? 0) < 60) return;
+    _lastPlayed[sfx] = now;
+    final path = _source(sfx.file);
+    if (path == null || _voices.isEmpty || _data.sfxVolume <= 0) return;
+    final player = _voices[_nextVoice % _voices.length];
+    _nextVoice++;
+    _safely(() async {
+      await player.stop();
+      await player.setPlaybackRate(rate);
+      await player.play(
+        path,
+        volume: (volume * _data.sfxVolume).clamp(0.0, 1.0),
+      );
+    });
+  }
+
+  void startMusic() {
+    _musicWanted = true;
+    _musicHeld = false;
+    if (_suspended) return;
+    final file = _paths.containsKey(_track) ? _track : musicFile;
+    final path = _source(file);
+    if (path == null) return;
+    _safely(() async {
+      _music ??= AudioPlayer()..setReleaseMode(ReleaseMode.loop);
+      await _music!.setVolume(_data.musicVolume * 0.6);
+      if (_loadedTrack != file || _music!.state != PlayerState.playing) {
+        _loadedTrack = file;
+        await _music!.play(path, volume: _data.musicVolume * 0.6);
+      }
+    });
+  }
+
+  /// Switches the background loop (title / main / boss / night). Fever and
+  /// cutscenes take priority; the new track starts when they end.
+  void setTrack(String file) {
+    if (_track == file) return;
+    _track = file;
+    if (!_musicWanted || _musicHeld || _suspended || _feverOn) return;
+    startMusic();
+  }
+
+  /// FEVER-DREAM: switch to the distorted banjo solo, or speed up the loop if it's missing.
+  void setFever(bool on) {
+    if (on == _feverOn) return;
+    _feverOn = on;
+    if (!_musicWanted) return;
+    final feverPath = _source(feverMusicFile);
+    _safely(() async {
+      if (on) {
+        if (feverPath != null) {
+          await _music?.pause();
+          _fever ??= AudioPlayer()..setReleaseMode(ReleaseMode.loop);
+          await _fever!.play(feverPath, volume: _data.musicVolume * 0.7);
+        } else {
+          await _music?.setPlaybackRate(1.45);
+        }
+      } else {
+        await _fever?.stop();
+        await _music?.setPlaybackRate(1.0);
+        final wanted = _paths.containsKey(_track) ? _track : musicFile;
+        if (_loadedTrack != wanted) {
+          startMusic(); // the track changed during the fever (e.g. a boss)
+        } else if (_music != null &&
+            _music!.state != PlayerState.playing &&
+            _data.musicVolume > 0) {
+          await _music!.resume();
+        }
+      }
+    });
+  }
+
+  /// Back to normal: fever banjo off, main loop at 1.0x speed.
+  void resetMusic() {
+    _feverOn = false;
+    _safely(() async {
+      await _fever?.stop();
+      await _music?.setPlaybackRate(1.0);
+    });
+  }
+
+  /// Dead silence (the victory cutscene).
+  /// App backgrounded: pause every loop and cut any one-shot mid-play.
+  void suspend() {
+    if (_suspended) return;
+    _suspended = true;
+    _safely(() async {
+      await _music?.pause();
+      await _fever?.pause();
+      for (final v in _voices) {
+        await v.stop();
+      }
+    });
+  }
+
+  /// App foregrounded: bring back whichever loop was playing (if any).
+  void unsuspend() {
+    if (!_suspended) return;
+    _suspended = false;
+    if (!_musicWanted || _musicHeld) return;
+    _safely(() async {
+      if (_feverOn && _fever != null) {
+        await _fever!.resume();
+      } else if (_music != null) {
+        await _music!.resume();
+      } else {
+        startMusic();
+      }
+    });
+  }
+
+  void stopMusic() {
+    _musicHeld = true;
+    _safely(() async {
+      await _fever?.stop();
+      await _music?.pause();
+    });
+  }
+
+  void duckMusic(bool ducked) {
+    _safely(
+      () async => _music?.setVolume(_data.musicVolume * (ducked ? 0.2 : 0.6)),
+    );
+  }
+
+  void _applyVolumes() {
+    _safely(() async {
+      await _music?.setVolume(_data.musicVolume * 0.6);
+      await _fever?.setVolume(_data.musicVolume * 0.7);
+    });
+  }
+
+  /// False in widget tests, where the audio plugin doesn't exist.
+  static bool enabled = true;
+
+  void _safely(Future<void> Function() action) {
+    if (!enabled) return;
+    action().catchError((Object _) {});
+  }
+}
