@@ -25,6 +25,7 @@ import 'components/game_text.dart';
 import 'targets.dart';
 import 'alien_scenes.dart';
 import 'ambience.dart';
+import 'lighting.dart';
 import 'alvie_dialogue.dart';
 import 'banter.dart';
 import 'daily_special.dart';
@@ -475,6 +476,9 @@ class YeehawGame extends FlameGame {
   /// Where the camera leans (-1 left .. 1 right), following your aim.
   double _parallax = 0;
 
+  /// Brief light from gunfire on the scenery.
+  final LightPool lights = LightPool();
+
   /// Seconds until this wave's rare sight (null: none this wave).
   double? _sightIn;
 
@@ -900,6 +904,17 @@ class YeehawGame extends FlameGame {
             Color.fromRGBO(120, 240, 120, 0.18 * flick),
           ]),
       );
+      // The beam pools on the ground it reaches.
+      if (_effectsTier > 0 && k > 0.6) {
+        LightPool.glow(
+          canvas,
+          Offset(c.dx, groundAt),
+          botW * 0.75,
+          const Color(0xFF9CFF8A),
+          0.28 * flick * (k - 0.6) / 0.4,
+          squash: 0.3,
+        );
+      }
       // Rising rings inside the beam.
       for (var i = 0; i < 4; i++) {
         final t = ((u.age * 0.8 + i / 4) % 1);
@@ -3223,6 +3238,7 @@ class YeehawGame extends FlameGame {
   void _resetRunState() {
     roughPatch = 0;
     voice.reset();
+    lights.clear();
     GameText.clearCache();
     pointerCancel();
     _announceQueue.clear();
@@ -6190,6 +6206,26 @@ class YeehawGame extends FlameGame {
         isFever ? _neon() : weapon.flashColor,
       ),
     );
+    // The shot lights the ground around Patty and, more softly, where it
+    // lands. Each weapon its own light: the cannon's big red bloom, the
+    // repeater's quick yellow flicks, the spatula's warm gold.
+    final (lightR, lightLife) = switch (weapon) {
+      Weapon.rustySixShooter => (0.34, 0.14),
+      Weapon.ketchupCannon => (0.46, 0.22),
+      Weapon.mustardRepeater => (0.26, 0.09),
+      Weapon.goldenSpatula => (0.38, 0.2),
+    };
+    final lightColor = isFever ? _neon() : weapon.flashColor;
+    if (_effectsTier > 0) {
+      lights.add(m, size.x * lightR, lightColor, life: lightLife);
+      lights.add(
+        p,
+        size.x * lightR * 0.55,
+        lightColor,
+        life: lightLife * 1.3,
+        strength: 0.55,
+      );
+    }
     if (weapon == Weapon.mustardRepeater && !isFever) {
       // Messy squeeze-bottle arcs that droop with gravity.
       tracers.add(
@@ -7526,6 +7562,7 @@ class YeehawGame extends FlameGame {
   void _updateAmbience(double dt) {
     ambience.enter(propField.location, afterHours: afterHours);
     ambience.update(dt, motion: MotionPrefs.scale);
+    lights.update(dt);
     final w = size.x;
     final aim = _inRun && realTime - lastShotTime < 3 && w > 0
         ? ((_lastShotX / w) * 2 - 1).clamp(-1.0, 1.0)
@@ -9887,6 +9924,7 @@ class YeehawGame extends FlameGame {
         reducedFlashing: data.reducedFlashing,
       );
     }
+    _drawGroundLight(canvas);
     _drawLinda(canvas);
     _drawRare(canvas);
     _drawAliens(canvas);
@@ -10507,6 +10545,28 @@ class YeehawGame extends FlameGame {
   }
 
   /// A soft contact shadow so characters sit on the ground.
+  /// Light on the ground: gunfire, and after hours the glowing burgers and
+  /// salads tint the road under them. Under the targets, never over them.
+  void _drawGroundLight(Canvas canvas) {
+    lights.render(canvas, reducedFlashing: data.reducedFlashing);
+    if (!afterHours || _effectsTier == 0 || feverBg > 0.5) return;
+    for (final t in targets) {
+      if (t.dead) continue;
+      final salad = t.lookAsset == 'glow_salad';
+      if (!salad && t.lookAsset != 'glow_burger') continue;
+      final w = t.baseWidth * t.scale;
+      final h = t.baseHeight * t.scale;
+      LightPool.glow(
+        canvas,
+        Offset(t.x + t.swirlX, t.y + h * 0.5),
+        w * 0.85,
+        salad ? const Color(0xFF7DFF6A) : const Color(0xFFFFC24A),
+        0.16,
+        squash: 0.32,
+      );
+    }
+  }
+
   void _contactShadow(Canvas canvas, Offset at, double width, {double a = 1}) {
     if (width <= 0 || a <= 0) return;
     final warmth = ((1 - _skyB) * (1 - feverBg)).clamp(0.0, 1.0);

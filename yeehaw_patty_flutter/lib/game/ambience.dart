@@ -20,6 +20,7 @@ import 'dart:ui';
 import 'package:flutter/painting.dart' show HSVColor;
 
 import 'interactive_props.dart';
+import 'lighting.dart';
 
 /// Rare, harmless things in the far background, one at a time.
 enum Sight {
@@ -290,6 +291,25 @@ class Ambience {
     if (location != Location.countyFair) return;
     final center = afterHours ? _at(bg, 0.82, 0.2) : _at(bg, 0.82, 0.215);
     final r = bg.width * (afterHours ? 0.24 : 0.235);
+    if (afterHours) {
+      // The rides light the midway after dark: a steady, warm wash.
+      LightPool.glow(
+        canvas,
+        _at(bg, 0.78, 0.47),
+        bg.width * 0.42,
+        const Color(0xFFFF9EC8),
+        0.1,
+        squash: 0.4,
+      );
+      LightPool.glow(
+        canvas,
+        _at(bg, 0.2, 0.46),
+        bg.width * 0.34,
+        const Color(0xFF8AD8FF),
+        0.07,
+        squash: 0.4,
+      );
+    }
     const n = 20;
     for (var i = 0; i < n; i++) {
       final a = i * 2 * math.pi / n + _wheel;
