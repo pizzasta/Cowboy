@@ -48,6 +48,7 @@ class SettingsOverlay extends StatelessWidget {
                     data.voiceVolume,
                     (v) => data.voiceVolume = v,
                   ),
+                  _TestVoiceButton(game: game),
                   _toggle(
                     'Phone Jiggle',
                     'Haptics',
@@ -259,6 +260,68 @@ class SettingsOverlay extends StatelessWidget {
             onChanged: onChanged,
             activeThumbColor: YP.parchment,
             activeTrackColor: const Color(0xFF3FA34D),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Plays one of Alvie's lines at the current voice volume, with its
+/// caption, so a player can check voices work (and hear the level) without
+/// starting a run.
+class _TestVoiceButton extends StatefulWidget {
+  const _TestVoiceButton({required this.game});
+  final YeehawGame game;
+
+  static const file = 'vo_alvie_accounting';
+  static const caption = 'ALVIE: Well, there goes accounting.';
+
+  @override
+  State<_TestVoiceButton> createState() => _TestVoiceButtonState();
+}
+
+class _TestVoiceButtonState extends State<_TestVoiceButton> {
+  bool _showing = false;
+
+  void _play() {
+    final data = widget.game.data;
+    widget.game.sound.playVoice(
+      _TestVoiceButton.file,
+      const Duration(milliseconds: 1400),
+    );
+    setState(() => _showing = true);
+    Future<void>.delayed(const Duration(milliseconds: 2600), () {
+      if (mounted) setState(() => _showing = false);
+    });
+    if (data.voiceVolume <= 0) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(content: Text('Voices are at zero: slide them up.')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        children: [
+          TextButton.icon(
+            key: const Key('test-voice'),
+            onPressed: _play,
+            icon: const Icon(Icons.play_arrow, color: YP.parchment),
+            label: Text('Test voice', style: YP.body(14, color: YP.parchment)),
+          ),
+          // The caption, for players who can't hear it.
+          AnimatedOpacity(
+            opacity: _showing ? 1 : 0,
+            duration: const Duration(milliseconds: 150),
+            child: Text(
+              _TestVoiceButton.caption,
+              textAlign: TextAlign.center,
+              style: YP.body(13, color: const Color(0xFFFFE3A3)),
+            ),
           ),
         ],
       ),

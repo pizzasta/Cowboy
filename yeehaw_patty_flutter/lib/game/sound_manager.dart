@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 
 import 'game_data.dart';
 import 'voice_director.dart';
@@ -148,6 +149,10 @@ class SoundManager implements VoiceOutput {
 
   /// Music dips under a spoken punchline so the line always lands.
   bool _voiceDuck = false;
+
+  /// How loud effects play while someone is speaking.
+  static const sfxUnderVoiceGain = 0.6;
+  double get _sfxUnderVoice => _voiceDuck ? sfxUnderVoiceGain : 1.0;
   int _voiceDuckGen = 0;
   double get _musicGain =>
       _data.musicVolume * (_ducked || _voiceDuck ? 0.2 : 0.6);
@@ -419,7 +424,9 @@ class SoundManager implements VoiceOutput {
         if (_suspended) return;
         await player.play(
           path,
-          volume: (volume * channel * gain).clamp(0.0, 1.0),
+          // Effects step back under a character's line (music dips more).
+          volume: (volume * channel * gain * (isVoice ? 1 : _sfxUnderVoice))
+              .clamp(0.0, 1.0),
         );
       } finally {
         _startingVoices.remove(player);
@@ -565,10 +572,58 @@ class SoundManager implements VoiceOutput {
     });
   }
 
+  /// Web only: on the browser, each player gets its own Web Audio context
+  /// the first time it is given a sound. Music and taps start theirs inside
+  /// a tap, but the voice channel, the ambience bed and some effects are
+  /// first started by the game clock, and iOS Safari leaves a context
+  /// started outside a tap suspended: the line "plays" in silence, with no
+  /// error. So the first few taps (and the first taps after coming back
+  /// from the background) play a sliver of silence on each of those
+  /// players, inside the tap, which starts their contexts for good.
+  int _primeTaps = 0;
+  static const _primeTapsWanted = 3;
+  void primeAudio() {
+    if (!kIsWeb || !enabled || _primeTaps >= _primeTapsWanted) return;
+    _primeTaps++;
+    final silence = BytesSource(_silence, mimeType: 'audio/wav');
+    for (final p in [?_voicePlayer, ?_ambience, ..._voices]) {
+      _safely(() async {
+        if (p.state == PlayerState.playing) return; // already running
+        await p.play(silence, volume: 0);
+      });
+    }
+  }
+
+  /// 50 ms of silence, 8 kHz mono 16-bit WAV.
+  static final Uint8List _silence = () {
+    const sr = 8000, n = 400;
+    final b = ByteData(44 + n * 2);
+    void str(int at, String t) {
+      for (var i = 0; i < t.length; i++) {
+        b.setUint8(at + i, t.codeUnitAt(i));
+      }
+    }
+
+    str(0, 'RIFF');
+    b.setUint32(4, 36 + n * 2, Endian.little);
+    str(8, 'WAVEfmt ');
+    b.setUint32(16, 16, Endian.little);
+    b.setUint16(20, 1, Endian.little);
+    b.setUint16(22, 1, Endian.little);
+    b.setUint32(24, sr, Endian.little);
+    b.setUint32(28, sr * 2, Endian.little);
+    b.setUint16(32, 2, Endian.little);
+    b.setUint16(34, 16, Endian.little);
+    str(36, 'data');
+    b.setUint32(40, n * 2, Endian.little);
+    return b.buffer.asUint8List();
+  }();
+
   /// App foregrounded: bring back whichever loop was playing (if any).
   void unsuspend() {
     if (!_suspended) return;
     _suspended = false;
+    _primeTaps = 0; // the browser may have suspended them again
     _resumeAmbience();
     if (!_musicWanted || _musicHeld) return;
     _safely(() async {
