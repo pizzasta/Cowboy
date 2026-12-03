@@ -7,9 +7,16 @@ name: Release builds (App Store / Google Play)
 #     Sign and upload it from Xcode Organizer (README "iOS release").
 on:
   push:
-    branches: [main, ccr-41822538-qi9ysb]
+    branches: [main]
+  # PRs into main only (the dev branch is covered by its PR into main).
   pull_request:
+    branches: [main]
   workflow_dispatch:
+concurrency:
+  # One run per PR (or branch): a newer push to a PR cancels the superseded
+  # run, so stale commits don't hold the scarce macOS runners.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
