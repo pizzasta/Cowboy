@@ -300,7 +300,10 @@ class YeehawGame extends FlameGame {
         'JACKPOT JUSTICE',
         'The rare jackpot.',
       );
-      _announce('JACKPOT!', '60 base Greasy Gold. Do not tell Linda.');
+      _announce(
+        'JACKPOT!',
+        '${baseGold(60)} base Greasy Gold. Do not tell Linda.',
+      );
       return 'gold_sacks';
     } else if (roll < 0.17 && hatOk) {
       _vendingHatGiven = true;
@@ -321,12 +324,15 @@ class YeehawGame extends FlameGame {
         'An expired coupon.',
       );
       _addScore(20, 5, at);
-      _announce('EXPIRED COUPON', '"10% off nothing." +5 gold');
+      _announce('EXPIRED COUPON', '"10% off nothing." +${baseGold(5)} gold');
       return 'thrown_receipt';
     } else if (roll < 0.58) {
       data.save.discover('vending.mystery_receipt');
       _addScore(20, 5, at);
-      _announce('CLASSIFIED RECEIPT', 'Supplier name: [REDACTED]. +5 gold');
+      _announce(
+        'CLASSIFIED RECEIPT',
+        'Supplier name: [REDACTED]. +${baseGold(5)} gold',
+      );
       return 'thrown_receipt';
     } else if (roll < 0.66) {
       final left = Collectible.values
@@ -338,12 +344,18 @@ class YeehawGame extends FlameGame {
         _announce('MYSTERY COLLECTIBLE', c.title);
       } else {
         _addScore(30, 10, at);
-        _announce('MYSTERY SNACK', 'Crunchy Cactus Spikes. +10 gold');
+        _announce(
+          'MYSTERY SNACK',
+          'Crunchy Cactus Spikes. +${baseGold(10)} gold',
+        );
       }
     } else {
-      final g = 8 + _rng.nextInt(10);
+      final g = 10 + 5 * _rng.nextInt(3);
       _addScore(30, g, at);
-      _announce('EXACT CHANGE ONLY', 'It gave you $g base gold anyway.');
+      _announce(
+        'EXACT CHANGE ONLY',
+        'It gave you ${baseGold(g)} base gold anyway.',
+      );
     }
     return 'icon_greasy_gold';
   }
@@ -783,7 +795,10 @@ class YeehawGame extends FlameGame {
     data.save.discover('event.golden_bun_caught');
     sound.play(Sfx.kaChing);
     _addScore(250, 100, p);
-    _announce('GOLDEN BUN!', '100 base Greasy Gold. Accounting is furious.');
+    _announce(
+      'GOLDEN BUN!',
+      '${baseGold(100)} base Greasy Gold. Accounting is furious.',
+    );
     haptics.success();
     return true;
   }
@@ -2309,7 +2324,7 @@ class YeehawGame extends FlameGame {
       case 'victory':
         wave = finalWave;
         score = 4210;
-        goldEarned = 96;
+        goldEarned = 19;
         _startVictory();
       case 'night':
         _beginWave(finalWave + 1, subtitle: 'NIGHT SHIFT. 2X GREASY GOLD.');
@@ -2391,7 +2406,7 @@ class YeehawGame extends FlameGame {
       case 'receipt':
         wave = 4;
         score = 635;
-        goldEarned = 38;
+        goldEarned = 8;
         kills.addAll({
           TargetKind.classic: 14,
           TargetKind.curlyFry: 3,
@@ -2648,6 +2663,7 @@ class YeehawGame extends FlameGame {
   /// Everything a run touches, back to factory settings. Used by RIDE AGAIN,
   /// MENU and CASH OUT so nothing leaks from one run into the next.
   void _resetRunState() {
+    roughPatch = 0;
     GameText.clearCache();
     pointerCancel();
     _announceQueue.clear();
@@ -2701,6 +2717,7 @@ class YeehawGame extends FlameGame {
     weapon = data.equipped;
     score = 0;
     goldEarned = 0;
+    debugKillGold = 0;
     _goldAccum = 0;
     aimSaves = 0;
     lives = Tuning.startingLives;
@@ -2824,6 +2841,10 @@ class YeehawGame extends FlameGame {
       _startTutorialStep(1);
     } else {
       _applyModifiers(Set.of(data.activeModifiers));
+      // Chosen challenge modifiers mean the player asked for it.
+      roughPatch = runModifiers.isEmpty && !_firstShift
+          ? data.roughPatchAssist
+          : 0;
       _enter(GameState.playing);
       _beginWave(1);
     }
@@ -3018,7 +3039,14 @@ class YeehawGame extends FlameGame {
     banners.add(
       GameBanner(
         'WAVE $n',
-        subtitle: supersized ? 'SUPERSIZED. 3X GREASY GOLD.' : subtitle,
+        subtitle: supersized
+            ? 'SUPERSIZED. 3X GREASY GOLD.'
+            : (subtitle ??
+                  (n == 1 && roughPatch > 0
+                      ? 'SLOW LUNCH: AN EASIER LINE UNTIL WAVE 7'
+                      : (_firstShift || _mod(ShiftModifier.blackFriday)
+                            ? null
+                            : waveRhythms[n]))),
         font: GameText.western,
         size: 46,
         duration: 1.1,
@@ -3041,8 +3069,16 @@ class YeehawGame extends FlameGame {
     0.65,
   ];
 
+  /// This run's rough-patch assist (0 = off, 1 = full), locked at the start.
+  double roughPatch = 0;
+
+  /// The assist only touches Waves 1-6, where beginners were getting stuck.
+  double get _assist => wave < Tuning.roughPatchClearWave ? roughPatch : 0;
+
   double get _spawnInterval =>
-      _baseSpawnInterval * (_mod(ShiftModifier.blackFriday) ? 0.5 : 1);
+      _baseSpawnInterval *
+      (_mod(ShiftModifier.blackFriday) ? 0.5 : 1) *
+      (1 + Tuning.roughPatchSpawn * _assist);
 
   double get _baseSpawnInterval {
     if (wave <= 0) return _waveIntervals.first;
@@ -3052,6 +3088,39 @@ class YeehawGame extends FlameGame {
     return math.max(0.5, 0.80 - (wave - finalWave - 1) * 0.03);
   }
 
+  /// Waves 3-7 each get their own beat from the same enemies, so the middle
+  /// of a run isn't one long faster-and-faster wave. Each pattern keeps
+  /// about the same number of burgers per wave as the flat pace it replaced.
+  bool get _rhythmOn =>
+      !_firstShift &&
+      wave >= 3 &&
+      wave <= 7 &&
+      wavePart == WavePart.regular &&
+      !isFever &&
+      !supersized &&
+      !_mod(ShiftModifier.blackFriday);
+
+  static const waveRhythms = {
+    3: 'DOUBLE TROUBLE', // mostly Double Bacons, at a gentler pace
+    4: 'LUNCH RUSH', // 5 s lull, 3 s rush, repeat
+    5: 'SIDE ORDERS', // slower, but more salads and curly fries to read
+    6: 'CALM BEFORE THE CONE', // quiet half, then the dessert crowd
+    7: 'STAMPEDE', // burgers arrive two at a time, with gaps between
+  };
+
+  /// Spawn-interval multiplier for the current moment of a rhythm wave.
+  double get _rhythmPace {
+    if (!_rhythmOn) return 1;
+    return switch (wave) {
+      3 => 1.25,
+      4 => waveClock % 8 < 5 ? 1.5 : 0.65,
+      5 => 1.12,
+      6 => waveClock < 11 ? 1.25 : 0.85,
+      7 => 2.0,
+      _ => 1,
+    };
+  }
+
   /// Target speed: gentle on Wave 1, sweaty by Wave 10, still creeping up in endless.
   double get _speed =>
       (1 +
@@ -3059,7 +3128,8 @@ class YeehawGame extends FlameGame {
               // Night Shift: back to Wave 8 speed, creeping up each wave.
               ? 7 * 0.06 + math.min(0.6, (wave - finalWave - 1) * 0.03)
               : (math.min(wave, finalWave) - 1).clamp(0, 9) * 0.06)) *
-      (_mod(ShiftModifier.extraGreasy) ? 1.3 : 1);
+      (_mod(ShiftModifier.extraGreasy) ? 1.3 : 1) *
+      (1 - Tuning.roughPatchSpeed * _assist);
 
   /// Bosses on Waves 3, 5, 7, 9 and 10; every wave in endless.
   bool get _bossWave =>
@@ -3927,7 +3997,8 @@ class YeehawGame extends FlameGame {
         activeCount >= Tuning.maxTargets - 2;
     spawnTimer =
         (_isBossOnScreen ? base * 2.4 : base * rand(0.8, 1.2)) *
-        (crowded ? 1.15 : 1.0);
+        (crowded ? 1.15 : 1.0) *
+        _rhythmPace;
     if (activeCount >= Tuning.maxTargets) return;
 
     if (wavePart == WavePart.angryCustomer) {
@@ -3990,13 +4061,21 @@ class YeehawGame extends FlameGame {
       return _spawn(TargetKind.classic);
     }
 
+    final rhythm = _rhythmOn ? wave : 0;
+    if (rhythm == 7 && activeCount < Tuning.maxTargets - 1) {
+      // Stampede: a second burger rides along with every spawn.
+      _spawn(
+        _rng.nextDouble() < 0.3 ? TargetKind.doubleBacon : TargetKind.classic,
+      );
+    }
+
     // Unlocks follow the 10-wave table.
     final roll = _rng.nextDouble();
     var acc = 0.0;
     bool pick(double chance) => roll < (acc += chance);
     final saladChance = wave <= 1
         ? (saladsThisWave < 2 ? 0.1 : 0.0) // Wave 1: just 1-2 salads
-        : (wave <= 4 ? 0.10 : (wave <= 8 ? 0.12 : 0.16));
+        : (rhythm == 5 ? 0.18 : (wave <= 4 ? 0.10 : (wave <= 8 ? 0.12 : 0.16)));
     final osha = _mod(ShiftModifier.oshaNightmare) ? 1.8 : 1.0;
     if (wave >= 4 && pick((wave >= 8 ? 0.09 : 0.06) * osha)) {
       return _spawn(TargetKind.ranch);
@@ -4006,7 +4085,9 @@ class YeehawGame extends FlameGame {
     }
     if (wave >= 2 && pick(0.05)) return _spawn(TargetKind.tumbleweed);
     if (pick(saladChance)) return _spawn(TargetKind.salad);
-    if (wave >= 2 && pick(0.08)) return _spawn(TargetKind.curlyFry);
+    if (wave >= 2 && pick(rhythm == 5 ? 0.14 : 0.08)) {
+      return _spawn(TargetKind.curlyFry);
+    }
     if (wave >= 2 && pick(Tuning.ninetyNineChance)) {
       return _spawn(TargetKind.ninetyNine);
     }
@@ -4014,7 +4095,8 @@ class YeehawGame extends FlameGame {
         pick(wave >= 7 ? 0.07 : Tuning.sliderBoxChance)) {
       return _spawn(TargetKind.sliderBox);
     }
-    if (wave >= 3 && pick(wave >= 7 ? 0.3 : 0.18)) {
+    // Double Trouble: half the burgers are Double Bacons, at a gentler pace.
+    if (wave >= 3 && pick(wave >= 7 ? 0.3 : (rhythm == 3 ? 0.45 : 0.18))) {
       return _spawn(TargetKind.doubleBacon);
     }
     _spawn(TargetKind.classic);
@@ -4259,13 +4341,19 @@ class YeehawGame extends FlameGame {
       if (t.flash > 0) {
         t.flash = math.max(0, t.flash - dt * 25); // ~40ms white flash
       }
+      // Mustard: the burger wades through it at reduced speed.
+      final mdt = t.mustard > 0 ? dt * Tuning.mustardSpeed : dt;
+      if (t.mustard > 0) {
+        t.mustard = math.max(0, t.mustard - dt);
+        if (t.mustard == 0 && t.tint == _mustardTint) t.tintAmount = 0;
+      }
       if (t.kind == TargetKind.ghostPepper) {
         t.tintAmount = 0.25 + 0.2 * math.sin(t.age * 20);
       }
 
       switch (t.motion) {
         case Motion.road:
-          t.progress = math.min(1, t.progress + dt / t.duration);
+          t.progress = math.min(1, t.progress + mdt / t.duration);
           final p = t.progress;
           final eased = math.pow(p, 1.4).toDouble();
           // Each kind has its own gait (see motion.dart): classics bounce
@@ -4320,9 +4408,9 @@ class YeehawGame extends FlameGame {
             t.poseStretch = air.stretch;
             t.poseTilt = air.tilt;
           }
-          t.vy += t.gravity * dt * hang;
-          t.x += t.vx * dt * hang;
-          t.y += t.vy * dt * hang;
+          t.vy += t.gravity * mdt * hang;
+          t.x += t.vx * mdt * hang;
+          t.y += t.vy * mdt * hang;
           if (t.vy > 0 && t.y >= groundY) _reachedPatty(t);
           if (t.x < -400 || t.x > w + 400) {
             t.dead = true; // off-screen cleanup
@@ -5476,6 +5564,74 @@ class YeehawGame extends FlameGame {
     }
   }
 
+  static const _mustardTint = Color(0xFFE6C619);
+  double _perkShownAt = -9;
+  bool _clanging = false;
+
+  /// Each paid weapon's identity, applied on a kill: the Mustard Repeater
+  /// slows the crowd around it, the Golden Spatula shoves it back.
+  /// Hazards (salads, the customer) are never affected.
+  void _weaponSplash(Target dead) {
+    if (_clanging) return; // a CLANG kill doesn't CLANG again
+    final mustard = weapon == Weapon.mustardRepeater;
+    final spatula = weapon == Weapon.goldenSpatula;
+    if (!mustard && !spatula) return;
+    final r = size.x * (mustard ? Tuning.mustardRadius : Tuning.spatulaRadius);
+    var touched = 0;
+    final bowled = <Target>[];
+    for (final t in targets) {
+      if (t == dead || t.dead || !t.kind.isBurger) continue;
+      if (t.kind == TargetKind.boss) continue;
+      final d = (Offset(t.x, t.y) - Offset(dead.x, dead.y)).distanceSquared;
+      if (d > r * r) continue;
+      if (mustard) {
+        touched++;
+        t.mustard = Tuning.mustardTime;
+        if (t.tintAmount < 0.3) {
+          t.tint = _mustardTint;
+          t.tintAmount = 0.3;
+        }
+      } else {
+        bowled.add(t);
+      }
+    }
+    if (spatula && bowled.isNotEmpty) {
+      // Heavy knockback: the flattened patty is batted into the burgers
+      // nearest it, closest-to-Patty first, and knocks them down too.
+      final from = Offset(dead.x, dead.y);
+      bowled.sort(
+        (a, b) => (Offset(a.x, a.y) - from).distanceSquared.compareTo(
+          (Offset(b.x, b.y) - from).distanceSquared,
+        ),
+      );
+      _clanging = true;
+      for (final t in bowled.take(Tuning.spatulaBowl)) {
+        tracers.add(
+          _obtainTracer(from, Offset(t.x, t.y), const Color(0xFFE6EBFF), 6),
+        );
+        t.hitReact(dead.x, strength: 1);
+        _hit(t, Offset(t.x, t.y));
+        touched++;
+      }
+      _clanging = false;
+    }
+    if (touched == 0 || realTime - _perkShownAt < 1.0) return;
+    _perkShownAt = realTime;
+    if (spatula) {
+      popups.add(_obtainPopup('CLANG!', dead.x, dead.y - 40, size: 14));
+    } else {
+      popups.add(
+        _obtainPopup(
+          'SLOWED x$touched',
+          dead.x,
+          dead.y - 40,
+          size: 13,
+          color: const Color(0xFFFFE01A),
+        ),
+      );
+    }
+  }
+
   /// A burger that only counted because of the weapon's aim forgiveness:
   /// tell the player, so the upgrade they bought is something they can see.
   void _noteAimSave(Target t, Offset p) {
@@ -5549,6 +5705,8 @@ class YeehawGame extends FlameGame {
         _damageBoss(t, p);
       case TargetKind.doubleBacon when !t.cracked:
         _ripFoil(t, p);
+        // The Ketchup Cannon's heavy shot staggers it, too.
+        if (weapon.heavy) t.mustard = Tuning.ketchupStagger;
       case TargetKind.classic when t.taunting:
         _pettyCrit(t, p);
       case TargetKind.sliderBox:
@@ -5647,8 +5805,11 @@ class YeehawGame extends FlameGame {
   }) {
     final reward = t.kind.reward;
     final points = reward.$1 * multiplier * pointsMult;
-    _addScore(points, reward.$2 + bonusGold, Offset(t.x, t.y));
+    debugKillGold += _addScore(points, reward.$2 + bonusGold, Offset(t.x, t.y));
     _record(t.kind, points);
+    if (t.kind.isBurger && t.kind != TargetKind.boss && _inAction) {
+      _weaponSplash(t);
+    }
     if (t.kind.isBurger) {
       data.bump(Stat.burgersBlasted);
       if (_inAction &&
@@ -5678,7 +5839,10 @@ class YeehawGame extends FlameGame {
       _lastTipWave = wave;
       data.save.discover('event.alvie_tip');
       _addScore(0, 15, p);
-      _announce("ALVIE'S TIP JAR", '15 base gold. Do not get used to it.');
+      _announce(
+        "ALVIE'S TIP JAR",
+        '${baseGold(15)} base gold. Do not get used to it.',
+      );
     }
     _checkDaily();
     if (t.kind == TargetKind.tumbleweed) {
@@ -5882,7 +6046,14 @@ class YeehawGame extends FlameGame {
     }
   }
 
-  void _addScore(int points, int gold, Offset at) {
+  /// The gold a [base] amount pays before run multipliers, for UI text.
+  static int baseGold(int base) => (base * Tuning.goldRate).round();
+
+  /// Tests only: gold this run that came from shooting burgers and bosses.
+  @visibleForTesting
+  double debugKillGold = 0;
+
+  double _addScore(int points, int gold, Offset at) {
     score += points;
     final goldMultiplier = math.min(
       Tuning.maxGoldMultiplier,
@@ -5891,8 +6062,10 @@ class YeehawGame extends FlameGame {
           (lowBatteryOutlaw ? Tuning.lowBatteryGold : 1) *
           ShiftModifier.goldFor(runModifiers),
     );
-    _goldAccum += gold * goldMultiplier;
-    goldEarned = _goldAccum.floor();
+    final added = gold * goldMultiplier * Tuning.goldRate;
+    _goldAccum += added;
+    // The epsilon stops float drift (0.2 x 10 = 1.9999...) costing a coin.
+    goldEarned = (_goldAccum + 1e-6).floor();
     final m = multiplier;
     popups.add(
       _obtainPopup(
@@ -5905,6 +6078,7 @@ class YeehawGame extends FlameGame {
         size: isFever ? 32 : 26,
       ),
     );
+    return added;
   }
 
   void _record(TargetKind kind, int points) {
@@ -6575,11 +6749,18 @@ class YeehawGame extends FlameGame {
     final reward = TargetKind.boss.reward;
     final points = reward.$1 * multiplier;
     final secretBonus = _secretBoss == 0 ? 0 : 40 + 20 * _secretBoss;
-    _addScore(points, reward.$2 + secretBonus, Offset(t.x, t.y));
+    debugKillGold += _addScore(
+      points,
+      reward.$2 + secretBonus,
+      Offset(t.x, t.y),
+    );
     if (_secretBoss != 0) {
       data.save.discover('boss.secret.$_secretBoss.defeated');
       data.save.discover('document.boss_$_secretBoss');
-      _announce('$_secretBossName DEFEATED', '+$secretBonus bonus base gold');
+      _announce(
+        '$_secretBossName DEFEATED',
+        '+${baseGold(secretBonus)} bonus base gold',
+      );
       for (final guard in _cartelGuards) {
         if (!guard.dead) guard.kill(DeathStyle.fade);
       }
@@ -6600,7 +6781,7 @@ class YeehawGame extends FlameGame {
     banners.add(
       GameBanner(
         'ORDER UP.',
-        subtitle: '+$points  ·  +${reward.$2} GREASY GOLD',
+        subtitle: '+$points  ·  +${baseGold(reward.$2)} GREASY GOLD',
         font: GameText.deadpan,
         color: const Color(0xFFFFCC4D),
         duration: 1.4,
