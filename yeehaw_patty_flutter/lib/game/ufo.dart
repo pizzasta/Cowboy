@@ -49,6 +49,21 @@ class UfoEncounter {
       variant == UfoVariant.linda ? lindaBeamTime : beamTime;
   static const leaveTime = 1.4;
 
+  /// Fraction of Linda's beam at which she is all the way inside.
+  static const lindaTuckedFrom = 0.85;
+
+  /// Seconds since Linda went all the way in (0 until then).
+  double get lindaTucked => variant == UfoVariant.linda && beamOn
+      ? math.max(0.0, t - _beamTime * lindaTuckedFrom)
+      : 0;
+
+  static double _lindaLift(double k) {
+    if (k >= 1) return 1;
+    if (k < 0.3) return math.sin(k / 0.3 * math.pi / 2) * 0.18;
+    if (k < 0.45) return 0.18 - (k - 0.3) / 0.15 * 0.1;
+    return 0.08 + math.pow((k - 0.45) / 0.55, 1.6).toDouble() * 0.92;
+  }
+
   UfoPhase phase = UfoPhase.enter;
   double t = 0; // time in the current phase
   double x;
@@ -119,14 +134,9 @@ class UfoEncounter {
                 ? math.sin(k / 0.7 * math.pi / 2) * 0.28
                 : 0.28 * (1 - (k - 0.7) / 0.3),
           // Linda: a reluctant wobble off the grass, a sag back down as
-          // the beam strains, then all the way up and inside.
-          UfoVariant.linda =>
-            k < 0.3
-                ? math.sin(k / 0.3 * math.pi / 2) * 0.18
-                : (k < 0.45
-                      ? 0.18 - (k - 0.3) / 0.15 * 0.1
-                      : 0.08 +
-                            math.pow((k - 0.45) / 0.55, 1.6).toDouble() * 0.92),
+          // the beam strains, then all the way up and into the hatch, and
+          // the last [lindaTuckedFrom] of the beam she's tucked inside.
+          UfoVariant.linda => _lindaLift(k / lindaTuckedFrom),
         };
         if (t >= _beamTime) return _go(UfoPhase.leave);
       case UfoPhase.leave:

@@ -626,32 +626,45 @@ class YeehawGame extends FlameGame {
     }
   }
 
-  /// Linda rising from where she stood up into the saucer's hatch.
-  double get _lindaUfoLift {
-    final u = _ufo;
-    if (u == null || u.variant != UfoVariant.linda || !u.beamOn) return 0;
-    return u.lift * math.max(0.0, _lindaUfoGround - (u.y + 12));
+  /// The saucer's drawn size.
+  ({double w, double h}) get _ufoSize {
+    final img = art['encounter_ufo'];
+    final w = math.min(size.x * 0.42, 220.0);
+    return (w: w, h: w * img.height / img.width);
   }
 
-  /// She shrinks into the hatch as she nears it (fully hidden at the top).
+  /// The hatch under the saucer's dome: where the beam starts, and the line
+  /// Linda disappears through.
+  double get _ufoHatchY => (_ufo?.y ?? 0) + _ufoSize.h * 0.4;
+
+  /// Linda is being taken (the beam is on her).
+  bool get _lindaBeamed =>
+      _ufo != null && _ufo!.variant == UfoVariant.linda && _ufo!.beamOn;
+
+  /// Linda rising from where she stood until her hooves pass the hatch.
+  double get _lindaUfoLift {
+    if (!_lindaBeamed) return 0;
+    return _ufo!.lift * math.max(0.0, _lindaUfoGround - _ufoHatchY + 6);
+  }
+
+  /// A big cow squeezes to fit the hatch as she nears it.
   double get _lindaUfoScale {
-    final u = _ufo;
-    if (u == null || u.variant != UfoVariant.linda || !u.beamOn) return 1;
-    return 1 - 0.62 * u.lift * u.lift;
+    if (!_lindaBeamed) return 1;
+    final l = _ufo!.lift;
+    return 1 - 0.55 * l * l;
   }
 
   void _drawUfo(Canvas canvas) {
     final u = _ufo;
     if (u == null) return;
     final img = art['encounter_ufo'];
-    final w = math.min(size.x * 0.42, 220.0);
-    final h = w * img.height / img.width;
+    final (:w, :h) = _ufoSize;
     final c = Offset(u.x, u.y);
     if (u.beam > 0.01) {
       final groundAt = u.variant == UfoVariant.linda
           ? _lindaUfoGround
           : (_ufoVictim != null ? _ufoVictimY + 30 : u.y + 200);
-      final top = c.dy + h * 0.3;
+      final top = _ufoHatchY - h * 0.1;
       // The beam extends from the saucer as it warms up, eased out.
       final k = 1 - math.pow(1 - u.beam, 3).toDouble();
       final flick =
@@ -694,6 +707,12 @@ class YeehawGame extends FlameGame {
       u.bank * (u.upsideDown ? -1 : 1) +
           math.sin(u.age * 1.8) * 0.04 * MotionPrefs.scale,
     );
+    // Gulp: once Linda is all the way in, the saucer squashes and settles.
+    final tucked = u.lindaTucked;
+    if (tucked > 0 && tucked < 0.45) {
+      final g = math.sin(tucked / 0.45 * math.pi) * MotionPrefs.scale;
+      canvas.scale(1 + 0.07 * g, 1 - 0.09 * g);
+    }
     _drawImage(
       canvas,
       img,
@@ -1155,10 +1174,15 @@ class YeehawGame extends FlameGame {
     final hasArt = art.hasCustom(_lindaAsset);
     final m = MotionPrefs.scale;
     final pace = linda.speed * linda.speed * (3 - 2 * linda.speed);
-    if (!_lindaFever) {
+    if (!_lindaFever && !_lindaBeamed) {
       _contactShadow(canvas, Offset(r.center.dx, r.bottom - 2), r.width * 0.8);
     }
     canvas.save();
+    // Going up into the saucer: nothing of her shows above the hatch, so
+    // she slides inside instead of floating in front of it.
+    if (_lindaBeamed) {
+      canvas.clipRect(Rect.fromLTRB(0, _ufoHatchY, size.x, size.y));
+    }
     canvas.translate(r.center.dx, r.bottom);
     final shrink = _lindaUfoScale;
     if (shrink < 1) {
@@ -2125,6 +2149,9 @@ class YeehawGame extends FlameGame {
           spawnTimer = 999;
           _rareWait = 999;
           _vendingTokens = 0;
+          // Replace the opening corner cameo (the UFO never takes a cameo)
+          // with a regular visit.
+          linda.leave();
           linda.wait = 0;
           linda.update(0.01, allowed: true, screenWidth: size.x);
           linda
