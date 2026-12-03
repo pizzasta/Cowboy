@@ -134,6 +134,14 @@ class SettingsOverlay extends StatelessWidget {
                       ),
                     ),
                   ),
+                  const SizedBox(height: 6),
+                  // Required credit for the voice model (CC BY 4.0).
+                  Text(
+                    'Voices synthesized with Piper using the LibriTTS-R '
+                    'model (Koizumi et al., CC BY 4.0).',
+                    textAlign: TextAlign.center,
+                    style: YP.body(11, color: const Color(0xB3FFF1CF)),
+                  ),
                 ],
               ),
             ),

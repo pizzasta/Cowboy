@@ -40,6 +40,7 @@ import 'tiny_aliens.dart';
 import 'tuning.dart';
 import 'ufo.dart';
 import 'ufo_linda_demo.dart';
+import 'voice_director.dart';
 
 enum WavePart { regular, bossWarning, managersSpecial, angryCustomer, cleared }
 
@@ -467,6 +468,9 @@ class YeehawGame extends FlameGame {
   /// Alvie, Patty and Linda take turns: one line at a time (banter.dart).
   final Banter banter = Banter();
 
+  /// Everyone's voice, one at a time (see VoiceDirector).
+  late VoiceDirector voice = VoiceDirector(sound);
+
   /// Linda and the stranded aliens' scene at this location, if one's on.
   AlienScene? alienScene;
   final Set<AlienSceneKind> _scenesThisRun = {};
@@ -807,10 +811,11 @@ class YeehawGame extends FlameGame {
       if (u.variant == UfoVariant.linda) {
         linda.abduct(); // she's inside; she'll be back, eventually
         alvieSayLine('Well, there goes accounting.');
-        // His recorded line once there is one; until then, a flat meow.
-        if (sound.hasVoice(Sfx.alvieAccounting)) {
-          sound.play(Sfx.alvieAccounting);
-        } else {
+        // His voice says it (see _updateVoices); without one, a flat meow.
+        if (VoiceDirector.takesFor(
+          Speaker.alvie,
+          'Well, there goes accounting.',
+        ).isEmpty) {
           sound.play(Sfx.alvieMeow, rate: 0.85, volume: 0.8);
         }
       }
@@ -1365,12 +1370,15 @@ class YeehawGame extends FlameGame {
     if (_targetAt(p) != null) return false; // never blocks a real shot
     final t = linda.tap();
     haptics.tap();
-    if (t.line == 'THAT IS CLASSIFIED.') sound.play(Sfx.lindaClassified);
-    sound.play(
-      t.annoyed ? Sfx.lindaMooAnnoyed : Sfx.lindaMoo,
-      volume: 0.8,
-      rate: rand(0.9, 1.1),
-    );
+    // Her voice answers (see _updateVoices); a line without one gets a moo.
+    if (voice.speaking ||
+        VoiceDirector.takesFor(Speaker.linda, t.line).isEmpty) {
+      sound.play(
+        t.annoyed ? Sfx.lindaMooAnnoyed : Sfx.lindaMoo,
+        volume: 0.8,
+        rate: rand(0.9, 1.1),
+      );
+    }
     if (t.tenTaps) {
       _lindaFound(
         'event.linda.ten_taps',
@@ -3181,6 +3189,7 @@ class YeehawGame extends FlameGame {
   /// MENU and CASH OUT so nothing leaks from one run into the next.
   void _resetRunState() {
     roughPatch = 0;
+    voice.reset();
     GameText.clearCache();
     pointerCancel();
     _announceQueue.clear();
@@ -4094,6 +4103,7 @@ class YeehawGame extends FlameGame {
     _updateRare(dt);
     _updateAliens(dt);
     _updateStory(dt);
+    _updateVoices(dt);
     _updateVending(dt);
 
     for (final d in dust) {
@@ -6633,7 +6643,7 @@ class YeehawGame extends FlameGame {
     streak = 0;
     highNoonRemaining = 0;
     sound.play(Sfx.saladFail);
-    sound.play(Sfx.pattySalad);
+    voice.shout(Sfx.pattySalad.file);
     haptics.warning();
     _shakeHeavy();
     vignette = 1;
@@ -6862,6 +6872,7 @@ class YeehawGame extends FlameGame {
         (_intercomTimer > 0 ||
             _alvieLineT > 0 ||
             banter.busy ||
+            voice.speaking ||
             linda.line != null ||
             _announceBusy > 0 ||
             _quiet)) {
@@ -6887,18 +6898,7 @@ class YeehawGame extends FlameGame {
       force: force,
     );
     if (line == null) return;
-    alvieSays.value = line;
-    // His recorded (male) voice for the big moments, once recorded.
-    final voice = switch (moment) {
-      AlvieMoment.streak => Sfx.alvieStreak,
-      AlvieMoment.nearDeath => Sfx.alvieNearDeath,
-      AlvieMoment.bossFight => Sfx.alvieBoss,
-      AlvieMoment.saladShot => Sfx.alvieSalad,
-      AlvieMoment.petted => Sfx.alviePetted,
-      AlvieMoment.ufo => Sfx.alvieUfo,
-      _ => null,
-    };
-    if (voice != null && sound.hasVoice(voice)) sound.play(voice);
+    alvieSays.value = line; // voiced in _updateVoices
     _alvieLineT = Tuning.alvieLineDuration;
     _alvieBubble = TextPainter(
       text: TextSpan(
@@ -7110,7 +7110,8 @@ class YeehawGame extends FlameGame {
     if (_encounterBusy() || _hazardActive || isFever) return;
     // Let the wave's opening chatter finish (the scene has its own), but
     // don't wait on it forever.
-    if (!banter.idle && waveClock < 7) return;
+    // (Nor cut off whoever is mid-sentence: Linda's hello, say.)
+    if ((!banter.idle || voice.speaking) && waveClock < 7) return;
     startAlienScene(kind);
   }
 
@@ -7215,7 +7216,7 @@ class YeehawGame extends FlameGame {
   void _sceneCue(AlienScene s, String cue) {
     switch (cue) {
       case AlienScene.cueConfer:
-        sound.play(Sfx.alienChatter, volume: 0.4);
+        voice.alien();
       case AlienScene.cueHop:
         sound.play(Sfx.alienPop, volume: 0.3, rate: 1.35);
       case AlienScene.cueClank:
@@ -7226,7 +7227,9 @@ class YeehawGame extends FlameGame {
       case AlienScene.cueThud:
         sound.play(Sfx.thud, volume: 0.28);
       case AlienScene.cueEep:
-        sound.play(Sfx.alienEep, volume: 0.45);
+        if (!voice.alien(squeak: true)) {
+          sound.play(Sfx.alienEep, volume: 0.45);
+        }
       case AlienScene.cueCard:
         sound.play(Sfx.uiTap, volume: 0.35, rate: 1.2);
       case AlienScene.cueStare:
@@ -7402,7 +7405,9 @@ class YeehawGame extends FlameGame {
     // Linda doesn't mutter over somebody else's line.
     if (linda.line != null &&
         speaking?.speaker != Speaker.linda &&
-        (_alvieLineT > 0 || _pattyLineT > 0)) {
+        (_alvieLineT > 0 ||
+            _pattyLineT > 0 ||
+            (voice.speaking && !voice.isVoicing(Speaker.linda, linda.line)))) {
       linda
         ..line = null
         ..lineT = 0;
@@ -7410,6 +7415,7 @@ class YeehawGame extends FlameGame {
     final blocked =
         _intercomTimer > 0 ||
         _announceBusy > 0 ||
+        voice.speaking ||
         (speaking == null && (_alvieLineT > 0 || linda.line != null));
     final intensity = !_inRun && !inOutro
         ? 0
@@ -7448,6 +7454,28 @@ class YeehawGame extends FlameGame {
         ..line = null
         ..lineT = 0;
     }
+  }
+
+  /// Gives every bubble on screen its voice, and keeps the bubble up until
+  /// the voice is done.
+  void _updateVoices(double dt) {
+    final started = voice.update(dt, {
+      if (alvieSays.value != null && _alvieLineT > 0)
+        Speaker.alvie: alvieSays.value!,
+      if (pattySays != null && _pattyLineT > 0) Speaker.patty: pattySays!,
+      if (linda.visible && linda.line != null) Speaker.linda: linda.line!,
+    }, wave: wave);
+    started.forEach((who, seconds) {
+      final hold = seconds + 0.2;
+      switch (who) {
+        case Speaker.alvie:
+          _alvieLineT = math.max(_alvieLineT, hold);
+        case Speaker.patty:
+          _pattyLineT = math.max(_pattyLineT, hold);
+        case Speaker.linda:
+          linda.lineT = math.max(linda.lineT, hold);
+      }
+    });
   }
 
   void _pattyLine(String text, double seconds) {
@@ -7893,9 +7921,11 @@ class YeehawGame extends FlameGame {
           sound.play(Sfx.thud, volume: 0.3);
         case AlienPose.standing when i == 0:
           // The leader gets up and confers with nobody in particular.
-          sound.play(Sfx.alienChatter, volume: 0.55);
+          voice.alien();
         case AlienPose.tripped:
-          sound.play(Sfx.alienEep, volume: 0.6);
+          if (!voice.alien(squeak: true)) {
+            sound.play(Sfx.alienEep, volume: 0.6);
+          }
           sound.play(Sfx.thud, volume: 0.25);
         default:
           break;
@@ -7930,7 +7960,7 @@ class YeehawGame extends FlameGame {
     if (_rareKind == 1) _rareKind = 0;
     _vendingTime = 0;
     sound.play(Sfx.gameOver);
-    sound.play(Sfx.pattyGameOver);
+    voice.shout(Sfx.pattyGameOver.file);
     gameOverCountdown = 1.8;
     highNoonRemaining = 0;
     if (isFever) _endFever();
@@ -8248,10 +8278,11 @@ class YeehawGame extends FlameGame {
         _applyLook(t);
       }
       sound.setFever(true);
-      sound.play(_rng.nextBool() ? Sfx.pattyYeehaw : Sfx.pattyEatMustard);
+      final yeehaw = _rng.nextBool();
+      voice.shout(yeehaw ? Sfx.pattyYeehaw.file : Sfx.pattyEatMustard.file);
       popups.add(
         _obtainPopup(
-          _rng.nextBool() ? 'YEE-HAW!' : 'EAT MUSTARD, YOU PATTY!',
+          yeehaw ? 'YEE-HAW!' : 'EAT MUSTARD, YOU PATTY!',
           size.x / 2,
           _pattyFeet - _pattyHeight - 20,
           color: const Color(0xFFFFE01A),
@@ -8430,7 +8461,7 @@ class YeehawGame extends FlameGame {
 
     _boardRattle = 1; // the wanted board rattles when a boss goes down
     sound.play(Sfx.bossDown);
-    sound.play(Sfx.pattyBossKill);
+    voice.shout(Sfx.pattyBossKill.file);
     // KILL-CAM: freeze-frame-ish slow-mo and a punch-in on the final blow.
     _killCam = _killCamLength;
     // Grab the punch-in frame once the zoom has landed.

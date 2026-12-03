@@ -10,7 +10,56 @@ import 'package:yeehaw_patty/game/banter.dart';
 import 'package:yeehaw_patty/game/game_data.dart';
 import 'package:yeehaw_patty/game/sound_manager.dart';
 import 'package:yeehaw_patty/game/tiny_aliens.dart';
+import 'package:yeehaw_patty/game/voice_director.dart';
 import 'package:yeehaw_patty/game/yeehaw_game.dart';
+
+/// The voice channel, on the game's clock. Counts voices cut off mid-line,
+/// except by Alvie's reaction to a shot ("Really? A salad?"), which takes
+/// the floor on purpose (see YeehawGame._takeTheFloor).
+class _Ears implements VoiceOutput {
+  double now = 0, endsAt = 0;
+  String? playing;
+  int lines = 0;
+  final cuts = <String>[];
+  String? _stopped;
+  double _stoppedAt = -1;
+
+  int get cutOff => cuts.length;
+
+  @override
+  void playVoice(String file, Duration length) {
+    final reaction = file.startsWith('vo_alvie_');
+    if (playing != null && now < endsAt - 0.05 && !reaction) {
+      cuts.add('$playing cut by $file at ${now.toStringAsFixed(2)}');
+    }
+    if (_stopped != null && now - _stoppedAt > 0.1) {
+      cuts.add('$_stopped stopped at ${_stoppedAt.toStringAsFixed(2)}');
+    }
+    if (_stopped != null && !reaction && now - _stoppedAt <= 0.1) {
+      cuts.add('$_stopped stopped for $file');
+    }
+    _stopped = null;
+    playing = file;
+    endsAt = now + length.inMilliseconds / 1000;
+    lines++;
+  }
+
+  @override
+  void stopVoice() {
+    if (playing != null && now < endsAt - 0.05) {
+      _stopped = playing;
+      _stoppedAt = now;
+    }
+    playing = null;
+  }
+
+  /// A cut-off nobody followed up on by the end.
+  void finish() {
+    if (_stopped != null && now - _stoppedAt > 0.1) {
+      cuts.add('$_stopped stopped at ${_stoppedAt.toStringAsFixed(2)}');
+    }
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -199,6 +248,8 @@ void main() {
     testWidgets('the gas station scene plays behind the fight, and nobody '
         'talks over anybody', (tester) async {
       final g = await game(tester);
+      final ears = _Ears();
+      g.voice = VoiceDirector(ears);
       g.debugStartAtWave(4);
       AlienScene? seen;
       double? speed, interval;
@@ -212,6 +263,7 @@ void main() {
         if (g.wave > 6) g.debugStartAtWave(4);
         // The wave's own pace, from the moment the scene starts.
         final before = (g.debugSpeed, g.debugSpawnInterval);
+        ears.now += 1 / 30;
         g.update(1 / 30);
         if (seen == null && g.alienScene != null) {
           (speed, interval) = before;
@@ -238,6 +290,10 @@ void main() {
       expect(seen.done, isTrue);
       expect(said, isNotEmpty, reason: 'somebody had something to say');
       expect(maxTalking, lessThanOrEqualTo(1));
+      // Everyone was heard, one at a time, and nobody was talked over.
+      ears.finish();
+      expect(ears.lines, greaterThan(0));
+      expect(ears.cutOff, 0, reason: ears.cuts.join('; '));
     });
 
     testWidgets('each fair scene comes once: the livestock show by day, '

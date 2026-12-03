@@ -7,6 +7,8 @@
 
 import 'dart:math' as math;
 
+import 'voice_director.dart';
+
 enum Speaker { alvie, patty, linda }
 
 /// How much a line matters. Warnings talk over combat; chatter waits for a
@@ -35,8 +37,15 @@ class BanterLine {
   /// Lines of one exchange share a group: if one is dropped, the rest go too.
   int group = 0;
 
-  double get duration =>
-      hold ?? (1.6 + text.length * 0.045).clamp(1.8, 3.6).toDouble();
+  /// On screen long enough to read, and to hear out its voice in full (so
+  /// the next speaker never talks over it).
+  double get duration => math.max(
+    hold ?? (1.6 + text.length * 0.045).clamp(1.8, 3.6).toDouble(),
+    voiced ? VoiceDirector.secondsFor(speaker, text) + 0.25 : 0,
+  );
+
+  /// Whether its recorded voice counts toward [duration].
+  static bool voiced = true;
 }
 
 class Banter {
