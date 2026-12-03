@@ -81,12 +81,53 @@ These are the worst one-second window for each scene, recorded for 8 seconds aft
 
 The ice cream machine's remaining 3% is its white spray of particles moving across the screen. That is motion, not a strobe, and it stays under the limit.
 
+## Overlapping effects (second pass)
+
+The first pass recorded each scene on its own. This pass records the worst overlaps a player can reach:
+- each weapon fired as fast as it allows into a crowd of Double Bacons, which explode;
+- the Fever Dream (the pink mode) on top;
+- the Angry Customer boss on top.
+
+The scene is `?demo=fx&weapon=<id>[&fever=1][&boss=1]`, and it exists only in `YP_DEMO` builds.
+
+**It found one failure.** Golden Spatula + Fever Dream + boss flashed **8.9%** of the screen more than 3 times a second.
+
+- **Cause:** every hit restarted the target's white hit-flash. A fast weapon gave about 15 flashes a second over a sprite 40% of the screen wide. On top of that, each Spatula hit stacked a large pale "CLANG!".
+- **Fix:** a target's hit-flash, and the big CLANG!, now start at most once per `Tuning.minScreenFlashGap` (⅓ s). This is the same rule as the lights. Hits in between still count.
+- **Test:** a test in `test/wave2_fairness_test.dart` fires the Mustard Repeater at a boss. It counts 30 flash starts in 2 s without the fix, and the test requires 7 or fewer.
+
+| Scene | Before the fix | After, general | After, red | Result |
+|---|---|---|---|---|
+| Rusty Six-Shooter, rapid fire, explosions | 1.0% | 1.9% | 0.7% | PASS |
+| Ketchup Cannon, the same | 1.7% / red 4.7% | 1.4% | 4.3% | PASS |
+| Mustard Repeater, the same | 0.9% | 1.9% | 0.5% | PASS |
+| Golden Spatula, the same | 2.1% | 5.0% | 1.7% | PASS, but the closest to the limit |
+| Mustard Repeater + Fever Dream | 4.5% | 4.3% | 0% | PASS |
+| **Golden Spatula + Fever Dream + boss** | **8.9% FAIL** | 4.5% | 0.2% | PASS |
+| Ketchup Cannon + boss | n/a | 1.2% | 3.0% | PASS |
+| Fever Dream alone | 0% | 0% | 0% | PASS |
+| UFO | 0% | 0.2% | 0% | PASS |
+
+The numbers move by a point or two between runs, because the game is random. The Spatula scenes sit at 4.5–5%, and the remaining area there is mostly topping bursts and flung burgers in motion.
+
+These recordings ran at only **16–25 fps**, because the container renders in software. Something strobing faster than about 8–12 Hz could alias, so the per-target and popup limits were also checked in code and by the test. They are not claimed from the recordings alone.
+
+**Settings that remain:**
+- Reduced Flashing: dimmer hit-flash (0.3), steady borders, no neon stutter.
+- Reduced Motion: less shake and wobble.
+- No-Shake Mode: tap to unclog instead of shaking the phone.
+- High Visibility.
+- Captions for every voice line. Muted play still needs a person to check it (`REGRESSION_CHECKLIST.md` §5).
+
+None of this is a certification. See "Still to do on a device".
+
 ## Re-running
 
 ```bash
 flutter build web --release --no-web-resources-cdn --dart-define=YP_DEMO=url -o /tmp/yp_demo
 (cd /tmp/yp_demo && python3 -m http.server 8846 &)
-for sc in title wave8 customer victory ufo night play9 fever after_hours machine; do
+for sc in title wave8 customer victory ufo night play9 fever after_hours machine \
+          'fx&weapon=goldenSpatula&fever=1&boss=1' 'fx&weapon=mustardRepeater'; do
   node tool/qa/record_scene.js "http://localhost:8846/?demo=$sc" "/tmp/yp_flash/$sc" 8 3
   python3 tool/qa/flash_check.py "/tmp/yp_flash/$sc"
 done

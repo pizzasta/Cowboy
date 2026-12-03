@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show SizedBox;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:yeehaw_patty/game/components/effects.dart';
 import 'package:yeehaw_patty/game/game_data.dart';
 import 'package:yeehaw_patty/game/sound_manager.dart';
 import 'package:yeehaw_patty/game/targets.dart';
@@ -123,5 +124,66 @@ void main() {
     }
     expect(t.dead, isTrue);
     expect(game.lives, lives);
+  });
+
+  testWidgets('a tap on a burger in front of Alvie shoots it', (tester) async {
+    final game = await playing(tester);
+    final r = game.debugAlvieRect;
+    final pets = game.alviePetsThisRun;
+    final b = game.debugPlace(TargetKind.classic, r.center);
+    tap(game, r.center);
+    expect(b.dead, isTrue);
+    expect(game.alviePetsThisRun, pets);
+    cool(game);
+    game.targets.clear();
+    tap(game, r.center); // empty: that's a pet
+    expect(game.alviePetsThisRun, pets + 1);
+  });
+
+  testWidgets('with ranch on the lens, a swipe across a burger never shoots', (
+    tester,
+  ) async {
+    final game = await playing(tester);
+    game.ranchGlobs.add(RanchGlob(195, 300, 160));
+    final b = game.debugPlace(TargetKind.classic, const Offset(195, 420));
+    game.pointerDown(Offset(b.x - 40, b.y), pointer: 1);
+    for (var i = 0; i < 8; i++) {
+      game.pointerMove(
+        Offset(b.x - 40 + i * 10, b.y),
+        const Offset(10, 0),
+        pointer: 1,
+      );
+    }
+    game.pointerUp(Offset(b.x + 40, b.y), pointer: 1);
+    expect(b.dead, isFalse);
+    // A quick, still tap there does shoot.
+    tap(game, Offset(b.x, b.y));
+    expect(b.dead, isTrue);
+  });
+
+  testWidgets('a fast weapon on a boss flashes it at most 3 times a second', (
+    tester,
+  ) async {
+    final game = await playing(tester);
+    game.data.addGold(999);
+    game.data.purchase(Weapon.mustardRepeater);
+    game.weapon = Weapon.mustardRepeater;
+    final boss = game.debugPlace(TargetKind.customer, const Offset(195, 400));
+    var starts = 0;
+    var prev = 0.0;
+    var shots = 0;
+    for (var i = 0; i < 60; i++) {
+      // 30 frames a second for 2 s, a tap every frame.
+      final before = game.lastShotTime;
+      tap(game, Offset(boss.x, boss.y));
+      if (game.lastShotTime != before) shots++;
+      if (boss.flash > prev + 0.5) starts++; // a flash began on this shot
+      game.heat = 0;
+      game.update(1 / 30);
+      prev = boss.flash;
+      if (boss.dead) break;
+    }
+    expect(shots, greaterThan(8), reason: 'the weapon must fire fast');
+    expect(starts, lessThanOrEqualTo(7)); // 2 s at <= 3/s (+1 edge)
   });
 }

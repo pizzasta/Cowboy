@@ -2137,6 +2137,7 @@ class YeehawGame extends FlameGame {
 
   int saladsThisWave = 0;
   bool _demoAutoFire = false; // demo mode only (store screenshots)
+  bool _demoFx = false; // demo mode only (photosensitivity QA)
   bool _demoSoak = false; // demo: hands-free full playthrough (QA)
 
   // Test bot skill (average by default).
@@ -2964,6 +2965,23 @@ class YeehawGame extends FlameGame {
         _startIceCreamMachine();
       case 'fever':
         _startFever();
+      case 'fx':
+        // Photosensitivity worst case (QA only): ?weapon=<id> fired as fast
+        // as it allows into a crowd of Double Bacons, which explode;
+        // &fever=1 adds the Fever Dream, &boss=1 the Angry Customer.
+        final q = Uri.base.queryParameters;
+        final wpn = Weapon.values.firstWhere(
+          (x) => x.name == q['weapon'],
+          orElse: () => Weapon.rustySixShooter,
+        );
+        data.addGold(999);
+        data.purchase(wpn);
+        weapon = wpn;
+        _beginWave(6);
+        intercom.value = null;
+        _demoFx = true;
+        if (q['fever'] == '1') _startFever();
+        if (q['boss'] == '1') _spawnCustomer();
       case 'hats':
         data.unlockHat(Hat.paperCrown);
         data.equipHat(Hat.paperCrown);
@@ -4527,6 +4545,18 @@ class YeehawGame extends FlameGame {
         _spawn(TargetKind.classic);
       }
     }
+    if (_demoFx) {
+      lives = math.max(lives, 3);
+      heat = 0;
+      if (clogged) _unclog();
+      final live = targets.where((t) => !t.dead && _isBurgerish(t)).toList();
+      if (live.length < 6) {
+        _spawn(
+          live.length.isEven ? TargetKind.doubleBacon : TargetKind.classic,
+        );
+      }
+      if (live.isNotEmpty) _fire(Offset(live.first.x, live.first.y));
+    }
     if (_demoHuman) _updateHumanBot();
     if (_demoSoak) {
       if (clogged && realTime - _lastHazard > 1.5) _unclog();
@@ -6080,7 +6110,7 @@ class YeehawGame extends FlameGame {
     t.lookAsset = TargetSprites.of(t.kind).assetFor(TargetLook.damaged);
     _applyLook(t);
     t.freeze = 0.04; // hit-stop
-    t.flash = _hitFlash;
+    _flashTarget(t);
     t.progress = math.max(0, t.progress - weapon.knockback);
     if (t.motion == Motion.lob) t.vy -= weapon.knockback * 3000;
     for (var i = 0; i < 12 && debris.length < _debrisBudget; i++) {
@@ -6256,7 +6286,11 @@ class YeehawGame extends FlameGame {
         _activePointer = pointer;
       }
     }
-    if (_alvieRect.contains(p) && _canPetAlvie) {
+    // Burgers finish their run beside Patty, right by Alvie: a tap on one
+    // shoots it; only a tap on Alvie himself pets him.
+    if (_alvieRect.contains(p) &&
+        _canPetAlvie &&
+        (!_inRun || _targetAt(p) == null)) {
       _petAlvie();
       return;
     }
@@ -6915,16 +6949,20 @@ class YeehawGame extends FlameGame {
       );
     }
     if (weapon == Weapon.goldenSpatula) {
-      // Cast-iron CLANG: the burger is sent flying backward in a burst of toppings.
-      popups.add(
-        _obtainPopup(
-          'CLANG!',
-          p.dx,
-          p.dy - 40,
-          color: const Color(0xFFE0E6F5),
-          size: 36,
-        ),
-      );
+      // Cast-iron CLANG: the burger is sent flying backward in a burst of
+      // toppings. The big pale word doesn't stack faster than flashes may.
+      if (realTime - _lastClangAt >= Tuning.minScreenFlashGap) {
+        _lastClangAt = realTime;
+        popups.add(
+          _obtainPopup(
+            'CLANG!',
+            p.dx,
+            p.dy - 40,
+            color: const Color(0xFFE0E6F5),
+            size: 36,
+          ),
+        );
+      }
       _toppingBurst(p);
       _shakeLight(9);
       t.flingDir = p.dx < size.x / 2 ? -1 : 1;
@@ -8902,7 +8940,7 @@ class YeehawGame extends FlameGame {
     earnedBy[TargetKind.boss] =
         (earnedBy[TargetKind.boss] ?? 0) +
         5 * multiplier; // counted on the boss line
-    t.flash = _hitFlash;
+    _flashTarget(t);
     t.freeze = 0.04; // hit-stop
     t.progress = math.max(0, t.progress - weapon.knockback * 0.35);
     _toppingBurst(p);
@@ -9217,7 +9255,7 @@ class YeehawGame extends FlameGame {
   /// sting, the same way. She says it; Alvie says the mistake.
   double _customerGrace = 0;
   void _shotCustomer(Target t) {
-    t.flash = _hitFlash;
+    _flashTarget(t);
     if (realTime < _customerGrace) return; // one hat per mistake, not per tap
     _customerGrace = realTime + 1.0;
     final ever = data.save.getInt('yp.customersShot');
@@ -9607,7 +9645,7 @@ class YeehawGame extends FlameGame {
 
   void _tapUnplug(Target plug) {
     plug.tapsTaken += 1;
-    plug.flash = _hitFlash;
+    _flashTarget(plug);
     haptics.tap();
     sound.play(Sfx.spatulaClang, volume: 0.5, rate: 1.5);
     if (plug.tapsTaken < Tuning.unplugTaps) {
@@ -9752,6 +9790,9 @@ class YeehawGame extends FlameGame {
         })
         .catchError((Object _) {}); // no battery info (web/simulator): no buff
   }
+
+  @visibleForTesting
+  Rect get debugAlvieRect => _alvieRect;
 
   Rect get _alvieRect {
     final alvie = art['sidekick_alvie'];
@@ -9925,6 +9966,17 @@ class YeehawGame extends FlameGame {
 
   /// White hit-flash strength (softer with Reduced Flashing on).
   double get _hitFlash => data.reducedFlashing ? 0.3 : 1;
+
+  /// A target's white hit-flash may start at most once per
+  /// [Tuning.minScreenFlashGap]: a fast weapon on a big target (the
+  /// Spatula on the Angry Customer) would otherwise strobe a large area.
+  void _flashTarget(Target t) {
+    if (realTime - t.lastFlashAt < Tuning.minScreenFlashGap) return;
+    t.lastFlashAt = realTime;
+    t.flash = _hitFlash;
+  }
+
+  double _lastClangAt = -100;
 
   /// Full-screen flashes (the red hurt vignette, the white boss-kill
   /// flash) may rise at most once per [Tuning.minScreenFlashGap]: a burst
