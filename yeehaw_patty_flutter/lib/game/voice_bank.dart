@@ -56,6 +56,10 @@ const Map<String, List<String>> voiceLines = {
     'vo_alvie_corporate_will_hear_about_8dd5',
     'vo_alvie_corporate_will_hear_about_8dd5_late',
   ],
+  'alvie|did you see that? because i did not.': [
+    'vo_alvie_did_you_see_that_86da',
+    'vo_alvie_did_you_see_that_86da_late',
+  ],
   'alvie|do not eat anything that glows.': [
     'vo_alvie_do_not_eat_anything_23e3',
   ],
@@ -82,6 +86,10 @@ const Map<String, List<String>> voiceLines = {
   'alvie|even the aliens want a refund.': [
     'vo_alvie_even_the_aliens_want_9fbd',
     'vo_alvie_even_the_aliens_want_9fbd_late',
+  ],
+  'alvie|eyes on the burgers, cowgirl.': [
+    'vo_alvie_eyes_on_the_burgers_4e1d',
+    'vo_alvie_eyes_on_the_burgers_4e1d_late',
   ],
   'alvie|finally, something works.': [
     'vo_alvie_finally_something_works_3998',
@@ -156,6 +164,10 @@ const Map<String, List<String>> voiceLines = {
     'vo_alvie_im_not_filing_that_176b',
     'vo_alvie_im_not_filing_that_176b_late',
   ],
+  'alvie|i\'m not putting that in the report either.': [
+    'vo_alvie_im_not_putting_that_e1be',
+    'vo_alvie_im_not_putting_that_e1be_late',
+  ],
   'alvie|i\'m not saying i\'d miss you.': [
     'vo_alvie_im_not_saying_id_4429',
     'vo_alvie_im_not_saying_id_4429_late',
@@ -200,6 +212,10 @@ const Map<String, List<String>> voiceLines = {
     'vo_alvie_no_refunds_i_checked_5dfe_late',
   ],
   'alvie|no.': ['vo_alvie_no_5ad0'],
+  'alvie|nope. not today.': [
+    'vo_alvie_nope_not_today_39b6',
+    'vo_alvie_nope_not_today_39b6_late',
+  ],
   'alvie|not one hat lost. don\'t jinx it.': ['vo_alvie_not_one_hat_lost_0b21'],
   'alvie|not one hat. i will allow it.': ['vo_alvie_not_one_hat_i_56ca'],
   'alvie|oh good. the aliens are back.': ['vo_alvie_oh_good_the_aliens_1bcb'],
@@ -621,6 +637,8 @@ const Map<String, int> voiceClipMs = {
   'vo_alvie_corporate_is_watching_keep_b7b2_late': 2011,
   'vo_alvie_corporate_will_hear_about_8dd5': 1646,
   'vo_alvie_corporate_will_hear_about_8dd5_late': 1724,
+  'vo_alvie_did_you_see_that_86da': 1829,
+  'vo_alvie_did_you_see_that_86da_late': 2142,
   'vo_alvie_do_not_eat_anything_23e3': 1776,
   'vo_alvie_dont_ask_for_a_6e1e': 1228,
   'vo_alvie_dont_ask_for_a_6e1e_late': 1332,
@@ -634,6 +652,8 @@ const Map<String, int> voiceClipMs = {
   'vo_alvie_employee_of_the_month_9699_late': 2168,
   'vo_alvie_even_the_aliens_want_9fbd': 1829,
   'vo_alvie_even_the_aliens_want_9fbd_late': 1933,
+  'vo_alvie_eyes_on_the_burgers_4e1d': 1776,
+  'vo_alvie_eyes_on_the_burgers_4e1d_late': 1802,
   'vo_alvie_finally_back_to_work_964a': 1463,
   'vo_alvie_finally_back_to_work_964a_late': 1724,
   'vo_alvie_finally_something_works_3998': 2142,
@@ -672,6 +692,8 @@ const Map<String, int> voiceClipMs = {
   'vo_alvie_im_not_even_gonna_3976': 1985,
   'vo_alvie_im_not_filing_that_176b': 1411,
   'vo_alvie_im_not_filing_that_176b_late': 1620,
+  'vo_alvie_im_not_putting_that_e1be': 1776,
+  'vo_alvie_im_not_putting_that_e1be_late': 2038,
   'vo_alvie_im_not_saying_id_4429': 1515,
   'vo_alvie_im_not_saying_id_4429_late': 1358,
   'vo_alvie_im_on_your_side_a2f3': 2273,
@@ -695,6 +717,8 @@ const Map<String, int> voiceClipMs = {
   'vo_alvie_no_5ad0': 575,
   'vo_alvie_no_refunds_i_checked_5dfe': 1933,
   'vo_alvie_no_refunds_i_checked_5dfe_late': 2011,
+  'vo_alvie_nope_not_today_39b6': 1384,
+  'vo_alvie_nope_not_today_39b6_late': 1332,
   'vo_alvie_not_one_hat_i_56ca': 2011,
   'vo_alvie_not_one_hat_lost_0b21': 2299,
   'vo_alvie_oh_good_the_aliens_1bcb': 2247,

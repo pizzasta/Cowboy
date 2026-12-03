@@ -276,6 +276,9 @@ def main():
                          'real recording with tool/audio/process_voice.py)')
     ap.add_argument('--preview', help='render casting samples here instead')
     ap.add_argument('--no-check', action='store_true')
+    ap.add_argument('--only-missing', action='store_true',
+                    help='keep every vo_ file that already exists and only '
+                         'synthesize lines that have none (new dialogue)')
     ap.add_argument('--index', help='write the web playtest voice page index '
                     '(JSON) here, from the bank and --preview samples')
     args = ap.parse_args()
@@ -291,9 +294,22 @@ def main():
         return preview(args.models, Path(args.preview), check)
 
     lines = json.loads(LINES.read_text())
-    for old in AUDIO.glob('vo_*.mp3'):
-        old.unlink()
+    keep = args.only_missing
+    if not keep:
+        for old in AUDIO.glob('vo_*.mp3'):
+            old.unlink()
     bank, clips, report = {}, {}, []
+
+    def make(cfg, say, name):
+        out = AUDIO / f'{name}.mp3'
+        if keep and out.exists():
+            clips[name] = duration_ms(out)
+            return
+        ms, s = render_line(args.models, cfg, say, out, check)
+        clips[name] = ms
+        report.append((s, name, say))
+        print(f'  new: {name}', file=sys.stderr)
+
     for i, line in enumerate(lines):
         who, text = line['speaker'], line['text']
         say = spoken(who, text)
@@ -304,18 +320,13 @@ def main():
         files = []
         for late in lates:
             name = base + ('_late' if late else '')
-            ms, s = render_line(args.models, take(CAST[who], late), say,
-                                AUDIO / f'{name}.mp3', check)
+            make(take(CAST[who], late), say, name)
             files.append(name)
-            clips[name] = ms
-            report.append((s, name, say))
         key = f"{who}|{' '.join(text.strip().lower().split())}"
         bank[key] = files
         print(f'[{i + 1}/{len(lines)}] {who}: {text}', file=sys.stderr)
     for name, (who, _, say) in SHOUTS.items():
-        ms, s = render_line(args.models, CAST[who], say, AUDIO / f'{name}.mp3', check)
-        clips[name] = ms
-        report.append((s, name, say))
+        make(CAST[who], say, name)
     gib, squeaks = [], []
     rng = random.Random(7)
     for kind, texts, rate, out_list in (
@@ -323,13 +334,16 @@ def main():
     ):
         for j, t in enumerate(texts):
             name = f'vo_alien_{kind}_{j + 1:02d}'
+            out_list.append(name)
+            if keep and (AUDIO / f'{name}.mp3').exists():
+                clips[name] = duration_ms(AUDIO / f'{name}.mp3')
+                continue
             cfg = dict(CAST['patty'], length=0.8, noise=0.9)
             wavb = synth(args.models, cfg, t)
             clips[name] = encode(
                 wavb, AUDIO / f'{name}.mp3',
                 rate=rate * rng.uniform(0.95, 1.08),
                 extra='vibrato=f=11:d=0.25,volume=0.8')
-            out_list.append(name)
     write_bank(bank, clips, gib, squeaks)
     report.sort()
     print('lowest recognizer scores:', file=sys.stderr)

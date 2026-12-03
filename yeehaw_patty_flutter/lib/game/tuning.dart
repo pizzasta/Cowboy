@@ -55,6 +55,14 @@ class Tuning {
   /// The After-Hours Special: the last fair wave, after closing time. A new
   /// look (the fair by its own neon, glowing burgers) and nothing else.
   static const int afterHoursWave = 9;
+
+  /// The living background: the chance a wave gets a rare sight, and how
+  /// many different sights earn BACKGROUND CHECK.
+  static const double sightChancePerWave = 0.35;
+
+  /// How far (px) the painting leans toward your aim.
+  static const double parallaxPx = 6;
+  static const int sightsForBadge = 4;
   static const double afterHoursDim = 0.24;
 
   /// High Visibility: how much further the scenery sits back.

@@ -24,6 +24,7 @@ import 'components/effects.dart';
 import 'components/game_text.dart';
 import 'targets.dart';
 import 'alien_scenes.dart';
+import 'ambience.dart';
 import 'alvie_dialogue.dart';
 import 'banter.dart';
 import 'daily_special.dart';
@@ -467,6 +468,18 @@ class YeehawGame extends FlameGame {
 
   /// Alvie, Patty and Linda take turns: one line at a time (banter.dart).
   final Banter banter = Banter();
+
+  /// The world going on behind the fight (see Ambience).
+  late final Ambience ambience = Ambience()..onSightSeen = _sightSeen;
+
+  /// Where the camera leans (-1 left .. 1 right), following your aim.
+  double _parallax = 0;
+
+  /// Seconds until this wave's rare sight (null: none this wave).
+  double? _sightIn;
+
+  /// The background's own dice, so it never shifts the fight's.
+  final math.Random _sceneryRng = math.Random();
 
   /// Everyone's voice, one at a time (see VoiceDirector).
   late VoiceDirector voice = VoiceDirector(sound);
@@ -2476,6 +2489,30 @@ class YeehawGame extends FlameGame {
         _demoSoak = true;
         Future<void>.delayed(const Duration(seconds: 3), _demoWreckStep);
         return;
+      case 'sight_desert':
+      case 'sight_gas':
+      case 'sight_fair':
+        // Living scenery: a quiet wave in each location with one of its rare
+        // sights crossing a few seconds in (?n=2 for the next one along).
+        startRun();
+        _beginWave(switch (demo) {
+          'sight_gas' => 4,
+          'sight_fair' => 7,
+          _ => 2,
+        });
+        intercom.value = null;
+        banners.clear();
+        _demoSoak = true;
+        _demoAutoFire = true;
+        _sightIn = 3;
+        final skip = int.tryParse(Uri.base.queryParameters['n'] ?? '') ?? 1;
+        if (skip > 1) {
+          final first = Sight.values.firstWhere(
+            (s) => s.location == propField.location,
+          );
+          data.save.discover('sight.${first.name}');
+        }
+        return;
       case 'ufo':
       case 'ufo_linda':
       case 'vending':
@@ -3586,6 +3623,16 @@ class YeehawGame extends FlameGame {
         ? rand(6, 16)
         : null;
     _queueWaveBanter(n);
+    // Now and then, for whoever looks up: a rare sight (never on the first
+    // wave or a boss wave, and never in the bot's runs).
+    _sightIn =
+        !_botHarness &&
+            n >= 2 &&
+            n < finalWave &&
+            !_bossWave &&
+            _sceneryRng.nextDouble() < Tuning.sightChancePerWave
+        ? 5 + _sceneryRng.nextDouble() * 9
+        : null;
     final line = storyLines[n];
     if (line != null) {
       intercom.value = line;
@@ -4100,6 +4147,7 @@ class YeehawGame extends FlameGame {
     _updateAliens(dt);
     _updateStory(dt);
     _updateVoices(dt);
+    _updateAmbience(dt);
     _updateVending(dt);
 
     for (final d in dust) {
@@ -7474,6 +7522,57 @@ class YeehawGame extends FlameGame {
     });
   }
 
+  /// The background lives on: clouds, traffic, a lean toward your aim.
+  void _updateAmbience(double dt) {
+    ambience.enter(propField.location, afterHours: afterHours);
+    ambience.update(dt, motion: MotionPrefs.scale);
+    final w = size.x;
+    final aim = _inRun && realTime - lastShotTime < 3 && w > 0
+        ? ((_lastShotX / w) * 2 - 1).clamp(-1.0, 1.0)
+        : math.sin(realTime * 0.12) * 0.35;
+    _parallax += (aim - _parallax) * math.min(1.0, dt * 1.6);
+    final due = _sightIn;
+    if (due == null || state != GameState.playing) return;
+    _sightIn = due - dt;
+    if (_sightIn! > 0) return;
+    final calm =
+        !_isBossOnScreen &&
+        !_hazardActive &&
+        !isFever &&
+        alienScene == null &&
+        _ufo == null &&
+        wavePart == WavePart.regular;
+    if (!calm) {
+      _sightIn = 3; // wait for a quiet moment
+      return;
+    }
+    _sightIn = null;
+    final found = data.save.handbookDiscoveries;
+    ambience.sendSight(
+      seen: {
+        for (final s in Sight.values)
+          if (found.contains('sight.${s.name}')) s,
+      },
+    );
+  }
+
+  /// Somebody looked up at the right moment.
+  void _sightSeen(Sight s) {
+    if (data.save.discover('sight.${s.name}')) {
+      final found = data.save.handbookDiscoveries
+          .where((e) => e.startsWith('sight.'))
+          .length;
+      if (found >= Tuning.sightsForBadge) {
+        _lindaFound(
+          'event.background_check',
+          'BACKGROUND CHECK',
+          'You spotted $found rare sights. You notice things.',
+        );
+      }
+    }
+    alvieSay(AlvieMoment.sighting);
+  }
+
   void _pattyLine(String text, double seconds) {
     pattySays = text;
     _pattyLineT = seconds;
@@ -9733,17 +9832,37 @@ class YeehawGame extends FlameGame {
       canvas.translate(-_killCamAt.dx, -_killCamAt.dy);
     }
 
-    _drawImage(canvas, art[_backdropFor(propField.location)], _bgRect);
+    // Depth: the painting leans a little toward your aim and the sky half
+    // as much (Reduced Motion keeps it all but still).
+    final lean = _parallax * MotionPrefs.scale * Tuning.parallaxPx;
+    final grow = _bgRect.width > 0
+        ? (_bgRect.width + Tuning.parallaxPx * 2) / _bgRect.width
+        : 1.0;
+    Rect layer(double depth) => Rect.fromCenter(
+      center: _bgRect.center - Offset(lean * depth, 0),
+      width: _bgRect.width * grow,
+      height: _bgRect.height * grow,
+    );
+    final scene = layer(1);
+    _drawImage(canvas, art[_backdropFor(propField.location)], scene);
     if (_bgFade > 0.01 && _prevBackdrop != null) {
       _drawImage(
         canvas,
         art[_prevBackdrop!],
-        _bgRect,
+        scene,
         opacity: easeInOutCubic(_bgFade),
       );
     }
+    if (feverBg < 0.3 && _bgFade < 0.5) {
+      ambience.renderSky(
+        canvas,
+        layer(0.5),
+        (n) => art.hasCustom(n) ? art[n] : null,
+      );
+      ambience.renderScene(canvas, scene);
+    }
     if (feverBg > 0.01) {
-      _drawImage(canvas, art['bg_fever'], _bgRect, opacity: feverBg);
+      _drawImage(canvas, art['bg_fever'], scene, opacity: feverBg);
     }
     // Busy backdrops sit back a little so burgers read against them. Only
     // the painting dims: targets, Patty and the HUD stay at full strength.
@@ -9761,6 +9880,13 @@ class YeehawGame extends FlameGame {
       canvas.drawRect(_bgRect, Paint()..color = Color.fromRGBO(12, 6, 2, dim));
     }
     _drawSky(canvas);
+    if (feverBg < 0.3 && _bgFade < 0.5) {
+      ambience.renderLights(
+        canvas,
+        scene,
+        reducedFlashing: data.reducedFlashing,
+      );
+    }
     _drawLinda(canvas);
     _drawRare(canvas);
     _drawAliens(canvas);

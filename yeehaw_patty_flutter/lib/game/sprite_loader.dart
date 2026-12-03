@@ -111,6 +111,10 @@ class GameArt {
     'bg_fair_night',
     'glow_burger',
     'glow_salad',
+    // The living background: soft cloud sprites (see Ambience).
+    'amb_cloud_1',
+    'amb_cloud_2',
+    'amb_cloud_3',
     // Optional animation frames (used automatically when present)
     'patty_idle_blink',
     'sidekick_alvie_blink',
@@ -198,6 +202,7 @@ class GameArt {
         name.startsWith('encounter_') ||
         name.startsWith('story_') ||
         name.startsWith('glow_') ||
+        name.startsWith('amb_') ||
         name == 'bg_fair_night' ||
         name == 'bg_county_fair') {
       _images.remove(name);
