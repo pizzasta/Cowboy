@@ -94,4 +94,12 @@ void main() {
       }
     }
   });
+
+  test('every location has a quiet, small, looping ambience bed', () {
+    for (final n in ['desert', 'gas', 'fair', 'night']) {
+      final f = File('assets/audio/amb_$n.mp3');
+      expect(f.existsSync(), isTrue, reason: n);
+      expect(f.lengthSync(), lessThan(200 * 1024), reason: n);
+    }
+  });
 }

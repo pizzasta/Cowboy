@@ -64,6 +64,9 @@ class Tuning {
   static const double alvieUnimpressedSeconds = 2.2;
   static const double alvieSlowBlinkSeconds = 1.6;
 
+  /// How far left/right sounds pan with where they happen (0..1).
+  static const double panWidth = 0.55;
+
   /// Most pieces of rubble on the ground at once.
   static const int rubbleMax = 40;
 

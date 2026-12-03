@@ -18,6 +18,8 @@ import 'package:yeehaw_patty/ui/settings_overlay.dart';
 import 'package:yeehaw_patty/ui/shift_modifiers_overlay.dart';
 import 'package:yeehaw_patty/ui/stats_overlay.dart';
 import 'package:yeehaw_patty/ui/title_overlay.dart';
+import 'package:yeehaw_patty/ui/loading_screen.dart';
+import 'package:yeehaw_patty/ui/unlock_reveal.dart';
 import 'package:yeehaw_patty/ui/weapon_shop_overlay.dart';
 
 void main() {
@@ -60,6 +62,10 @@ void main() {
     'daily': (g) => DailySpecialOverlay(game: g),
     'secret': (g) => SecretMenuOverlay(game: g),
     'modifiers': (g) => ShiftModifiersOverlay(game: g),
+    // The longest tagline in the shop.
+    'weapon reveal': (g) =>
+        WeaponReveal(weapon: Weapon.goldenSpatula, onClose: () {}),
+    'loading': (g) => const LoadingScreen(),
   };
 
   for (final screen in screens.entries) {

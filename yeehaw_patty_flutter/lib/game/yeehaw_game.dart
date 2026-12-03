@@ -5320,9 +5320,14 @@ class YeehawGame extends FlameGame {
 
     switch (prop.kind) {
       case PropKind.vehicle:
-        sound.play(Sfx.metalHit, rate: rand(0.9, 1.1));
+        sound.play(Sfx.metalHit, pan: _pan(p.dx), rate: rand(0.9, 1.1));
         if (_rng.nextDouble() < 0.3) {
-          sound.play(Sfx.carHorn, volume: 0.6, rate: rand(0.9, 1.1));
+          sound.play(
+            Sfx.carHorn,
+            pan: _pan(p.dx),
+            volume: 0.6,
+            rate: rand(0.9, 1.1),
+          );
         }
         fly(
           'fx_foil',
@@ -5333,6 +5338,7 @@ class YeehawGame extends FlameGame {
         if (prop.hp == prop.kind.hp - 1) {
           sound.play(
             Sfx.glassBreak,
+            pan: _pan(p.dx),
             volume: 0.6,
           ); // the first hit takes a window
           _spray(
@@ -5346,7 +5352,7 @@ class YeehawGame extends FlameGame {
           );
         }
       case PropKind.window:
-        sound.play(Sfx.glassBreak, volume: 0.8);
+        sound.play(Sfx.glassBreak, pan: _pan(p.dx), volume: 0.8);
         _spray(
           'soft_dot',
           p,
@@ -5358,10 +5364,10 @@ class YeehawGame extends FlameGame {
         );
         fly('fx_twig', 4, w * 0.05);
       case PropKind.sign:
-        sound.play(Sfx.woodBreak);
+        sound.play(Sfx.woodBreak, pan: _pan(p.dx));
         fly('fx_twig', 8, w * 0.06);
       case PropKind.cactus:
-        sound.play(Sfx.propHit);
+        sound.play(Sfx.propHit, pan: _pan(p.dx));
         _spray(
           'soft_dot',
           p,
@@ -5381,7 +5387,7 @@ class YeehawGame extends FlameGame {
           tint: const Color(0xFFDDE8B0),
         ); // spines
       case PropKind.barrel:
-        sound.play(Sfx.woodBreak, volume: 0.6, rate: 1.3);
+        sound.play(Sfx.woodBreak, pan: _pan(p.dx), volume: 0.6, rate: 1.3);
         _spray(
           'soft_dot',
           p,
@@ -5392,7 +5398,7 @@ class YeehawGame extends FlameGame {
           tint: const Color(0xFFB3160F),
         ); // it leaks
       case PropKind.tumbleweed:
-        sound.play(Sfx.twigSnap);
+        sound.play(Sfx.twigSnap, pan: _pan(p.dx));
         fly('fx_twig', 10, w * 0.05);
     }
     if (!chain) _weaponMark(prop, p);
@@ -5426,7 +5432,7 @@ class YeehawGame extends FlameGame {
     }
     switch (prop.kind) {
       case PropKind.vehicle:
-        sound.play(Sfx.thud, rate: 0.7);
+        sound.play(Sfx.thud, pan: _pan(p.dx), rate: 0.7);
         _shakeLight(6);
         fly(
           'fx_foil',
@@ -5446,7 +5452,7 @@ class YeehawGame extends FlameGame {
           tint: const Color(0xFF55504A),
         ); // smoke
       case PropKind.window:
-        sound.play(Sfx.woodBreak, rate: 0.8);
+        sound.play(Sfx.woodBreak, pan: _pan(p.dx), rate: 0.8);
         fly('fx_twig', 12, w * 0.07, lo: 200, hi: 560); // planks everywhere
         _spray(
           'soft_dot',
@@ -5505,13 +5511,13 @@ class YeehawGame extends FlameGame {
         ),
       );
     }
-    sound.play(Sfx.coin);
+    sound.play(Sfx.coin, pan: _pan(p.dx));
     final found = propField.rollCollectible(
       prop,
       data.save.handbookDiscoveries.toSet(),
     );
     if (found != null && data.save.discover(found.saveId)) {
-      sound.play(Sfx.tipJar);
+      sound.play(Sfx.tipJar, pan: _pan(p.dx));
       haptics.success();
       _announce('COLLECTIBLE FOUND!', found.title, news: true);
     }
@@ -5523,6 +5529,11 @@ class YeehawGame extends FlameGame {
     if (!chain) _propReaction();
     if (prop.kind.explodes) _propBlast(prop);
   }
+
+  /// Where a sound sits left-to-right: gentle, so nothing leaves one ear.
+  double _pan(double x) => size.x > 0
+      ? ((x / size.x) * 2 - 1).clamp(-1.0, 1.0) * Tuning.panWidth
+      : 0;
 
   /// Each weapon marks the scenery its own way: the six-shooter leaves a
   /// hole (see PropField.hit), the cannon a fat ketchup splat, the repeater
@@ -6726,13 +6737,18 @@ class YeehawGame extends FlameGame {
     // Each target breaks in its own way.
     switch (t.kind) {
       case TargetKind.curlyFry:
-        sound.play(Sfx.crunch, rate: rand(0.9, 1.1));
+        sound.play(Sfx.crunch, rate: rand(0.9, 1.1), pan: _pan(t.x));
       case TargetKind.tumbleweed:
-        sound.play(Sfx.twigSnap, rate: rand(0.9, 1.1));
+        sound.play(Sfx.twigSnap, rate: rand(0.9, 1.1), pan: _pan(t.x));
       case TargetKind.ghostPepper:
-        sound.play(Sfx.sizzle);
+        sound.play(Sfx.sizzle, pan: _pan(t.x));
       default:
-        sound.play(Sfx.burgerSplat, volume: 0.9, rate: rand(0.92, 1.08));
+        sound.play(
+          Sfx.burgerSplat,
+          volume: 0.9,
+          rate: rand(0.92, 1.08),
+          pan: _pan(t.x),
+        );
     }
     haptics.splat();
     if (label != null) {
@@ -7699,6 +7715,15 @@ class YeehawGame extends FlameGame {
   void _updateAmbience(double dt) {
     ambience.enter(propField.location, afterHours: afterHours);
     ambience.update(dt, motion: MotionPrefs.scale);
+    sound.setAmbience(
+      afterHours
+          ? 'amb_night'
+          : switch (propField.location) {
+              Location.fastFoodRestaurant => 'amb_desert',
+              Location.gasStation => 'amb_gas',
+              Location.countyFair => 'amb_fair',
+            },
+    );
     lights.update(dt);
     final w = size.x;
     final aim = _inRun && realTime - lastShotTime < 3 && w > 0
