@@ -156,7 +156,7 @@ from Chrome's harmless "vibrate before first tap" notice.
 
 ## Playtest previews
 
-On the web playtest, `?demo=` opens each new scene directly:
+On the web playtest, `?encounter=` opens each new scene directly:
 
 - `sight_desert`, `sight_gas`, `sight_fair`: a calm wave with a rare sight
   crossing a few seconds in (`&n=2` for the second sight of that location).
