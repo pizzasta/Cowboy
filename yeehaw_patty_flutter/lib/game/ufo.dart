@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui';
 
 /// How a UFO abduction plays out.
 enum UfoVariant {
@@ -173,4 +174,57 @@ class UfoEncounter {
     if (r < 0.24) return UfoVariant.escapes;
     return UfoVariant.abduct;
   }
+}
+
+/// A plain code-drawn saucer, centred on the origin and [w] x [h], for when
+/// the encounter_ufo artwork is missing or fails to load.
+void drawFallbackSaucer(Canvas canvas, double w, double h) {
+  // Glass dome.
+  canvas.drawOval(
+    Rect.fromCenter(
+      center: Offset(0, -h * 0.12),
+      width: w * 0.42,
+      height: h * 0.62,
+    ),
+    Paint()..color = const Color(0xFFA9E8F2),
+  );
+  canvas.drawOval(
+    Rect.fromCenter(
+      center: Offset(-w * 0.06, -h * 0.24),
+      width: w * 0.1,
+      height: h * 0.14,
+    ),
+    Paint()..color = const Color(0xCCFFFFFF),
+  );
+  // Hull, with a darker underside and an outline.
+  final hull = Rect.fromCenter(
+    center: Offset(0, h * 0.1),
+    width: w,
+    height: h * 0.46,
+  );
+  canvas.drawOval(hull, Paint()..color = const Color(0xFF8E97A3));
+  canvas.drawOval(
+    Rect.fromCenter(
+      center: Offset(0, h * 0.18),
+      width: w * 0.82,
+      height: h * 0.26,
+    ),
+    Paint()..color = const Color(0xFF5D6570),
+  );
+  canvas.drawOval(
+    hull,
+    Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = math.max(1.5, w * 0.012)
+      ..color = const Color(0xFF2B2F36),
+  );
+  // Hatch, where the beam comes out.
+  canvas.drawOval(
+    Rect.fromCenter(
+      center: Offset(0, h * 0.3),
+      width: w * 0.2,
+      height: h * 0.1,
+    ),
+    Paint()..color = const Color(0xFF3B8F3B),
+  );
 }

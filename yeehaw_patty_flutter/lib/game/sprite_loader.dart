@@ -164,6 +164,8 @@ class GameArt {
   }
 
   Future<void> _loadOne(Images images, Set<String> bundled, String name) async {
+    // A reload starts fresh: nothing is "custom" until it loads again.
+    _custom.remove(name);
     String? found;
     for (final ext in const ['png', 'jpg', 'jpeg', 'webp']) {
       if (bundled.contains('assets/images/$name.$ext')) {
@@ -187,6 +189,7 @@ class GameArt {
         name == 'bg_gas_station' ||
         name.startsWith('encounter_') ||
         name == 'bg_county_fair') {
+      _images.remove(name);
       return; // optional art has no placeholder
     }
     _images[name] = await Placeholders.draw(name);

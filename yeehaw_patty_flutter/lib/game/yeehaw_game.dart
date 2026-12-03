@@ -37,6 +37,7 @@ import 'sprite_loader.dart';
 import 'tiny_aliens.dart';
 import 'tuning.dart';
 import 'ufo.dart';
+import 'ufo_linda_demo.dart';
 
 enum WavePart { regular, bossWarning, managersSpecial, angryCustomer, cleared }
 
@@ -477,14 +478,126 @@ class YeehawGame extends FlameGame {
       _ufo != null ||
       aliens != null;
 
+  /// The "UFO takes Linda" QA scene, when it's running.
+  UfoLindaDemo? _ufoDemo;
+  @visibleForTesting
+  UfoLindaDemo? get ufoDemo => _ufoDemo;
+
+  /// Tests only: start the scripted "UFO takes Linda" scene in this run.
+  @visibleForTesting
+  void debugStartUfoLindaDemo() => _ufoDemo = UfoLindaDemo();
+
+  /// Puts Linda where the UFO can take her: on screen, on a regular visit
+  /// (never the opening cameo), and not already abducted this run.
+  void _stageLindaForUfo() {
+    if (!linda.visible) {
+      linda.wait = 0;
+      linda.update(0.01, allowed: true, screenWidth: size.x);
+    }
+    linda.isCameo = false;
+    linda.x = linda.x.clamp(size.x * 0.2, size.x * 0.8);
+    _lindaUfoThisRun = false;
+  }
+
+  void _updateUfoLindaDemo(double dt) {
+    final d = _ufoDemo;
+    if (d == null || d.finished || !_inAction || !hasLayout) return;
+    d.t += dt;
+    void step(UfoDemoPhase next, String what) {
+      d.phase = next;
+      d.note(what);
+      debugPrint('ufo_linda: ${d.log.last}');
+    }
+
+    switch (d.phase) {
+      case UfoDemoPhase.staging:
+        // Replace the opening corner cameo (the UFO never takes a cameo)
+        // with a regular visit: she strolls in from the left, slowly.
+        linda.leave();
+        _stageLindaForUfo();
+        linda
+          ..x = size.x * 0.30
+          ..dir = 1
+          ..mode = LindaMode.walk
+          ..speed = 0.55;
+        step(UfoDemoPhase.stroll, 'Linda strolls in');
+      case UfoDemoPhase.stroll:
+        if (d.t < UfoLindaDemo.complainAt) break;
+        if (!linda.visible) _stageLindaForUfo();
+        linda
+          ..mode = LindaMode.look
+          ..modeT = 8
+          ..line = 'I AM NOT GETTING PAID ENOUGH FOR THIS.'
+          ..lineT = 4;
+        step(UfoDemoPhase.complain, 'Linda complains');
+      case UfoDemoPhase.complain:
+        if (d.t >= UfoLindaDemo.launchAt) {
+          step(UfoDemoPhase.launching, 'launching the UFO');
+        }
+      case UfoDemoPhase.launching:
+        final why = _lindaUfoBlocker;
+        if (why == null && _startUfo(lindaOnly: true)) {
+          _rareKind = 1;
+          d.launchedAt = d.t;
+          step(
+            UfoDemoPhase.abduction,
+            art.hasCustom('encounter_ufo')
+                ? 'UFO launched'
+                : 'UFO launched (encounter_ufo art missing: fallback saucer)',
+          );
+          break;
+        }
+        if (d.waitingOn(why ?? 'the UFO would not start')) {
+          debugPrint('ufo_linda: ${d.log.last}');
+        }
+        if (d.t - UfoLindaDemo.launchAt > UfoLindaDemo.launchGrace) {
+          step(UfoDemoPhase.failed, 'gave up: ${why ?? 'UFO did not start'}');
+          banners.add(
+            GameBanner(
+              'UFO TEST STUCK',
+              subtitle: why ?? 'the UFO did not start',
+              size: 26,
+              duration: 6,
+              band: const Color(0xFF2A1A05),
+            ),
+          );
+          break;
+        }
+        // Put the stage right; the next frame tries again.
+        if (why != 'a UFO is already out') _stageLindaForUfo();
+      case UfoDemoPhase.abduction:
+        if (aliens != null) {
+          step(UfoDemoPhase.aliens, 'tiny aliens are out');
+        } else if (_ufo == null ||
+            d.t - d.launchedAt! > UfoLindaDemo.aliensWithin) {
+          step(UfoDemoPhase.failed, 'the UFO left with no tiny aliens');
+        }
+      case UfoDemoPhase.aliens:
+        if (aliens == null && _ufo == null) {
+          step(UfoDemoPhase.done, 'scene complete');
+        }
+      case UfoDemoPhase.done:
+      case UfoDemoPhase.failed:
+        break;
+    }
+  }
+
+  /// Why the UFO can't take Linda right now, or null if it can.
+  String? get _lindaUfoBlocker {
+    if (!linda.visible) return 'Linda is off screen';
+    if (linda.isCameo) return 'Linda is on her opening cameo';
+    if (_lindaUfoThisRun) return 'the UFO already came for her this run';
+    if (_ufo != null || aliens != null) return 'a UFO is already out';
+    return null;
+  }
+
   bool _startUfo({bool lindaOnly = false}) {
-    if (!art.hasCustom('encounter_ufo')) return false;
     final variant = lindaOnly
         ? UfoVariant.linda
         : UfoEncounter.pick(_rng, lindaVisible: false);
     double stopX;
     if (variant == UfoVariant.linda) {
-      if (!linda.visible || linda.isCameo || _lindaUfoThisRun) return false;
+      if (_lindaUfoBlocker != null) return false;
       stopX = linda.x;
       _lindaUfoGround = _lindaRect.bottom;
       _lindaUfoThisRun = true;
@@ -664,8 +777,9 @@ class YeehawGame extends FlameGame {
 
   /// The saucer's drawn size.
   ({double w, double h}) get _ufoSize {
-    final img = art['encounter_ufo'];
     final w = math.min(size.x * 0.42, 220.0);
+    if (!art.hasCustom('encounter_ufo')) return (w: w, h: w * 0.5);
+    final img = art['encounter_ufo'];
     return (w: w, h: w * img.height / img.width);
   }
 
@@ -693,7 +807,6 @@ class YeehawGame extends FlameGame {
   void _drawUfo(Canvas canvas) {
     final u = _ufo;
     if (u == null) return;
-    final img = art['encounter_ufo'];
     final (:w, :h) = _ufoSize;
     final c = Offset(u.x, u.y);
     if (u.beam > 0.01) {
@@ -759,11 +872,15 @@ class YeehawGame extends FlameGame {
       );
       canvas.rotate(math.sin(tucked * 38) * 0.07 * e);
     }
-    _drawImage(
-      canvas,
-      img,
-      Rect.fromCenter(center: Offset.zero, width: w, height: h),
-    );
+    if (art.hasCustom('encounter_ufo')) {
+      _drawImage(
+        canvas,
+        art['encounter_ufo'],
+        Rect.fromCenter(center: Offset.zero, width: w, height: h),
+      );
+    } else {
+      drawFallbackSaucer(canvas, w, h);
+    }
     // Blinking rim lights.
     if (!data.reducedFlashing) {
       for (var i = 0; i < 5; i++) {
@@ -795,7 +912,8 @@ class YeehawGame extends FlameGame {
             : 0.43),
   );
   void _updateRare(double dt) {
-    if (!_inAction || gameOverCountdown != null || _firstShift) return;
+    if (!_inAction || gameOverCountdown != null) return;
+    // One already under way always plays out, whatever started it.
     if (_rareKind == 1) {
       _updateUfo(dt);
       return;
@@ -808,6 +926,8 @@ class YeehawGame extends FlameGame {
       }
       return;
     }
+    // Run one never starts a new one.
+    if (_firstShift) return;
     _rareWait -= dt;
     if (_rareWait > 0 || wavePart != WavePart.regular) return;
     _rareAge = 0;
@@ -820,6 +940,7 @@ class YeehawGame extends FlameGame {
     if (linda.visible) {
       if (_demoRareKind == null &&
           !_lindaUfoThisRun &&
+          art.hasCustom('encounter_ufo') &&
           _rng.nextDouble() < 0.08 &&
           _startUfo(lindaOnly: true)) {
         _rareKind = 1;
@@ -1051,8 +1172,10 @@ class YeehawGame extends FlameGame {
 
   /// Run one: burgers, one salad and a death receipt. Nothing else yet.
   bool get _firstShift =>
-      _demoFirstShift ||
-      (!data.firstShiftDone && const String.fromEnvironment('YP_DEMO').isEmpty);
+      _demoFirstShift || (!data.firstShiftDone && _demoScene.isEmpty);
+
+  /// The demo/QA scene running, if any (compiled in, or a playtest link).
+  String _demoScene = const String.fromEnvironment('YP_DEMO');
   bool _demoFirstShift = false;
 
   /// Run one gets exactly one salad, delivered on purpose.
@@ -2205,6 +2328,7 @@ class YeehawGame extends FlameGame {
   ///   flutter run --dart-define=YP_DEMO=victory   (or night, gamble, customer, machine, fever, receipt)
   /// Does nothing in normal builds.
   void _runDemo(String demo) {
+    _demoScene = demo;
     data.markIntroSeen();
     data.markTutorialComplete();
     _enter(GameState.title);
@@ -2249,38 +2373,14 @@ class YeehawGame extends FlameGame {
             _spawn(TargetKind.classic);
           }
         } else if (demo == 'ufo_linda') {
-          // Self-contained visual test: Linda strolls in slowly, stops, then
-          // the UFO appears. Leave normal runs' rare-event odds untouched.
+          // Self-contained visual test, played as a fixed script on the game
+          // clock (see _updateUfoLindaDemo). Normal runs' rare-event odds are
+          // untouched.
           _demoSoak = true;
           spawnTimer = 999;
           _rareWait = 999;
           _vendingTokens = 0;
-          // Replace the opening corner cameo (the UFO never takes a cameo)
-          // with a regular visit.
-          linda.leave();
-          linda.wait = 0;
-          linda.update(0.01, allowed: true, screenWidth: size.x);
-          linda
-            ..x = size.x * 0.30
-            ..dir = 1
-            ..mode = LindaMode.walk
-            ..speed = 0.55;
-          Future<void>.delayed(const Duration(seconds: 4), () {
-            if (!isMounted || state != GameState.playing || !linda.visible) {
-              return;
-            }
-            linda
-              ..mode = LindaMode.look
-              ..modeT = 8
-              ..line = 'I AM NOT GETTING PAID ENOUGH FOR THIS.'
-              ..lineT = 4;
-          });
-          Future<void>.delayed(const Duration(seconds: 6), () {
-            if (!isMounted || state != GameState.playing || !linda.visible) {
-              return;
-            }
-            if (_startUfo(lindaOnly: true)) _rareKind = 1;
-          });
+          _ufoDemo = UfoLindaDemo();
         } else {
           _demoAutoFire = true; // show the location with some action
         }
@@ -3769,6 +3869,7 @@ class YeehawGame extends FlameGame {
     dt = dt.clamp(0.0, 1 / 20) * _simSpeed;
     realTime += dt;
     _updateLinda(dt);
+    _updateUfoLindaDemo(dt);
     _updateRare(dt);
     _updateAliens(dt);
     _updateVending(dt);
