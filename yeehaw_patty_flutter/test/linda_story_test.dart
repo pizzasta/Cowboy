@@ -70,6 +70,29 @@ void main() {
     });
   }
 
+  testWidgets('a brand-new player meets Linda when the tutorial ends', (
+    tester,
+  ) async {
+    SoundManager.enabled = false;
+    SharedPreferences.setMockInitialValues({'yp.hasSeenIntro': true});
+    late YeehawGame g;
+    await tester.runAsync(() async {
+      g = YeehawGame(data: await GameData.load());
+      for (final name in const [YeehawGame.ovTitle, YeehawGame.ovReceipt]) {
+        g.overlays.addEntry(name, (_, _) => const SizedBox());
+      }
+      final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
+      await g.art.load(g.images, manifest.listAssets());
+    });
+    g.onGameResize(Vector2(390, 844));
+    g.startRun();
+    expect(g.state, GameState.tutorial);
+    g.debugFinishTutorial();
+    expect(g.wave, 1);
+    expect(g.linda.visible, isTrue);
+    expect(g.linda.isCameo, isTrue);
+  });
+
   testWidgets('the UFO takes Linda completely, flies off, and she returns', (
     tester,
   ) async {
