@@ -16,6 +16,14 @@
 <body><main>
 <h1>Yeehaw Patty playtest</h1>
 <p>Browser test build. The real game ships on the App Store and Google Play.</p>
+<p id="build" style="font:13px/1.4 ui-monospace,monospace;background:#1a110c;border:1px solid #6b4a2e;border-radius:6px;padding:8px 10px;color:#efbf65">Build: loading…</p>
+<script>
+fetch('build_info.json', {cache: 'no-store'}).then(r => r.json()).then(b => {
+  document.getElementById('build').textContent =
+    'Build v' + b.version + ' · ' + b.commit.slice(0, 7) + ' (' + b.branch + ') · ' +
+    b.built + ' · ' + b.voiceClips + ' voice clips';
+}).catch(() => { document.getElementById('build').textContent = 'Build: unknown (no build_info.json)'; });
+</script>
 <a class="main" href="./">PLAY THE NORMAL GAME</a>
 <a class="main" href="declutter.html">LOOK: DECLUTTER BEFORE / AFTER (every wave)</a>
 <a class="main" href="voices.html">LISTEN: VOICE CASTING (Alvie, Patty, Linda, aliens)</a>

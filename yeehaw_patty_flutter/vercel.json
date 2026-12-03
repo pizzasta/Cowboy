@@ -1,6 +1,12 @@
 {
   "framework": null,
   "installCommand": "git clone --depth 1 --branch stable https://github.com/flutter/flutter.git /tmp/yp-flutter && /tmp/yp-flutter/bin/flutter pub get",
-  "buildCommand": "/tmp/yp-flutter/bin/flutter build web --release --no-web-resources-cdn --dart-define=YP_LINDA_PLAYTEST=true",
-  "outputDirectory": "build/web"
+  "buildCommand": "bash tool/vercel_build.sh",
+  "outputDirectory": "build/web",
+  "headers": [
+    {
+      "source": "/(|index.html|playtest.html|declutter.html|voices.html|build_info.json|flutter_bootstrap.js|flutter_service_worker.js|main.dart.js|version.json|assets/AssetManifest.bin.json|assets/FontManifest.json)",
+      "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
+    }
+  ]
 }
