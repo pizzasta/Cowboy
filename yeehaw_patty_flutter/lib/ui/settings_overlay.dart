@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../build_info.dart';
 import '../game/tuning.dart';
 import '../game/yeehaw_game.dart';
 import 'theme.dart';
@@ -141,6 +142,14 @@ class SettingsOverlay extends StatelessWidget {
                     'model (Koizumi et al., CC BY 4.0).',
                     textAlign: TextAlign.center,
                     style: YP.body(11, color: const Color(0xB3FFF1CF)),
+                  ),
+                  const SizedBox(height: 6),
+                  // Which build this is (playtesters quote it in reports).
+                  Text(
+                    BuildInfo.label,
+                    key: const Key('build-info'),
+                    textAlign: TextAlign.center,
+                    style: YP.body(11, color: const Color(0x99FFF1CF)),
                   ),
                 ],
               ),
