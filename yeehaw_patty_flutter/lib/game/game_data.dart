@@ -29,7 +29,7 @@ enum Weapon {
     shake: 3,
     soundRate: 1.0,
     heatPerShot: 0.03,
-    iconAsset: null,
+    iconAsset: 'weapon_rusty_six_shooter',
     fireRating: 3,
     messRating: 2,
   ),

@@ -1,0 +1,32 @@
+name: Sync main into web-playtest
+# One-way sync: every push to main is merged into the web-playtest branch, so
+# the browser playtest (Vercel project yeehaw-patty-playtest) always runs the
+# latest game. Nothing ever flows back: see web-playtest-guard.yml.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: sync-web-playtest
+  cancel-in-progress: false
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: web-playtest
+          fetch-depth: 0
+      - name: Merge main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin main
+          if ! git merge --no-edit origin/main; then
+            git merge --abort
+            echo "::error::main conflicts with web-playtest. Merge it by hand: git checkout web-playtest && git merge origin/main (keep main's version of every file except the web-only ones listed in the README)."
+            exit 1
+          fi
+          git push origin HEAD:web-playtest
