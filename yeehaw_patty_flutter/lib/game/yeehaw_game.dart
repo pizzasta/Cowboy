@@ -3529,8 +3529,9 @@ class YeehawGame extends FlameGame {
     _updateShowcase(dt);
     _updateLinda(dt);
     _updateRare(dt);
-    if (_showcaseStep < 0) _updateVending(dt);
-    else {
+    if (_showcaseStep < 0) {
+      _updateVending(dt);
+    } else {
       _vendingWave = wave;
       _updateVending(dt);
     }
