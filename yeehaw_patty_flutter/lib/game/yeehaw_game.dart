@@ -617,7 +617,7 @@ class YeehawGame extends FlameGame {
     final c = Offset(u.x, u.y);
     if (u.beam > 0.01) {
       final groundAt = u.variant == UfoVariant.linda
-          ? _lindaRect.bottom
+          ? horizonY + (groundY - horizonY) * 0.22
           : (_ufoVictim != null ? _ufoVictimY + 30 : u.y + 200);
       final top = c.dy + h * 0.3;
       // The beam extends from the saucer as it warms up, eased out.
@@ -662,11 +662,12 @@ class YeehawGame extends FlameGame {
       u.bank * (u.upsideDown ? -1 : 1) +
           math.sin(u.age * 1.8) * 0.04 * MotionPrefs.scale,
     );
-    _drawImage(
-      canvas,
-      img,
-      Rect.fromCenter(center: Offset.zero, width: w, height: h),
-    );
+    if (art.hasCustom('encounter_ufo')) {
+      _drawImage(canvas, img, Rect.fromCenter(center: Offset.zero, width: w, height: h));
+    } else {
+      canvas.drawOval(Rect.fromCenter(center: Offset.zero, width: w, height: w * 0.32), Paint()..color = const Color(0xFFADB8C8));
+      canvas.drawOval(Rect.fromCenter(center: Offset(0, -w * 0.12), width: w * 0.45, height: w * 0.32), Paint()..color = const Color(0xFF70D9D2));
+    }
     // Blinking rim lights.
     if (!data.reducedFlashing) {
       for (var i = 0; i < 5; i++) {
@@ -712,22 +713,22 @@ class YeehawGame extends FlameGame {
         linda.wait = 0;
         linda.update(0.01, allowed: true, screenWidth: size.x);
         linda
-          ..x = -_lindaW / 2
+          ..x = size.x * 0.12
           ..dir = 1
           ..mode = LindaMode.walk;
         _lindaPass = 1;
       }
-      if (_lindaPass == 1 && !linda.visible) {
-        linda.wait = 0;
-        linda.update(0.01, allowed: true, screenWidth: size.x);
+      if (_lindaPass == 1 && waveClock >= 4) {
         linda
-          ..x = size.x + _lindaW / 2
+          ..visible = true
           ..dir = -1
           ..mode = LindaMode.walk;
         _lindaPass = 2;
       }
-      if (_lindaPass == 2 && linda.visible && linda.x <= size.x * 0.5) {
+      if (_lindaPass == 2 && waveClock >= 7) {
         linda
+          ..visible = true
+          ..x = linda.x.clamp(size.x * 0.25, size.x * 0.75).toDouble()
           ..mode = LindaMode.look
           ..modeT = 60
           ..speed = 0;
