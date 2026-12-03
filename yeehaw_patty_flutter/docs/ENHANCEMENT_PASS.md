@@ -135,8 +135,9 @@ gameplay random stream (scenery uses its own). Even so, the balance simulation
 (no seed) came out slightly lower after the pass in two batches. Average waves
 reached went 8.06 → 7.99 over 300 runs and 7.97 → 7.80 over 600; average gold
 went 89.8 → 85.1 and 86.6 → 83.7. That is about 1.5–2 standard errors, so it is
-not settled. A larger comparison run is still to do before calling balance
-unchanged.
+not settled. Later, during the declutter pass, a further 600 runs reached
+wave 8.00 ± 0.07, back at the baseline. That makes noise the likeliest
+explanation (see `DECLUTTER_PASS.md`).
 
 **Browser checks.** Playwright screenshots of every location by day, after
 hours, the wreck demos, and each rare sight crossing; no console errors apart

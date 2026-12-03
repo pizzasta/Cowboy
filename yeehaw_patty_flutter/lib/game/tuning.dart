@@ -47,10 +47,21 @@ class Tuning {
   /// readable (the County Fair is the busiest painting).
   static double backdropDim(Location l) => switch (l) {
     Location.fastFoodRestaurant => 0.0,
-    Location.gasStation => 0.08,
-    Location.countyFair => 0.2,
+    // The paintings themselves are quieter in the play area now
+    // (tool/art/declutter_backdrops.py), so less dimming keeps them bright.
+    Location.gasStation => 0.05,
+    Location.countyFair => 0.13,
   };
-  static const double feverBackdropDim = 0.15;
+  static const double feverBackdropDim = 0.12;
+
+  /// Background story scenes wait for a lull: at most this many burgers on
+  /// screen, unless the wave is already this many seconds in.
+  static const int sceneQuietBurgers = 3;
+  static const double sceneQuietWait = 10;
+
+  /// Where the broken ice cream machine lands (fraction of the screen from
+  /// the left; mirrored for the right): to the side, out of the lane.
+  static const double machineEdgeX = 0.22;
 
   /// The After-Hours Special: the last fair wave, after closing time. A new
   /// look (the fair by its own neon, glowing burgers) and nothing else.
@@ -73,7 +84,7 @@ class Tuning {
   /// How far (px) the painting leans toward your aim.
   static const double parallaxPx = 6;
   static const int sightsForBadge = 4;
-  static const double afterHoursDim = 0.24;
+  static const double afterHoursDim = 0.2;
 
   /// High Visibility: how much further the scenery sits back.
   static const double highVisibilityDim = 0.2;

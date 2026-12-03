@@ -4517,7 +4517,8 @@ class YeehawGame extends FlameGame {
 
   void _gust(int count) {
     if (_inAction) sound.play(Sfx.wind, volume: 0.4, rate: rand(0.85, 1.15));
-    const litter = ['thrown_receipt', 'thrown_fries', 'thrown_bag'];
+    // (No loose fries: they read as a curly-fry target.)
+    const litter = ['thrown_receipt', 'thrown_bag'];
     for (var i = 0; i < count; i++) {
       final sz = size.x * rand(0.08, 0.13);
       if (scraps.length >= 24) scraps.removeAt(0);
@@ -5528,6 +5529,15 @@ class YeehawGame extends FlameGame {
     _propDestroyed(prop);
     if (!chain) _propReaction();
     if (prop.kind.explodes) _propBlast(prop);
+  }
+
+  /// Floating dust (and fireflies) thins out over the middle of the screen,
+  /// where the burgers are, and stays full toward the edges.
+  double _edgeWeight(double x) {
+    if (size.x <= 0) return 1;
+    final off = ((x / size.x) - 0.5).abs();
+    final t = ((off - 0.16) / 0.24).clamp(0.0, 1.0);
+    return 0.3 + 0.7 * t * t * (3 - 2 * t);
   }
 
   /// Where a sound sits left-to-right: gentle, so nothing leaves one ear.
@@ -7341,6 +7351,12 @@ class YeehawGame extends FlameGame {
     if (waveClock < 2.5 || waveClock > (_bossWave ? 15 : 18)) return;
     if (_bossWave && waveClock + length > Tuning.waveLength - 1) return;
     if (_encounterBusy() || _hazardActive || isFever) return;
+    // Wait for a lull so the story plays in a quiet moment, not mid-swarm;
+    // but never so long that the scene gets skipped.
+    final busy = targets.where((t) => !t.dead && t.kind.isBurger).length;
+    if (busy > Tuning.sceneQuietBurgers && waveClock < Tuning.sceneQuietWait) {
+      return;
+    }
     // Let the wave's opening chatter finish (the scene has its own), but
     // don't wait on it forever.
     // (Nor cut off whoever is mid-sentence: Linda's hello, say.)
@@ -9332,7 +9348,10 @@ class YeehawGame extends FlameGame {
     haptics.warning();
     final width = math.min(w * 0.36, 190.0);
     final baseY = groundY - (groundY - horizonY) * 0.62;
-    final x = w * rand(0.3, 0.62);
+    // It lands to one side, off the lane the burgers use; its unplug switch
+    // sits on the inner side, always on screen.
+    final right = rand(0, 1) < 0.5;
+    final x = w * (right ? Tuning.machineEdgeX : 1 - Tuning.machineEdgeX);
     final body =
         _makeTarget(
             TargetKind.iceCreamMachine,
@@ -9359,7 +9378,7 @@ class YeehawGame extends FlameGame {
           ..dropHeight = size.y
           ..z = 17;
     plug
-      ..x = x + width * 0.52
+      ..x = x + width * 0.52 * (right ? -1 : 1)
       ..y = plug.baseY - plug.dropHeight;
     targets.add(plug);
     machineSwitch = plug;
@@ -10137,7 +10156,7 @@ class YeehawGame extends FlameGame {
           width: d.size * 0.85,
           height: d.size * 0.85,
         ),
-        opacity: d.alpha * 0.65,
+        opacity: d.alpha * 0.65 * _edgeWeight(d.x),
         // After hours the dust is fireflies.
         tint: afterHours ? const Color(0xFFC8FFB0) : const Color(0xFFF5D19E),
       );
@@ -10214,7 +10233,7 @@ class YeehawGame extends FlameGame {
           width: d.size,
           height: d.size,
         ),
-        opacity: d.alpha,
+        opacity: d.alpha * _edgeWeight(d.x),
         tint: const Color(0xFFF5D19E),
       );
     }

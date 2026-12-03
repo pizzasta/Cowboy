@@ -93,6 +93,8 @@ class Ambience {
   /// Called once per sight, as it reaches the middle of the screen.
   void Function(Sight sight)? onSightSeen;
 
+  static const everydayBalloons = false;
+
   /// The game's effects tier (0 low-power .. 2 full): the extras drop out
   /// first when a device is struggling; the traffic and sights stay.
   int quality = 2;
@@ -213,7 +215,9 @@ class Ambience {
         }
       }
     }
-    if (location == Location.countyFair) {
+    // Everyday balloons are off: they were round, bright and in the sky the
+    // burgers fly through. Only the rare balloon sights still rise.
+    if (location == Location.countyFair && Ambience.everydayBalloons) {
       _balloonIn -= dt;
       if (_balloonIn <= 0 && _balloons.length < 2) {
         _balloonIn = 9 + _rng.nextDouble() * 12;
