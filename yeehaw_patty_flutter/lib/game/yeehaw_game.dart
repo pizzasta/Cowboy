@@ -2304,6 +2304,7 @@ class YeehawGame extends FlameGame {
   /// Target speed and spawn interval right now (tests and QA).
   double get debugSpeed => _speed;
   double get debugSpawnInterval => _spawnInterval;
+  double get debugWarmUp => _warmUp;
 
   void debugStartAtWave(int w) {
     targets.clear();
