@@ -10,7 +10,7 @@ This report keeps what was verified separate from what could not be verified her
 | Check | How | Result |
 |---|---|---|
 | Static analysis | `flutter analyze` (Flutter 3.50, `flutter_lints` 6) | **No issues** |
-| Full test suite | `flutter test`: 174 tests in 24 files, with no tests skipped or excluded | **174 / 174 pass** (exit 0), locally and in CI ("Stability and web checks") |
+| Full test suite | `flutter test`: 177 tests in 25 files, with no tests skipped or excluded | **177 / 177 pass** (exit 0), locally and in CI ("Stability and web checks") |
 | Night Shift at 30 FPS | `qa_stress_test.dart`, "long Night Shift session at 30 FPS stays bounded". Also covers 60 and 120 FPS. | **Pass.** It was only ever excluded on ChatGPT's web branch, and that exclusion has been removed. |
 | Android release bundle | CI `release-builds.yml` → `flutter build appbundle --release` | **Built:** `app-release.aab`, 84.6 MB. Debug-signed, because the upload-key secrets aren't set yet (see the checklist). |
 | iOS release archive | CI on macOS 26 with Xcode 26.6 / **iOS SDK 26.5** → `flutter build ipa --release --no-codesign` | **Built:** `Runner.xcarchive`, 194 MB, unsigned. Bundle `com.yeehawpatty.game`, version 1.0.0 (1), MinimumOSVersion 16.0, DTSDKName iphoneos26.5. `PrivacyInfo.xcprivacy` is present. |
@@ -89,8 +89,10 @@ Average player, free gun:
 | Web pass | Runs | Waves reached |
 |---|---|---|
 | 3x speed, before the Wave 7 tweak | 9 | 7, 7, 7, 7, 7, 9, 7, 6, 6 |
+| Old build (before the rebalance), 2x speed | 24 | mean 5.7 (3–8) |
+| New build, 2x speed | 20 | mean 7.1 (5–10): 7, 8, 9, 6, 7, 6, 5, 9, 8, 5, 7, 6, 10, 6, 9, 8, 6, 8, 5, 7 |
 
-Wider desktop windows now get the phone-shaped playfield.
+Wider desktop windows now get the phone-shaped playfield. The web bot gains about 1.4 waves from the rebalance, in line with the headless simulation (6.1 → 7.8).
 
 **Native mobile difficulty could not be tested here** (no devices). The game logic is the same code on every platform. What differs on a phone is touch latency and frame pacing; see section 5.
 
