@@ -93,6 +93,10 @@ class Ambience {
   /// Called once per sight, as it reaches the middle of the screen.
   void Function(Sight sight)? onSightSeen;
 
+  /// The game's effects tier (0 low-power .. 2 full): the extras drop out
+  /// first when a device is struggling; the traffic and sights stay.
+  int quality = 2;
+
   /// A new location (or time of day): its own sky and traffic.
   void enter(Location where, {required bool afterHours}) {
     if (where == location &&
@@ -236,6 +240,7 @@ class Ambience {
 
   /// The sky layer: clouds (it moves least with the camera).
   void renderSky(Canvas canvas, Rect bg, ArtLookup art) {
+    if (quality == 0) return;
     final tint = switch (location) {
       Location.fastFoodRestaurant => const Color(0xFFFFC8A0),
       Location.gasStation => const Color(0xFFFFFFFF),
@@ -272,12 +277,12 @@ class Ambience {
     switch (location) {
       case Location.fastFoodRestaurant:
         _drawWindmill(canvas, bg);
-        _drawVultures(canvas, bg);
+        if (quality > 0) _drawVultures(canvas, bg);
       case Location.gasStation:
         _drawNeon(canvas, bg);
-        if (_devil > 0) _drawDustDevil(canvas, bg);
+        if (_devil > 0 && quality > 0) _drawDustDevil(canvas, bg);
       case Location.countyFair:
-        for (final b in _balloons) {
+        for (final b in quality > 0 ? _balloons : const <_Balloon>[]) {
           _drawBalloon(canvas, bg, b);
         }
     }
@@ -291,7 +296,7 @@ class Ambience {
     if (location != Location.countyFair) return;
     final center = afterHours ? _at(bg, 0.82, 0.2) : _at(bg, 0.82, 0.215);
     final r = bg.width * (afterHours ? 0.24 : 0.235);
-    if (afterHours) {
+    if (afterHours && quality >= 2) {
       // The rides light the midway after dark: a steady, warm wash.
       LightPool.glow(
         canvas,

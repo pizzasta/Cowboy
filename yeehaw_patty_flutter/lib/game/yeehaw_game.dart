@@ -7714,6 +7714,7 @@ class YeehawGame extends FlameGame {
   /// The background lives on: clouds, traffic, a lean toward your aim.
   void _updateAmbience(double dt) {
     ambience.enter(propField.location, afterHours: afterHours);
+    ambience.quality = _effectsTier;
     ambience.update(dt, motion: MotionPrefs.scale);
     sound.setAmbience(
       afterHours
