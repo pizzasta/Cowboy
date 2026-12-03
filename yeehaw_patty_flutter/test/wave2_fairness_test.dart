@@ -160,4 +160,30 @@ void main() {
     tap(game, Offset(b.x, b.y));
     expect(b.dead, isTrue);
   });
+
+  testWidgets('a fast weapon on a boss flashes it at most 3 times a second', (
+    tester,
+  ) async {
+    final game = await playing(tester);
+    game.data.addGold(999);
+    game.data.purchase(Weapon.mustardRepeater);
+    game.weapon = Weapon.mustardRepeater;
+    final boss = game.debugPlace(TargetKind.customer, const Offset(195, 400));
+    var starts = 0;
+    var prev = 0.0;
+    var shots = 0;
+    for (var i = 0; i < 60; i++) {
+      // 30 frames a second for 2 s, a tap every frame.
+      final before = game.lastShotTime;
+      tap(game, Offset(boss.x, boss.y));
+      if (game.lastShotTime != before) shots++;
+      if (boss.flash > prev + 0.5) starts++; // a flash began on this shot
+      game.heat = 0;
+      game.update(1 / 30);
+      prev = boss.flash;
+      if (boss.dead) break;
+    }
+    expect(shots, greaterThan(8), reason: 'the weapon must fire fast');
+    expect(starts, lessThanOrEqualTo(7)); // 2 s at <= 3/s (+1 edge)
+  });
 }

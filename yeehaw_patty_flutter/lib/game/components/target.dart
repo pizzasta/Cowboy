@@ -133,6 +133,7 @@ class Target {
   /// Seconds left under a Mustard Repeater splash (moves slower).
   double mustard = 0;
   double flash = 0; // white hit-flash, decays
+  double lastFlashAt = -100; // game time of the last hit-flash
   double freeze = 0; // hit-stop: motion pauses for a few frames
   double squash = 1; // vertical squash (Double Bacon stomp)
 
