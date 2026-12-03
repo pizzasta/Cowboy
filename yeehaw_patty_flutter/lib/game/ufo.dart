@@ -98,7 +98,8 @@ class UfoEncounter {
         x = from + (stopX - from) * ease;
         if (t >= enterTime) return _go(UfoPhase.beam);
       case UfoPhase.beam:
-        final k = (t / beamTime).clamp(0.0, 1.0);
+        final duration = variant == UfoVariant.linda && const bool.fromEnvironment('YP_LINDA_PLAYTEST') ? 6.0 : beamTime;
+        final k = (t / duration).clamp(0.0, 1.0);
         lift = switch (variant) {
           UfoVariant.abduct => k * k,
           // Halfway up, slips out and drops, then gets yanked in for good.
@@ -115,9 +116,11 @@ class UfoEncounter {
                 : 0.28 * (1 - (k - 0.7) / 0.3),
           // Linda floats a few inches, then gets put back. Rejected.
           UfoVariant.linda =>
-            k < 0.6 ? (k / 0.6) * 0.12 : 0.12 * (1 - (k - 0.6) / 0.4),
+            const bool.fromEnvironment('YP_LINDA_PLAYTEST')
+                ? k * k
+                : (k < 0.6 ? (k / 0.6) * 0.12 : 0.12 * (1 - (k - 0.6) / 0.4)),
         };
-        if (t >= beamTime) return _go(UfoPhase.leave);
+        if (t >= duration) return _go(UfoPhase.leave);
       case UfoPhase.leave:
         x += (fromLeft ? 1 : -1) * dt * (180 + t * 260);
         if (t >= leaveTime) return _go(UfoPhase.done);
