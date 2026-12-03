@@ -161,6 +161,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
             IntercomBanner(
               line: game.intercom,
               reducedFlashing: () => game.data.reducedFlashing,
+              onBottom: (y) => game.intercomBottom = y,
             ),
           ],
         ),

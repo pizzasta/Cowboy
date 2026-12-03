@@ -2462,6 +2462,10 @@ class YeehawGame extends FlameGame {
   final ValueNotifier<String?> intercom = ValueNotifier<String?>(null);
   double _intercomTimer = 0;
 
+  /// The intercom panel's bottom edge on screen, reported by IntercomBanner
+  /// while a line is up (null when hidden or not yet laid out).
+  double? intercomBottom;
+
   /// The 10-wave story: one escalating afternoon standoff over pickles.
   static const storyLines = {
     1: "Ma'am, you're holding up the line. Just pick 'em off.",
@@ -4748,6 +4752,8 @@ class YeehawGame extends FlameGame {
     // Clearing a clog is mandatory, so nothing new arrives while you do
     // it, nor for a moment after (the spawn clock holds; no burst later).
     if (_clearingClog) return;
+    // Nor while the intercom reads its line: it covers the upper road.
+    if (intercom.value != null) return;
     // Linda's abduction plays on a quiet road, so it can be seen.
     spawnTimer -= dt * (lindaShow ? Tuning.lindaShowSpawn : 1);
     if (spawnTimer > 0) return;
@@ -5109,6 +5115,56 @@ class YeehawGame extends FlameGame {
   // ------------------------------------------------------------------
 
   void _updateTargets(double dt) {
+    _moveTargets(dt);
+    _keepBelowHud();
+  }
+
+  /// Bottom edge of the top HUD panel (score, hats, pause): the panel is
+  /// drawn from [_hudTop] - 8 to [_hudTop] + 100, across the full width,
+  /// below the notch / status bar ([safeArea]). Sizes are fixed canvas
+  /// pixels, so the system text scale doesn't move it.
+  double get _hudBottom {
+    var bottom = _hudTop + 104;
+    // The intercom panel is opaque too: while it's up, it's HUD.
+    if (intercom.value != null) {
+      bottom = math.max(bottom, (intercomBottom ?? safeArea.top + 240) + 6);
+    }
+    return bottom;
+  }
+
+  @visibleForTesting
+  double get debugHudBottom => _hudBottom;
+
+  /// The highest a target's centre may go and keep its whole sprite (with
+  /// its glow and squash) below the HUD.
+  double _ceilingFor(Target t) => _hudBottom + t.baseHeight * t.scale * 0.6 + 6;
+
+  /// Nothing is ever played behind the HUD: every live target is held below
+  /// it, whatever its motion (a lob peaks there instead, a zip or a walker
+  /// rides lower). Exceptions: debris and the UFO's held victim, which
+  /// aren't targets you need to shoot, and a machine still dropping in.
+  void _keepBelowHud() {
+    for (final t in targets) {
+      if (t.dead || t.kind == TargetKind.debris) continue;
+      if (identical(t, _ufoVictim)) continue;
+      if (t.motion == Motion.fixed && t.dropHeight > 0) continue;
+      final top = _ceilingFor(t);
+      switch (t.motion) {
+        case Motion.zip:
+          t.baseY = math.max(t.baseY, top + t.amplitude);
+        case Motion.patrol:
+        case Motion.fixed:
+          t.baseY = math.max(t.baseY, top + 8);
+        case Motion.lob:
+          if (t.y < top && t.vy < 0) t.vy = 0; // peaks here instead
+        case Motion.road:
+          break;
+      }
+      if (t.y < top) t.y = top;
+    }
+  }
+
+  void _moveTargets(double dt) {
     final w = size.x;
     for (final t in targets) {
       if (t.dead) {
@@ -5937,6 +5993,7 @@ class YeehawGame extends FlameGame {
     required double apexY,
     required double flight,
   }) {
+    apexY = math.max(apexY, _ceilingFor(t)); // never behind the HUD
     final rise = math.max(20.0, y0 - apexY);
     final fall = math.max(20.0, groundY - apexY);
     final g = math
