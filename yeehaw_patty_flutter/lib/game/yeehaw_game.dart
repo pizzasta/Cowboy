@@ -210,7 +210,7 @@ class YeehawGame extends FlameGame {
       } else {
         _announce(
           'BROKEN VENDING MACHINE',
-          '$_vendingTokens earned token${_vendingTokens == 1 ? '' : 's'}. Tap it 3 times.',
+          'Tokens: $_vendingTokens. Tap the machine 3 times.',
         );
       }
     }
@@ -1497,6 +1497,7 @@ class YeehawGame extends FlameGame {
   static const double _shotBufferWindow = 0.045;
   double shootPose = 0;
   double highNoonRemaining = 0;
+  double _nextHighNoonAt = 0;
   double feverRemaining = 0;
   double feverBg = 0;
   bool get isHighNoon => highNoonRemaining > 0;
@@ -2033,6 +2034,8 @@ class YeehawGame extends FlameGame {
         final w = switch (demo) {
           'location_gas' => 4,
           'location_fair' => 7,
+          // QA encounters run in Wave 1; no Night Shift unlock required.
+          'ufo_linda' => 1,
           _ => 2,
         };
         _beginWave(w);
@@ -2049,13 +2052,33 @@ class YeehawGame extends FlameGame {
             _spawn(TargetKind.classic);
           }
         } else if (demo == 'ufo_linda') {
+          // Self-contained visual test: Linda strolls in slowly, stops, then
+          // the UFO appears. Leave normal runs' rare-event odds untouched.
+          _demoSoak = true;
+          spawnTimer = 999;
+          _rareWait = 999;
+          _vendingTokens = 0;
           linda.wait = 0;
           linda.update(0.01, allowed: true, screenWidth: size.x);
           linda
-            ..x = size.x * 0.45
-            ..mode = LindaMode.chew
-            ..modeT = 99;
-          Future<void>.delayed(const Duration(seconds: 2), () {
+            ..x = size.x * 0.30
+            ..dir = 1
+            ..mode = LindaMode.walk
+            ..speed = 0.55;
+          Future<void>.delayed(const Duration(seconds: 4), () {
+            if (!isMounted || state != GameState.playing || !linda.visible) {
+              return;
+            }
+            linda
+              ..mode = LindaMode.look
+              ..modeT = 8
+              ..line = 'I AM NOT GETTING PAID ENOUGH FOR THIS.'
+              ..lineT = 4;
+          });
+          Future<void>.delayed(const Duration(seconds: 6), () {
+            if (!isMounted || state != GameState.playing || !linda.visible) {
+              return;
+            }
             if (_startUfo(lindaOnly: true)) _rareKind = 1;
           });
         } else {
@@ -2512,7 +2535,7 @@ class YeehawGame extends FlameGame {
     );
   }
 
-  double get _pattyFeet => size.y - safeArea.bottom - 6;
+  double get _pattyFeet => size.y - safeArea.bottom - (kIsWeb ? 18 : 6);
   double get _pattyHeight {
     final img = art['patty_idle'];
     return pattyWidth * img.height / img.width;
@@ -2732,6 +2755,7 @@ class YeehawGame extends FlameGame {
     flashWhite = 0;
     killCamPng.value = null;
     highNoonRemaining = 0;
+    _nextHighNoonAt = 0;
     feverRemaining = 0;
     feverBg = 0;
     sepia = 0;
@@ -4196,8 +4220,8 @@ class YeehawGame extends FlameGame {
                   (fromLeft ? 1 : -1) *
                   pace *
                   (0.9 + 0.1 * _speed)
-              ..baseY = h * rand(0.12, 0.33)
-              ..amplitude = 34
+              ..baseY = math.max(_hudTop + 72 + width * 0.5, h * rand(0.24, 0.38))
+              ..amplitude = 22
               ..frequency = 9
               ..z = 14;
         t
@@ -4254,7 +4278,9 @@ class YeehawGame extends FlameGame {
         final t =
             _makeTarget(kind, 'hazard_tumbleweed', width, motion: Motion.zip)
               ..speed = w / rand(2.2, 3.2) * (fromLeft ? 1 : -1)
-              ..baseY = groundY - (groundY - horizonY) * rand(0.3, 0.7)
+              ..baseY = state == GameState.title
+                  ? math.min(horizonY + 30, _pattyFeet - _pattyHeight - width)
+                  : groundY - (groundY - horizonY) * rand(0.3, 0.7)
               ..amplitude = 14
               ..frequency = 8
               ..z = 11;
@@ -6525,6 +6551,7 @@ class YeehawGame extends FlameGame {
 
   void _checkHighNoon() {
     if (isHighNoon ||
+        realTime < _nextHighNoonAt ||
         isFever ||
         streak < Tuning.highNoonStreak ||
         gameOverCountdown != null) {
@@ -6533,6 +6560,7 @@ class YeehawGame extends FlameGame {
     streak = 0;
     _alvieBounce = 1; // Alvie hops for the High Noon streak
     highNoonRemaining = Tuning.highNoonDuration;
+    _nextHighNoonAt = realTime + Tuning.highNoonDuration + 20;
     sound.play(Sfx.highNoonWhistle);
     haptics.success();
     // No banner: the whistle, the slow-down and the letterbox say it. A
@@ -8160,7 +8188,7 @@ class YeehawGame extends FlameGame {
       );
     }
     // Cinematic letterbox bars
-    if (letterbox > 0.01) {
+    if (letterbox > 0.01 && !_inAction && !isHighNoon) {
       final bar = (math.max(56, h * 0.1) + safeArea.top) * letterbox;
       final bottomBar = (math.max(56, h * 0.1) + safeArea.bottom) * letterbox;
       final black = Paint()..color = const Color(0xFF000000);
