@@ -56,6 +56,10 @@ class Tuning {
 
   /// Background story scenes wait for a lull: at most this many burgers on
   /// screen, unless the wave is already this many seconds in.
+  /// Once the story has been told, the chance a shift gets the UFO
+  /// abduction again (Wave 1 only): about one shift in six.
+  static const double lindaUfoEncoreChance = 0.17;
+
   static const int sceneQuietBurgers = 3;
   static const double sceneQuietWait = 10;
 

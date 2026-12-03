@@ -226,23 +226,52 @@ void main() {
       expect(ufo, isFalse);
     });
 
-    testWidgets("the story's first chapter: Linda is taken at the Drive-Thru", (
+    /// Plays from the start of a shift through the Drive-Thru, clearing
+    /// burgers like a player would; the wave in which the UFO came, if it did.
+    Future<int?> ufoWave(YeehawGame g) async {
+      g.startRun();
+      for (var t = 0.0; t < 200 && g.wave <= 3; t += 1 / 30) {
+        g.lives = 3;
+        g.targets.removeWhere((x) => !identical(x, g.boss));
+        g.machine = null;
+        g.boss?.hp = 0;
+        if (g.state == GameState.gamble) g.answerSupersize(false);
+        g.update(1 / 30);
+        if (g.lindaShow) return g.wave;
+      }
+      return null;
+    }
+
+    testWidgets("the story's first chapter: Linda is taken in Wave 1", (
       tester,
     ) async {
       final g = await game(tester, aliensKnown: false, runs: 1);
       expect(g.aliensKnown, isFalse);
-      g.debugStartAtWave(2);
-      var landed = false;
-      for (var t = 0.0; t < 120 && !landed; t += 1 / 30) {
+      expect(await ufoWave(g), 1, reason: 'the second shift, in Wave 1');
+      for (var t = 0.0; t < 60 && g.aliens == null; t += 1 / 30) {
         g.lives = 3;
-        g.targets.clear();
-        g.machine = null;
-        if (g.wave > 3) g.debugStartAtWave(2);
         g.update(1 / 30);
-        landed = g.aliens != null;
       }
-      expect(landed, isTrue, reason: 'the UFO took Linda in Waves 2-3');
       expect(g.aliensKnown, isTrue, reason: 'and the story carries on');
+    });
+
+    testWidgets('after the story, the abduction is a rare Wave 1 encore', (
+      tester,
+    ) async {
+      var encores = 0;
+      const shifts = 60;
+      for (var i = 0; i < shifts; i++) {
+        final g = await game(tester, runs: 5);
+        expect(g.aliensKnown, isTrue);
+        final w = await ufoWave(g);
+        if (w != null) {
+          expect(w, 1, reason: 'only ever in Wave 1');
+          encores++;
+        }
+      }
+      // About one shift in six: rare, but it does come back.
+      expect(encores, greaterThan(0));
+      expect(encores, lessThan(shifts ~/ 2));
     });
 
     testWidgets('the gas station scene plays behind the fight, and nobody '

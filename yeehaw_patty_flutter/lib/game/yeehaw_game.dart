@@ -504,12 +504,24 @@ class YeehawGame extends FlameGame {
   /// The story's first chapter (the UFO takes Linda at the Drive-Thru) is
   /// a sure thing the first time, from the second shift on: after that it's
   /// back to a rare surprise.
+  ///
+  /// "Rare" used to mean never in practice: the rare-event timer starts at
+  /// 150 s or more, and the Drive-Thru is over before then. So once the
+  /// story has been told, each later shift rolls once (on the scenery
+  /// stream, not the gameplay one) for an encore: about one shift in six.
   bool get _storyUfoDue =>
-      !aliensKnown &&
+      (!aliensKnown || _lindaUfoEncore) &&
       !_firstShift &&
       data.runsCompleted >= 1 &&
       art.hasCustom('encounter_ufo');
   double? _storyUfoIn;
+
+  /// This shift gets the abduction again (see [_storyUfoDue]).
+  bool _lindaUfoEncore = false;
+
+  /// Linda is only ever taken in Wave 1, at the Drive-Thru.
+  bool get _lindaUfoWave =>
+      wave == 1 && propField.location == Location.fastFoodRestaurant;
 
   /// The UFO only ever visits the first level: the Drive-Thru, Waves 1-3.
   bool get _ufoCountry =>
@@ -1022,7 +1034,7 @@ class YeehawGame extends FlameGame {
     if (linda.visible) {
       if (_demoRareKind == null &&
           !_lindaUfoThisRun &&
-          _ufoCountry &&
+          _lindaUfoWave &&
           art.hasCustom('encounter_ufo') &&
           _rng.nextDouble() < 0.08 &&
           _startUfo(lindaOnly: true)) {
@@ -1318,7 +1330,10 @@ class YeehawGame extends FlameGame {
       // The ranch lead brings her back sooner than usual.
       if (_ranchLead && linda.wait > 25) linda.wait = 25;
       // So does the story, while there's still time at the Drive-Thru.
-      if (_storyUfoDue && _ufoCountry && !_lindaUfoThisRun && linda.wait > 4) {
+      if (_storyUfoDue &&
+          _lindaUfoWave &&
+          !_lindaUfoThisRun &&
+          linda.wait > 4) {
         linda.wait = 4;
       }
       return;
@@ -1329,7 +1344,7 @@ class YeehawGame extends FlameGame {
     if (_storyUfoIn == null &&
         (!linda.isCameo || linda.age > 6) &&
         _storyUfoDue &&
-        _ufoCountry &&
+        _lindaUfoWave &&
         !_lindaUfoThisRun &&
         alienScene == null) {
       _storyUfoIn = 2.5 + _rng.nextDouble() * 1.5;
@@ -3309,6 +3324,8 @@ class YeehawGame extends FlameGame {
     _scenesThisRun.clear();
     _lindaTakenThisRun = false;
     _storyUfoIn = null;
+    // Rolled on the scenery stream so the gameplay stream is untouched.
+    _lindaUfoEncore = aliensKnown && rand(0, 1) < Tuning.lindaUfoEncoreChance;
     _outroEnding = null;
     banter.clear();
     pattySays = null;
@@ -7347,7 +7364,7 @@ class YeehawGame extends FlameGame {
   void _updateStoryUfo(double dt) {
     final due = _storyUfoIn;
     if (due == null) return;
-    if (!linda.visible || !_ufoCountry || _lindaUfoThisRun) {
+    if (!linda.visible || !_lindaUfoWave || _lindaUfoThisRun) {
       _storyUfoIn = null;
       return;
     }
