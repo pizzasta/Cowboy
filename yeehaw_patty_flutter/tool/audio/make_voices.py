@@ -341,8 +341,9 @@ def main():
 
 def write_index(out):
     """Every line with its takes, for the playtest's voice page."""
-    bank = dict(re.findall(r"^  '((?:alvie|patty|linda)\|.*)': \[(.*)\],$",
-                           BANK.read_text(), flags=re.M))
+    # (dart format may wrap an entry over several lines.)
+    bank = dict(re.findall(r"^  '((?:alvie|patty|linda)\|.*?)': \[(.*?)\],",
+                           BANK.read_text(), flags=re.M | re.S))
     by_who = {'alvie': [], 'patty': [], 'linda': [], 'aliens': []}
     for line in json.loads(LINES.read_text()):
         key = f"{line['speaker']}|{' '.join(line['text'].strip().lower().split())}"
