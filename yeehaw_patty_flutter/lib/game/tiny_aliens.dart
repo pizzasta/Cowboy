@@ -27,11 +27,37 @@ enum AlienPose {
   gone,
 }
 
+/// Who each of the three is. They never get names on screen, only habits.
+enum AlienRole {
+  /// In charge, or thinks so: walks first, steady and upright, points.
+  leader,
+
+  /// Thrilled by everything: bouncy walk, hops when something happens.
+  eager,
+
+  /// Would rather be anywhere else: slow, glances over his shoulder, trips.
+  nervous,
+}
+
 /// One very small alien.
 class TinyAlien {
-  TinyAlien(this.index, {required this.x, required this.y});
+  TinyAlien(this.index, {required this.x, required this.y, this.facing = 1});
 
   final int index;
+
+  /// The same three every time: first out is the leader, then the eager
+  /// one, and the nervous one at the back.
+  AlienRole get role => AlienRole.values[index % AlienRole.values.length];
+
+  /// 1 facing right, -1 facing left.
+  int facing;
+
+  /// A scorecard he's holding up (the fair), and how far up it is (0-1).
+  String? card;
+  double cardUp = 0;
+
+  /// A little hop of joy, in seconds left.
+  double hop = 0;
   double x, y;
   double vy = 0;
   double spin = 0;
@@ -78,7 +104,7 @@ class AlienParade {
   }) : _rng = rng ?? math.Random(),
        dir = hatchX < screenW / 2 ? 1 : -1 {
     for (var i = 0; i < count; i++) {
-      aliens.add(TinyAlien(i, x: hatchX, y: hatchY));
+      aliens.add(TinyAlien(i, x: hatchX, y: hatchY, facing: dir));
     }
   }
 
