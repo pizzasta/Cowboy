@@ -1028,7 +1028,8 @@ class YeehawGame extends FlameGame {
     if (entered && _ranchLead) {
       _ranchLead = false;
       linda
-        ..sunglasses = false // she's on official business
+        ..sunglasses =
+            false // she's on official business
         ..accounting = true
         ..ranchFolder = true
         ..line = 'HAS ANYONE SEEN 400 GALLONS OF RANCH?'
@@ -6310,6 +6311,17 @@ class YeehawGame extends FlameGame {
     );
     if (line == null) return;
     alvieSays.value = line;
+    // His recorded (male) voice for the big moments, once recorded.
+    final voice = switch (moment) {
+      AlvieMoment.streak => Sfx.alvieStreak,
+      AlvieMoment.nearDeath => Sfx.alvieNearDeath,
+      AlvieMoment.bossFight => Sfx.alvieBoss,
+      AlvieMoment.saladShot => Sfx.alvieSalad,
+      AlvieMoment.petted => Sfx.alviePetted,
+      AlvieMoment.ufo => Sfx.alvieUfo,
+      _ => null,
+    };
+    if (voice != null && sound.hasVoice(voice)) sound.play(voice);
     _alvieLineT = Tuning.alvieLineDuration;
     _alvieBubble = TextPainter(
       text: TextSpan(
@@ -6326,7 +6338,7 @@ class YeehawGame extends FlameGame {
 
   /// Called by the shop: Alvie notices big purchases.
   void onPurchase(Weapon w) {
-    if (w.cost >= 120) alvieSay(AlvieMoment.expensivePurchase, force: true);
+    if (w.cost >= 500) alvieSay(AlvieMoment.expensivePurchase, force: true);
   }
 
   Offset _hatSlot(int i) =>

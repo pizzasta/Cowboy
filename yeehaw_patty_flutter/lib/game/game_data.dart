@@ -309,6 +309,7 @@ class GameData extends ChangeNotifier {
     badges = Badge.values.where((b) => badgeNames.contains(b.name)).toSet();
     _musicVolume = save.banjoVolume;
     _sfxVolume = save.splatVolume;
+    _voiceVolume = save.getDouble(_kVoice, fallback: 1).clamp(0.0, 1.0);
     _haptics = save.phoneJiggle;
     _noShakeMode = save.noShakeMode;
     hasSeenIntro = save.hasSeenIntro;
@@ -337,8 +338,16 @@ class GameData extends ChangeNotifier {
       orElse: () => Outfit.classic,
     );
     _shakeScale = save.screenShakeScale;
-    _reducedFlashing = save.reducedFlashing;
-    MotionPrefs.reduced = save.reducedMotion;
+    // Until the player chooses, follow the phone's own Reduce Motion /
+    // Remove Animations setting for both.
+    final os = WidgetsBinding.instance.platformDispatcher.accessibilityFeatures;
+    final osCalm = os.reduceMotion || os.disableAnimations;
+    _reducedFlashing = save.prefs.containsKey(SaveManager.kReducedFlashing)
+        ? save.reducedFlashing
+        : osCalm;
+    MotionPrefs.reduced = save.prefs.containsKey(SaveManager.kReducedMotion)
+        ? save.reducedMotion
+        : osCalm;
     _stats.clear();
     for (final s in Stat.values) {
       _stats[s] = save.getInt(_statKey(s));
@@ -553,6 +562,7 @@ class GameData extends ChangeNotifier {
   static const _kBadges = 'yp.badges';
   static const _kMusic = 'yp.musicVolume';
   static const _kSfx = 'yp.sfxVolume';
+  static const _kVoice = 'yp.voiceVolume';
   static const _kHaptics = 'yp.haptics';
   static const _kNoShake = 'yp.noShakeMode';
   static const _kSeenIntro = 'yp.hasSeenIntro';
@@ -661,11 +671,15 @@ class GameData extends ChangeNotifier {
 
   late double _musicVolume;
   late double _sfxVolume;
+  late double _voiceVolume;
   late bool _haptics;
   late bool _noShakeMode;
 
   double get musicVolume => _musicVolume;
   double get sfxVolume => _sfxVolume;
+
+  /// Spoken lines (Patty, Alvie, Karen, Linda), separate from effects.
+  double get voiceVolume => _voiceVolume;
   bool get haptics => _haptics;
   bool get noShakeMode => _noShakeMode;
 
@@ -678,6 +692,12 @@ class GameData extends ChangeNotifier {
   set sfxVolume(double value) {
     _sfxVolume = value.clamp(0.0, 1.0);
     _prefs.setDouble(_kSfx, _sfxVolume);
+    notifyListeners();
+  }
+
+  set voiceVolume(double value) {
+    _voiceVolume = value.clamp(0.0, 1.0);
+    _prefs.setDouble(_kVoice, _voiceVolume);
     notifyListeners();
   }
 

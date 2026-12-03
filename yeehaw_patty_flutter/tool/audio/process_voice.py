@@ -33,6 +33,14 @@ COMMON = [
 ]
 
 CHARACTER = {
+    'alvie': [
+        # Male, low and dry: warmth in the chest, no pitch shift (record it
+        # low), and a gentle compressor so the mumbles still read.
+        'highpass=f=70',
+        'equalizer=f=140:t=q:w=1.0:g=3',      # chest
+        'equalizer=f=3000:t=q:w=1.0:g=-2',    # less bite: he's tired
+        'acompressor=threshold=-20dB:ratio=3:attack=10:release=120:makeup=3',
+    ],
     'patty': [
         'equalizer=f=3500:t=q:w=1.2:g=4',     # presence: bright, cutting
         'equalizer=f=250:t=q:w=1.0:g=-3',     # less boxy
