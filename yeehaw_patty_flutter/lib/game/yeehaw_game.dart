@@ -695,25 +695,30 @@ class YeehawGame extends FlameGame {
   void _updateRare(double dt) {
     if (!_inAction || gameOverCountdown != null) return;
     if (const bool.fromEnvironment('YP_LINDA_PLAYTEST') &&
+        state == GameState.playing &&
         wave == 1 &&
-        waveClock >= 3 &&
-        !_waveOneLindaUfoShown &&
         _showcaseStep < 0 &&
+        !_waveOneLindaUfoShown &&
         _rareKind == 0) {
-      if (!linda.visible) {
+      if (!linda.visible && waveClock >= 1) {
         linda.wait = 0;
         linda.update(0.01, allowed: true, screenWidth: size.x);
-      }
-      linda
-        ..x = size.x * 0.45
-        ..mode = LindaMode.chew
-        ..modeT = 60;
-      if (_startUfo(lindaOnly: true)) {
-        _waveOneLindaUfoShown = true;
         linda
-          ..line = "I'M ON THE CLOCK. TAKE SOMEBODY ELSE."
-          ..lineT = 5;
-        _rareKind = 1;
+          ..x = size.x * 0.12
+          ..dir = 1
+          ..mode = LindaMode.walk;
+      }
+      if (linda.visible && waveClock >= 9) {
+        linda
+          ..mode = LindaMode.look
+          ..modeT = 60;
+        if (_startUfo(lindaOnly: true)) {
+          _waveOneLindaUfoShown = true;
+          linda
+            ..line = "I'M ON THE CLOCK. TAKE SOMEBODY ELSE."
+            ..lineT = 5;
+          _rareKind = 1;
+        }
       }
     }
     if (_firstShift && _rareKind != 1) return;
@@ -2072,7 +2077,8 @@ class YeehawGame extends FlameGame {
       dust.add(Dust(screen, near: i < 4));
     }
     sound.startMusic();
-    _enter(data.hasSeenIntro ? GameState.title : GameState.intro);
+    _enter(data.hasSeenIntro && !const bool.fromEnvironment('YP_LINDA_PLAYTEST')
+        ? GameState.title : GameState.intro);
     const hour = int.fromEnvironment('YP_HOUR', defaultValue: -1);
     if (hour >= 0) {
       clockHour = () => hour; // demo screenshots of the title flavor
