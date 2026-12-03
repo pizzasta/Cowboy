@@ -210,7 +210,7 @@ class YeehawGame extends FlameGame {
       } else {
         _announce(
           'BROKEN VENDING MACHINE',
-          '$_vendingTokens earned token${_vendingTokens == 1 ? '' : 's'}. Tap it 3 times.',
+          'Tokens: $_vendingTokens. Tap the machine 3 times.',
         );
       }
     }
@@ -1483,6 +1483,7 @@ class YeehawGame extends FlameGame {
   static const double _shotBufferWindow = 0.045;
   double shootPose = 0;
   double highNoonRemaining = 0;
+  double _nextHighNoonAt = 0;
   double feverRemaining = 0;
   double feverBg = 0;
   bool get isHighNoon => highNoonRemaining > 0;
@@ -2794,6 +2795,7 @@ class YeehawGame extends FlameGame {
     flashWhite = 0;
     killCamPng.value = null;
     highNoonRemaining = 0;
+    _nextHighNoonAt = 0;
     feverRemaining = 0;
     feverBg = 0;
     sepia = 0;
@@ -6439,6 +6441,7 @@ class YeehawGame extends FlameGame {
 
   void _checkHighNoon() {
     if (isHighNoon ||
+        realTime < _nextHighNoonAt ||
         isFever ||
         streak < Tuning.highNoonStreak ||
         gameOverCountdown != null) {
@@ -6447,6 +6450,7 @@ class YeehawGame extends FlameGame {
     streak = 0;
     _alvieBounce = 1; // Alvie hops for the High Noon streak
     highNoonRemaining = Tuning.highNoonDuration;
+    _nextHighNoonAt = realTime + Tuning.highNoonDuration + 20;
     sound.play(Sfx.highNoonWhistle);
     haptics.success();
     // No banner: the whistle, the slow-down and the letterbox say it. A
@@ -8067,7 +8071,7 @@ class YeehawGame extends FlameGame {
       );
     }
     // Cinematic letterbox bars
-    if (letterbox > 0.01) {
+    if (letterbox > 0.01 && !_inAction && !isHighNoon) {
       final bar = (math.max(56, h * 0.1) + safeArea.top) * letterbox;
       final bottomBar = (math.max(56, h * 0.1) + safeArea.bottom) * letterbox;
       final black = Paint()..color = const Color(0xFF000000);
