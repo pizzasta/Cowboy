@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Yeehaw Patty Voices</title>
+<style>
+  :root{--bg:#241812;--card:#3a2618;--line:#503321;--ink:#fff1d3;--soft:#e2cdb0;--gold:#efbf65;--red:#a8160f;--edge:#bd914e}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+  main{max-width:640px;margin:auto;padding:24px 16px 56px}
+  h1{color:var(--gold);margin:0 0 4px} h2{color:var(--gold);margin:0} h3{color:var(--gold);font-size:1rem;margin:18px 0 6px}
+  p,small{color:var(--soft)} a{color:var(--gold)}
+  .back{display:inline-block;margin-bottom:12px}
+  .card{background:var(--card);border:1px solid var(--edge);border-radius:10px;padding:16px;margin:18px 0}
+  .who{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+  .brief{margin:4px 0 0;font-size:.95rem}
+  .cands{display:grid;gap:8px}
+  .cand{border:1px solid var(--line);border-radius:8px;padding:10px}
+  .cand.chosen{border-color:var(--gold)}
+  .cand b{display:block;margin-bottom:6px}
+  .row{display:flex;flex-wrap:wrap;gap:6px}
+  button{font:inherit;font-size:.9rem;background:var(--line);color:var(--ink);border:1px solid var(--edge);border-radius:6px;padding:8px 10px;cursor:pointer;min-height:40px}
+  button:hover{background:#6a4630} button.on{background:var(--red);border-color:var(--gold)}
+  button.big{background:var(--red);border-color:var(--gold);font-weight:bold}
+  ul{list-style:none;margin:0;padding:0} li{display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}
+  li span{flex:1;min-width:0;overflow-wrap:anywhere} li .row{flex:none}
+  details summary{cursor:pointer;color:var(--gold);padding:6px 0}
+  .tag{font-size:.75rem;color:var(--soft)}
+</style>
+</head>
+<body><main>
+<a class="back" href="playtest.html">&larr; Back to the playtest</a>
+<h1>Voice casting</h1>
+<p>Every character's voice, made offline with Piper (free text-to-speech; the voice models allow commercial use). Listen, then tell Claude which voice to keep for each character: A, B or C. <b>A</b> is the one in the game now.</p>
+<p><small>Lines with two buttons have two deliveries: <b>early</b> plays in Waves 1&ndash;5, <b>late</b> from Wave 6 (Alvie wearier, Patty more unhinged, Linda flatter). Turn your volume up; nothing plays until you tap.</small></p>
+<div id="cast"><p>Loading&hellip;</p></div>
+<p><small>Voice models: LibriTTS-R (CC BY 4.0), Norman and Kristin (public domain), Kathleen (CC0). Full credits in docs/VOICE_CREDITS.md.</small></p>
+</main>
+<script>
+const WHO = {
+  alvie: ['Alvie', 'Male. Dry, sarcastic, a little Southern. An exhausted night manager.'],
+  patty: ['Patty', 'Female. Southern, energetic and slightly unhinged.'],
+  linda: ['Linda', 'Female. Slow, monotone and deeply unimpressed.'],
+  aliens: ['The tiny aliens', 'Squeaks and gibberish. Nobody knows what they are saying.'],
+};
+const player = new Audio();
+let queue = [], lastBtn = null;
+function stop(){ player.pause(); queue = []; if (lastBtn) lastBtn.classList.remove('on'); }
+function play(src, btn){
+  stop(); lastBtn = btn; if (btn) btn.classList.add('on');
+  player.src = src; player.play().catch(()=>{});
+}
+player.onended = () => {
+  if (lastBtn) lastBtn.classList.remove('on');
+  const next = queue.shift();
+  if (next) { const [src, btn] = next; const rest = queue; play(src, btn); queue = rest; }
+};
+function playAll(items){ if (!items.length) return; const [first, ...rest] = items; play(first[0], first[1]); queue = rest; }
+const el = (tag, attrs={}, ...kids) => { const e = document.createElement(tag); Object.assign(e, attrs); for (const k of kids) e.append(k); return e; };
+const line = f => 'assets/assets/audio/' + f + '.mp3';
+
+fetch('voice_preview/index.json').then(r => r.json()).then(data => {
+  const root = document.getElementById('cast'); root.textContent = '';
+  for (const who of ['alvie', 'patty', 'linda', 'aliens']) {
+    const [name, brief] = WHO[who];
+    const card = el('section', {className: 'card'});
+    card.append(el('div', {className: 'who'}, el('h2', {textContent: name})),
+                el('p', {className: 'brief', textContent: brief}));
+    const cands = data.cast[who];
+    if (cands) {
+      card.append(el('h3', {textContent: 'Casting call: the same lines, three voices'}));
+      const box = el('div', {className: 'cands'});
+      cands.forEach((c, i) => {
+        const div = el('div', {className: 'cand' + (i === 0 ? ' chosen' : '')}, el('b', {textContent: c.label}));
+        const row = el('div', {className: 'row'});
+        const items = [];
+        const all = el('button', {className: 'big', textContent: '▶ Play all'});
+        row.append(all);
+        for (const s of c.samples) {
+          const b = el('button', {textContent: '▶ ' + s.text});
+          const src = 'voice_preview/cast/' + s.file;
+          b.onclick = () => play(src, b);
+          items.push([src, b]); row.append(b);
+        }
+        all.onclick = () => playAll(items);
+        div.append(row); box.append(div);
+      });
+      card.append(box);
+    }
+    const lines = data.lines[who] || [];
+    const det = el('details', {open: who === 'aliens'});
+    det.append(el('summary', {textContent: (who === 'aliens' ? 'Every sound' : 'Every line in the game') + ` (${lines.length})`}));
+    const ul = el('ul');
+    for (const l of lines) {
+      const row = el('div', {className: 'row'});
+      l.takes.forEach((f, i) => {
+        const b = el('button', {textContent: l.takes.length > 1 ? (i ? '▶ late' : '▶ early') : '▶'});
+        b.onclick = () => play(line(f), b); row.append(b);
+      });
+      ul.append(el('li', {}, el('span', {textContent: l.text}), row));
+    }
+    det.append(ul); card.append(det);
+    root.append(card);
+  }
+}).catch(() => { document.getElementById('cast').textContent = 'Could not load the voices.'; });
+</script>
+</body>
+</html>

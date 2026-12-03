@@ -1,0 +1,1619 @@
+{
+ "cast": {
+  "alvie": [
+   {
+    "label": "A: LibriTTS-R #533 (chosen)",
+    "samples": [
+     {
+      "file": "alvie_0_0.mp3",
+      "text": "I'm not even gonna acknowledge that."
+     },
+     {
+      "file": "alvie_0_1.mp3",
+      "text": "Well, there goes accounting."
+     },
+     {
+      "file": "alvie_0_2.mp3",
+      "text": "Kitchen says the ice cream machine is fine."
+     },
+     {
+      "file": "alvie_0_3.mp3",
+      "text": "Bold choice. Wrong, but bold."
+     }
+    ]
+   },
+   {
+    "label": "B: LibriTTS-R #137",
+    "samples": [
+     {
+      "file": "alvie_1_0.mp3",
+      "text": "I'm not even gonna acknowledge that."
+     },
+     {
+      "file": "alvie_1_1.mp3",
+      "text": "Well, there goes accounting."
+     },
+     {
+      "file": "alvie_1_2.mp3",
+      "text": "Kitchen says the ice cream machine is fine."
+     },
+     {
+      "file": "alvie_1_3.mp3",
+      "text": "Bold choice. Wrong, but bold."
+     }
+    ]
+   },
+   {
+    "label": "C: Norman (public domain)",
+    "samples": [
+     {
+      "file": "alvie_2_0.mp3",
+      "text": "I'm not even gonna acknowledge that."
+     },
+     {
+      "file": "alvie_2_1.mp3",
+      "text": "Well, there goes accounting."
+     },
+     {
+      "file": "alvie_2_2.mp3",
+      "text": "Kitchen says the ice cream machine is fine."
+     },
+     {
+      "file": "alvie_2_3.mp3",
+      "text": "Bold choice. Wrong, but bold."
+     }
+    ]
+   }
+  ],
+  "patty": [
+   {
+    "label": "A: LibriTTS-R #853 (chosen)",
+    "samples": [
+     {
+      "file": "patty_0_0.mp3",
+      "text": "A fair! Corn dogs!"
+     },
+     {
+      "file": "patty_0_1.mp3",
+      "text": "YEE-HAW."
+     },
+     {
+      "file": "patty_0_2.mp3",
+      "text": "EAT MUSTARD, YOU PATTY!"
+     },
+     {
+      "file": "patty_0_3.mp3",
+      "text": "Linda, you're a ten."
+     }
+    ]
+   },
+   {
+    "label": "B: LibriTTS-R #796",
+    "samples": [
+     {
+      "file": "patty_1_0.mp3",
+      "text": "A fair! Corn dogs!"
+     },
+     {
+      "file": "patty_1_1.mp3",
+      "text": "YEE-HAW."
+     },
+     {
+      "file": "patty_1_2.mp3",
+      "text": "EAT MUSTARD, YOU PATTY!"
+     },
+     {
+      "file": "patty_1_3.mp3",
+      "text": "Linda, you're a ten."
+     }
+    ]
+   },
+   {
+    "label": "C: Kristin (public domain)",
+    "samples": [
+     {
+      "file": "patty_2_0.mp3",
+      "text": "A fair! Corn dogs!"
+     },
+     {
+      "file": "patty_2_1.mp3",
+      "text": "YEE-HAW."
+     },
+     {
+      "file": "patty_2_2.mp3",
+      "text": "EAT MUSTARD, YOU PATTY!"
+     },
+     {
+      "file": "patty_2_3.mp3",
+      "text": "Linda, you're a ten."
+     }
+    ]
+   }
+  ],
+  "linda": [
+   {
+    "label": "A: LibriTTS-R #220 (chosen)",
+    "samples": [
+     {
+      "file": "linda_0_0.mp3",
+      "text": "THAT IS CLASSIFIED."
+     },
+     {
+      "file": "linda_0_1.mp3",
+      "text": "I HAVE BEEN PROBED BY BETTER AUDITORS."
+     },
+     {
+      "file": "linda_0_2.mp3",
+      "text": "STILL FASTER THAN ACCOUNTING."
+     },
+     {
+      "file": "linda_0_3.mp3",
+      "text": "CAN WE GO HOME NOW."
+     }
+    ]
+   },
+   {
+    "label": "B: LibriTTS-R #1",
+    "samples": [
+     {
+      "file": "linda_1_0.mp3",
+      "text": "THAT IS CLASSIFIED."
+     },
+     {
+      "file": "linda_1_1.mp3",
+      "text": "I HAVE BEEN PROBED BY BETTER AUDITORS."
+     },
+     {
+      "file": "linda_1_2.mp3",
+      "text": "STILL FASTER THAN ACCOUNTING."
+     },
+     {
+      "file": "linda_1_3.mp3",
+      "text": "CAN WE GO HOME NOW."
+     }
+    ]
+   },
+   {
+    "label": "C: Kathleen (CC0)",
+    "samples": [
+     {
+      "file": "linda_2_0.mp3",
+      "text": "THAT IS CLASSIFIED."
+     },
+     {
+      "file": "linda_2_1.mp3",
+      "text": "I HAVE BEEN PROBED BY BETTER AUDITORS."
+     },
+     {
+      "file": "linda_2_2.mp3",
+      "text": "STILL FASTER THAN ACCOUNTING."
+     },
+     {
+      "file": "linda_2_3.mp3",
+      "text": "CAN WE GO HOME NOW."
+     }
+    ]
+   }
+  ]
+ },
+ "lines": {
+  "alvie": [
+   {
+    "text": "That was the sky.",
+    "takes": [
+     "vo_alvie_that_was_the_sky_eec2",
+     "vo_alvie_that_was_the_sky_eec2_late"
+    ]
+   },
+   {
+    "text": "Bold choice. Wrong, but bold.",
+    "takes": [
+     "vo_alvie_bold_choice_wrong_but_4d35",
+     "vo_alvie_bold_choice_wrong_but_4d35_late"
+    ]
+   },
+   {
+    "text": "The burger is over there.",
+    "takes": [
+     "vo_alvie_the_burger_is_over_bb1b",
+     "vo_alvie_the_burger_is_over_bb1b_late"
+    ]
+   },
+   {
+    "text": "I could have hit that. I have no thumbs.",
+    "takes": [
+     "vo_alvie_i_could_have_hit_f06b",
+     "vo_alvie_i_could_have_hit_f06b_late"
+    ]
+   },
+   {
+    "text": "I saw that.",
+    "takes": [
+     "vo_alvie_i_saw_that_43bf",
+     "vo_alvie_i_saw_that_43bf_late"
+    ]
+   },
+   {
+    "text": "...Not bad, cowgirl.",
+    "takes": [
+     "vo_alvie_streak",
+     "vo_alvie_streak_late"
+    ]
+   },
+   {
+    "text": "Okay. Okay, cowgirl.",
+    "takes": [
+     "vo_alvie_okay_okay_cowgirl_4724",
+     "vo_alvie_okay_okay_cowgirl_4724_late"
+    ]
+   },
+   {
+    "text": "Somebody call the health inspector.",
+    "takes": [
+     "vo_alvie_somebody_call_the_health_174b",
+     "vo_alvie_somebody_call_the_health_174b_late"
+    ]
+   },
+   {
+    "text": "I am, briefly, impressed.",
+    "takes": [
+     "vo_alvie_i_am_briefly_impressed_b27d",
+     "vo_alvie_i_am_briefly_impressed_b27d_late"
+    ]
+   },
+   {
+    "text": "Keep going. I have a bet on you.",
+    "takes": [
+     "vo_alvie_keep_going_i_have_23b2",
+     "vo_alvie_keep_going_i_have_23b2_late"
+    ]
+   },
+   {
+    "text": "Acceptable performance.",
+    "takes": [
+     "vo_alvie_acceptable_performance_de48",
+     "vo_alvie_acceptable_performance_de48_late"
+    ]
+   },
+   {
+    "text": "Still no raise.",
+    "takes": [
+     "vo_alvie_still_no_raise_d047",
+     "vo_alvie_still_no_raise_d047_late"
+    ]
+   },
+   {
+    "text": "Ooh. Limited time offer.",
+    "takes": [
+     "vo_alvie_ooh_limited_time_offer_9c9e",
+     "vo_alvie_ooh_limited_time_offer_9c9e_late"
+    ]
+   },
+   {
+    "text": "Don't let that one get away.",
+    "takes": [
+     "vo_alvie_dont_let_that_one_1105",
+     "vo_alvie_dont_let_that_one_1105_late"
+    ]
+   },
+   {
+    "text": "That's off the secret menu.",
+    "takes": [
+     "vo_alvie_thats_off_the_secret_8aab",
+     "vo_alvie_thats_off_the_secret_8aab_late"
+    ]
+   },
+   {
+    "text": "Rare item. Shoot it respectfully.",
+    "takes": [
+     "vo_alvie_rare_item_shoot_it_c711",
+     "vo_alvie_rare_item_shoot_it_c711_late"
+    ]
+   },
+   {
+    "text": "Big spender. Tip the cat.",
+    "takes": [
+     "vo_alvie_big_spender_tip_the_ac96",
+     "vo_alvie_big_spender_tip_the_ac96_late"
+    ]
+   },
+   {
+    "text": "That was a lot of grease.",
+    "takes": [
+     "vo_alvie_that_was_a_lot_540b",
+     "vo_alvie_that_was_a_lot_540b_late"
+    ]
+   },
+   {
+    "text": "I've seen you buy worse.",
+    "takes": [
+     "vo_alvie_ive_seen_you_buy_a2d0",
+     "vo_alvie_ive_seen_you_buy_a2d0_late"
+    ]
+   },
+   {
+    "text": "No refunds. I checked.",
+    "takes": [
+     "vo_alvie_no_refunds_i_checked_5dfe",
+     "vo_alvie_no_refunds_i_checked_5dfe_late"
+    ]
+   },
+   {
+    "text": "You're down to one hat. Just saying.",
+    "takes": [
+     "vo_alvie_near_death",
+     "vo_alvie_near_death_late"
+    ]
+   },
+   {
+    "text": "One hat left. No pressure.",
+    "takes": [
+     "vo_alvie_one_hat_left_no_41f6",
+     "vo_alvie_one_hat_left_no_41f6_late"
+    ]
+   },
+   {
+    "text": "This is fine. Mostly.",
+    "takes": [
+     "vo_alvie_this_is_fine_mostly_44a2",
+     "vo_alvie_this_is_fine_mostly_44a2_late"
+    ]
+   },
+   {
+    "text": "I'm not saying I'd miss you.",
+    "takes": [
+     "vo_alvie_im_not_saying_id_4429",
+     "vo_alvie_im_not_saying_id_4429_late"
+    ]
+   },
+   {
+    "text": "Maybe aim at the burgers this time.",
+    "takes": [
+     "vo_alvie_maybe_aim_at_the_cba3",
+     "vo_alvie_maybe_aim_at_the_cba3_late"
+    ]
+   },
+   {
+    "text": "Here. Don't tell Corporate.",
+    "takes": [
+     "vo_alvie_here_dont_tell_corporate_cb67",
+     "vo_alvie_here_dont_tell_corporate_cb67_late"
+    ]
+   },
+   {
+    "text": "Found this under the fryer.",
+    "takes": [
+     "vo_alvie_found_this_under_the_338c",
+     "vo_alvie_found_this_under_the_338c_late"
+    ]
+   },
+   {
+    "text": "Spare hat. You owe me a tuna.",
+    "takes": [
+     "vo_alvie_spare_hat_you_owe_d607",
+     "vo_alvie_spare_hat_you_owe_d607_late"
+    ]
+   },
+   {
+    "text": "...Mrrrow. Don't tell anyone.",
+    "takes": [
+     "vo_alvie_petted",
+     "vo_alvie_petted_late"
+    ]
+   },
+   {
+    "text": "Ears only. We discussed this.",
+    "takes": [
+     "vo_alvie_ears_only_we_discussed_7930",
+     "vo_alvie_ears_only_we_discussed_7930_late"
+    ]
+   },
+   {
+    "text": "Acceptable.",
+    "takes": [
+     "vo_alvie_acceptable_593d",
+     "vo_alvie_acceptable_593d_late"
+    ]
+   },
+   {
+    "text": "Mrrrow. Yeehaw.",
+    "takes": [
+     "vo_alvie_mrrrow_yeehaw_34a5",
+     "vo_alvie_mrrrow_yeehaw_34a5_late"
+    ]
+   },
+   {
+    "text": "A salad. Really.",
+    "takes": [
+     "vo_alvie_salad",
+     "vo_alvie_salad_late"
+    ]
+   },
+   {
+    "text": "Really? A salad?",
+    "takes": [
+     "vo_alvie_really_a_salad_0a9b",
+     "vo_alvie_really_a_salad_0a9b_late"
+    ]
+   },
+   {
+    "text": "That was the healthy option.",
+    "takes": [
+     "vo_alvie_that_was_the_healthy_70d3",
+     "vo_alvie_that_was_the_healthy_70d3_late"
+    ]
+   },
+   {
+    "text": "Corporate will hear about this.",
+    "takes": [
+     "vo_alvie_corporate_will_hear_about_8dd5",
+     "vo_alvie_corporate_will_hear_about_8dd5_late"
+    ]
+   },
+   {
+    "text": "You shot a vegetable. On purpose?",
+    "takes": [
+     "vo_alvie_you_shot_a_vegetable_0928",
+     "vo_alvie_you_shot_a_vegetable_0928_late"
+    ]
+   },
+   {
+    "text": "That comes out of your pay.",
+    "takes": [
+     "vo_alvie_that_comes_out_of_d711",
+     "vo_alvie_that_comes_out_of_d711_late"
+    ]
+   },
+   {
+    "text": "Hats are free. Dignity is not.",
+    "takes": [
+     "vo_alvie_hats_are_free_dignity_441c",
+     "vo_alvie_hats_are_free_dignity_441c_late"
+    ]
+   },
+   {
+    "text": "I felt that one.",
+    "takes": [
+     "vo_alvie_i_felt_that_one_75b5",
+     "vo_alvie_i_felt_that_one_75b5_late"
+    ]
+   },
+   {
+    "text": "I am not signing the incident report.",
+    "takes": [
+     "vo_alvie_i_am_not_signing_095f",
+     "vo_alvie_i_am_not_signing_095f_late"
+    ]
+   },
+   {
+    "text": "Whatever this is, I want none of it.",
+    "takes": [
+     "vo_alvie_whatever_this_is_i_0dcb",
+     "vo_alvie_whatever_this_is_i_0dcb_late"
+    ]
+   },
+   {
+    "text": "Finally. Back to work.",
+    "takes": [
+     "vo_alvie_finally_back_to_work_964a",
+     "vo_alvie_finally_back_to_work_964a_late"
+    ]
+   },
+   {
+    "text": "Shake it like you mean it.",
+    "takes": [
+     "vo_alvie_shake_it_like_you_ae90",
+     "vo_alvie_shake_it_like_you_ae90_late"
+    ]
+   },
+   {
+    "text": "Don't ask Linda about the burgers.",
+    "takes": [
+     "vo_alvie_dont_ask_linda_about_7bfe",
+     "vo_alvie_dont_ask_linda_about_7bfe_late"
+    ]
+   },
+   {
+    "text": "She's not legally allowed to discuss it.",
+    "takes": [
+     "vo_alvie_shes_not_legally_allowed_4a6c",
+     "vo_alvie_shes_not_legally_allowed_4a6c_late"
+    ]
+   },
+   {
+    "text": "Linda knows too much.",
+    "takes": [
+     "vo_alvie_linda_knows_too_much_d072",
+     "vo_alvie_linda_knows_too_much_d072_late"
+    ]
+   },
+   {
+    "text": "Accounting denied my raise.",
+    "takes": [
+     "vo_alvie_accounting_denied_my_raise_6668",
+     "vo_alvie_accounting_denied_my_raise_6668_late"
+    ]
+   },
+   {
+    "text": "Pretend you didn't see her.",
+    "takes": [
+     "vo_alvie_pretend_you_didnt_see_c78b",
+     "vo_alvie_pretend_you_didnt_see_c78b_late"
+    ]
+   },
+   {
+    "text": "She's been here longer than management.",
+    "takes": [
+     "vo_alvie_shes_been_here_longer_e3d3",
+     "vo_alvie_shes_been_here_longer_e3d3_late"
+    ]
+   },
+   {
+    "text": "We don't have insurance.",
+    "takes": [
+     "vo_alvie_we_dont_have_insurance_ae7e",
+     "vo_alvie_we_dont_have_insurance_ae7e_late"
+    ]
+   },
+   {
+    "text": "That was company property.",
+    "takes": [
+     "vo_alvie_that_was_company_property_2950",
+     "vo_alvie_that_was_company_property_2950_late"
+    ]
+   },
+   {
+    "text": "You break it, you buy it.",
+    "takes": [
+     "vo_alvie_you_break_it_you_22f9",
+     "vo_alvie_you_break_it_you_22f9_late"
+    ]
+   },
+   {
+    "text": "Accounting is going to love this.",
+    "takes": [
+     "vo_alvie_accounting_is_going_to_18ce",
+     "vo_alvie_accounting_is_going_to_18ce_late"
+    ]
+   },
+   {
+    "text": "Please stop creating paperwork.",
+    "takes": [
+     "vo_alvie_please_stop_creating_paperwork_c3fa",
+     "vo_alvie_please_stop_creating_paperwork_c3fa_late"
+    ]
+   },
+   {
+    "text": "That cactus had a family.",
+    "takes": [
+     "vo_alvie_that_cactus_had_a_bb6a",
+     "vo_alvie_that_cactus_had_a_bb6a_late"
+    ]
+   },
+   {
+    "text": "I'm not seeing this.",
+    "takes": [
+     "vo_alvie_ufo",
+     "vo_alvie_ufo_late"
+    ]
+   },
+   {
+    "text": "That's not our delivery driver.",
+    "takes": [
+     "vo_alvie_thats_not_our_delivery_ba69",
+     "vo_alvie_thats_not_our_delivery_ba69_late"
+    ]
+   },
+   {
+    "text": "They can keep that one.",
+    "takes": [
+     "vo_alvie_they_can_keep_that_5228",
+     "vo_alvie_they_can_keep_that_5228_late"
+    ]
+   },
+   {
+    "text": "I'm not filing that report.",
+    "takes": [
+     "vo_alvie_im_not_filing_that_176b",
+     "vo_alvie_im_not_filing_that_176b_late"
+    ]
+   },
+   {
+    "text": "Even the aliens want a refund.",
+    "takes": [
+     "vo_alvie_even_the_aliens_want_9fbd",
+     "vo_alvie_even_the_aliens_want_9fbd_late"
+    ]
+   },
+   {
+    "text": "Really? A customer?",
+    "takes": [
+     "vo_alvie_really_a_customer_406b",
+     "vo_alvie_really_a_customer_406b_late"
+    ]
+   },
+   {
+    "text": "The customer is always right. Even now.",
+    "takes": [
+     "vo_alvie_the_customer_is_always_eff4",
+     "vo_alvie_the_customer_is_always_eff4_late"
+    ]
+   },
+   {
+    "text": "She's going to want your manager. That's me.",
+    "takes": [
+     "vo_alvie_shes_going_to_want_d92d",
+     "vo_alvie_shes_going_to_want_d92d_late"
+    ]
+   },
+   {
+    "text": "That thing has been broken for years.",
+    "takes": [
+     "vo_alvie_that_thing_has_been_dd1d",
+     "vo_alvie_that_thing_has_been_dd1d_late"
+    ]
+   },
+   {
+    "text": "I wouldn't eat that.",
+    "takes": [
+     "vo_alvie_i_wouldnt_eat_that_54c2",
+     "vo_alvie_i_wouldnt_eat_that_54c2_late"
+    ]
+   },
+   {
+    "text": "Finally, something works.",
+    "takes": [
+     "vo_alvie_finally_something_works_3998",
+     "vo_alvie_finally_something_works_3998_late"
+    ]
+   },
+   {
+    "text": "Don't ask for a refund.",
+    "takes": [
+     "vo_alvie_dont_ask_for_a_6e1e",
+     "vo_alvie_dont_ask_for_a_6e1e_late"
+    ]
+   },
+   {
+    "text": "Here comes management.",
+    "takes": [
+     "vo_alvie_boss",
+     "vo_alvie_boss_late"
+    ]
+   },
+   {
+    "text": "I'll be under the porch.",
+    "takes": [
+     "vo_alvie_ill_be_under_the_049a",
+     "vo_alvie_ill_be_under_the_049a_late"
+    ]
+   },
+   {
+    "text": "That one has a manager.",
+    "takes": [
+     "vo_alvie_that_one_has_a_b9c4",
+     "vo_alvie_that_one_has_a_b9c4_late"
+    ]
+   },
+   {
+    "text": "Big order incoming.",
+    "takes": [
+     "vo_alvie_big_order_incoming_607e",
+     "vo_alvie_big_order_incoming_607e_late"
+    ]
+   },
+   {
+    "text": "As your manager, I'm writing that up.",
+    "takes": [
+     "vo_alvie_as_your_manager_im_64f7",
+     "vo_alvie_as_your_manager_im_64f7_late"
+    ]
+   },
+   {
+    "text": "Per policy, that was a miss.",
+    "takes": [
+     "vo_alvie_per_policy_that_was_df8b",
+     "vo_alvie_per_policy_that_was_df8b_late"
+    ]
+   },
+   {
+    "text": "I'll be noting this in your review.",
+    "takes": [
+     "vo_alvie_ill_be_noting_this_a935",
+     "vo_alvie_ill_be_noting_this_a935_late"
+    ]
+   },
+   {
+    "text": "Employee of the Month. Probably.",
+    "takes": [
+     "vo_alvie_employee_of_the_month_9699",
+     "vo_alvie_employee_of_the_month_9699_late"
+    ]
+   },
+   {
+    "text": "Corporate is watching. Keep it up.",
+    "takes": [
+     "vo_alvie_corporate_is_watching_keep_b7b2",
+     "vo_alvie_corporate_is_watching_keep_b7b2_late"
+    ]
+   },
+   {
+    "text": "This is why I promoted myself.",
+    "takes": [
+     "vo_alvie_this_is_why_i_32f9",
+     "vo_alvie_this_is_why_i_32f9_late"
+    ]
+   },
+   {
+    "text": "HR will want a word. Survive first.",
+    "takes": [
+     "vo_alvie_hr_will_want_a_0247",
+     "vo_alvie_hr_will_want_a_0247_late"
+    ]
+   },
+   {
+    "text": "I approve one (1) more mistake.",
+    "takes": [
+     "vo_alvie_i_approve_one_1_e6b3",
+     "vo_alvie_i_approve_one_1_e6b3_late"
+    ]
+   },
+   {
+    "text": "Two salads. One more and they make you a vegetarian.",
+    "takes": [
+     "vo_alvie_two_salads_one_more_8d54"
+    ]
+   },
+   {
+    "text": "They look stranded.",
+    "takes": [
+     "vo_alvie_they_look_stranded_6891"
+    ]
+   },
+   {
+    "text": "Oh good. The aliens are back.",
+    "takes": [
+     "vo_alvie_oh_good_the_aliens_1bcb"
+    ]
+   },
+   {
+    "text": "She did not sign up for this.",
+    "takes": [
+     "vo_alvie_she_did_not_sign_3d41"
+    ]
+   },
+   {
+    "text": "Same three. They brought glow sticks.",
+    "takes": [
+     "vo_alvie_same_three_they_brought_84d9"
+    ]
+   },
+   {
+    "text": "Why are any of us here?",
+    "takes": [
+     "vo_alvie_why_are_any_of_412f"
+    ]
+   },
+   {
+    "text": "We should not.",
+    "takes": [
+     "vo_alvie_we_should_not_5024"
+    ]
+   },
+   {
+    "text": "From a pump that closed in 1987.",
+    "takes": [
+     "vo_alvie_from_a_pump_that_6d76"
+    ]
+   },
+   {
+    "text": "I'm not even gonna acknowledge that.",
+    "takes": [
+     "vo_alvie_im_not_even_gonna_3976"
+    ]
+   },
+   {
+    "text": "She's been robbed. Of nothing.",
+    "takes": [
+     "vo_alvie_shes_been_robbed_of_4fa2"
+    ]
+   },
+   {
+    "text": "Only for abductions.",
+    "takes": [
+     "vo_alvie_only_for_abductions_7ecc"
+    ]
+   },
+   {
+    "text": "We are holding guns, Patty.",
+    "takes": [
+     "vo_alvie_we_are_holding_guns_1532"
+    ]
+   },
+   {
+    "text": "Is this a rave? I am not dressed for a rave.",
+    "takes": [
+     "vo_alvie_is_this_a_rave_03f9"
+    ]
+   },
+   {
+    "text": "Not one hat lost. Don't jinx it.",
+    "takes": [
+     "vo_alvie_not_one_hat_lost_0b21"
+    ]
+   },
+   {
+    "text": "Full circle. Like a bun.",
+    "takes": [
+     "vo_alvie_full_circle_like_a_8d9e"
+    ]
+   },
+   {
+    "text": "Keep petting. I am drafting a business plan.",
+    "takes": [
+     "vo_alvie_keep_petting_i_am_417e"
+    ]
+   },
+   {
+    "text": "Corporate is going to hear about this.",
+    "takes": [
+     "vo_alvie_corporate_is_going_to_9421"
+    ]
+   },
+   {
+    "text": "Not one hat. I will allow it.",
+    "takes": [
+     "vo_alvie_not_one_hat_i_56ca"
+    ]
+   },
+   {
+    "text": "No.",
+    "takes": [
+     "vo_alvie_no_5ad0"
+    ]
+   },
+   {
+    "text": "Thank you for the pets. I will take it from here.",
+    "takes": [
+     "vo_alvie_thank_you_for_the_37f5"
+    ]
+   },
+   {
+    "text": "The franchise.",
+    "takes": [
+     "vo_alvie_the_franchise_81e4"
+    ]
+   },
+   {
+    "text": "Oh no. She liked it.",
+    "takes": [
+     "vo_alvie_oh_no_she_liked_ad6f"
+    ]
+   },
+   {
+    "text": "You're doing great. I'm being supportive.",
+    "takes": [
+     "vo_alvie_youre_doing_great_im_8613"
+    ]
+   },
+   {
+    "text": "It is literally a lunch rush.",
+    "takes": [
+     "vo_alvie_it_is_literally_a_6925"
+    ]
+   },
+   {
+    "text": "Big one coming. Aim for the face.",
+    "takes": [
+     "vo_alvie_big_one_coming_aim_56f8"
+    ]
+   },
+   {
+    "text": "The burgers took the highway.",
+    "takes": [
+     "vo_alvie_the_burgers_took_the_8125"
+    ]
+   },
+   {
+    "text": "Smells like 1987 out here.",
+    "takes": [
+     "vo_alvie_smells_like_1987_out_f72a"
+    ]
+   },
+   {
+    "text": "She has soccer practice. Be nice.",
+    "takes": [
+     "vo_alvie_she_has_soccer_practice_6020"
+    ]
+   },
+   {
+    "text": "Sure.",
+    "takes": [
+     "vo_alvie_sure_ee41"
+    ]
+   },
+   {
+    "text": "Kitchen says the ice cream machine is fine.",
+    "takes": [
+     "vo_alvie_kitchen_says_the_ice_d104"
+    ]
+   },
+   {
+    "text": "It has never been fine.",
+    "takes": [
+     "vo_alvie_it_has_never_been_7b0f"
+    ]
+   },
+   {
+    "text": "Focus. Please.",
+    "takes": [
+     "vo_alvie_focus_please_0564"
+    ]
+   },
+   {
+    "text": "For the record, I hate fairs.",
+    "takes": [
+     "vo_alvie_for_the_record_i_6c83"
+    ]
+   },
+   {
+    "text": "I'm on your side now. Don't make it weird.",
+    "takes": [
+     "vo_alvie_im_on_your_side_a2f3"
+    ]
+   },
+   {
+    "text": "The fair closed an hour ago.",
+    "takes": [
+     "vo_alvie_the_fair_closed_an_ce53"
+    ]
+   },
+   {
+    "text": "Do not eat anything that glows.",
+    "takes": [
+     "vo_alvie_do_not_eat_anything_23e3"
+    ]
+   },
+   {
+    "text": "Her again. I am concerned.",
+    "takes": [
+     "vo_alvie_her_again_i_am_c969"
+    ]
+   },
+   {
+    "text": "Well, there goes accounting.",
+    "takes": [
+     "vo_alvie_accounting"
+    ]
+   }
+  ],
+  "patty": [
+   {
+    "text": "Are those the guys from the UFO?",
+    "takes": [
+     "vo_patty_are_those_the_guys_63fa"
+    ]
+   },
+   {
+    "text": "Did they follow us here?",
+    "takes": [
+     "vo_patty_did_they_follow_us_0385"
+    ]
+   },
+   {
+    "text": "Is Linda... in a livestock show?",
+    "takes": [
+     "vo_patty_is_linda_in_a_dc7c"
+    ]
+   },
+   {
+    "text": "They came prepared!",
+    "takes": [
+     "vo_patty_they_came_prepared_d2c6"
+    ]
+   },
+   {
+    "text": "The fair is closed. Why are they here?",
+    "takes": [
+     "vo_patty_the_fair_is_closed_fb04"
+    ]
+   },
+   {
+    "text": "Should we help them?",
+    "takes": [
+     "vo_patty_should_we_help_them_0875"
+    ]
+   },
+   {
+    "text": "They want gas for the saucer.",
+    "takes": [
+     "vo_patty_they_want_gas_for_4125"
+    ]
+   },
+   {
+    "text": "Maybe the pump takes coupons.",
+    "takes": [
+     "vo_patty_maybe_the_pump_takes_46e2"
+    ]
+   },
+   {
+    "text": "Linda, you're a ten.",
+    "takes": [
+     "vo_patty_linda_youre_a_ten_bd23"
+    ]
+   },
+   {
+    "text": "Do aliens give out blue ribbons?",
+    "takes": [
+     "vo_patty_do_aliens_give_out_97cf"
+    ]
+   },
+   {
+    "text": "Should we get glow sticks?",
+    "takes": [
+     "vo_patty_should_we_get_glow_de07"
+    ]
+   },
+   {
+    "text": "Linda looks... festive.",
+    "takes": [
+     "vo_patty_linda_looks_festive_8287"
+    ]
+   },
+   {
+    "text": "Jinx what?",
+    "takes": [
+     "vo_patty_jinx_what_1904"
+    ]
+   },
+   {
+    "text": "Back where it all started.",
+    "takes": [
+     "vo_patty_back_where_it_all_2f1d"
+    ]
+   },
+   {
+    "text": "Order up. Justice, extra crispy.",
+    "takes": [
+     "vo_patty_order_up_justice_extra_7df0"
+    ]
+   },
+   {
+    "text": "Was that a compliment?",
+    "takes": [
+     "vo_patty_was_that_a_compliment_24b0"
+    ]
+   },
+   {
+    "text": "Take what?",
+    "takes": [
+     "vo_patty_take_what_968f"
+    ]
+   },
+   {
+    "text": "Huh. That salad was... crunchy.",
+    "takes": [
+     "vo_patty_huh_that_salad_was_30f8"
+    ]
+   },
+   {
+    "text": "Easy. Like a lunch rush.",
+    "takes": [
+     "vo_patty_easy_like_a_lunch_870e"
+    ]
+   },
+   {
+    "text": "They are all face.",
+    "takes": [
+     "vo_patty_they_are_all_face_7918"
+    ]
+   },
+   {
+    "text": "Why are we at a gas station?",
+    "takes": [
+     "vo_patty_why_are_we_at_0247"
+    ]
+   },
+   {
+    "text": "I am always nice.",
+    "takes": [
+     "vo_patty_i_am_always_nice_0e5f"
+    ]
+   },
+   {
+    "text": "Is it fine?",
+    "takes": [
+     "vo_patty_is_it_fine_4564"
+    ]
+   },
+   {
+    "text": "I could really go for a soft-serve.",
+    "takes": [
+     "vo_patty_i_could_really_go_570f"
+    ]
+   },
+   {
+    "text": "A fair! Corn dogs!",
+    "takes": [
+     "vo_patty_a_fair_corn_dogs_3a9b"
+    ]
+   },
+   {
+    "text": "Too late.",
+    "takes": [
+     "vo_patty_too_late_5032"
+    ]
+   },
+   {
+    "text": "The burgers didn't get the memo.",
+    "takes": [
+     "vo_patty_the_burgers_didnt_get_93ed"
+    ]
+   },
+   {
+    "text": "Why is everything glowing?",
+    "takes": [
+     "vo_patty_why_is_everything_glowing_7493"
+    ]
+   },
+   {
+    "text": "She's a regular.",
+    "takes": [
+     "vo_patty_shes_a_regular_fe66"
+    ]
+   },
+   {
+    "text": "Maybe she just needs a hug.",
+    "takes": [
+     "vo_patty_maybe_she_just_needs_d39d"
+    ]
+   },
+   {
+    "text": "YEE-HAW.  (shout)",
+    "takes": [
+     "vo_patty_yeehaw"
+    ]
+   },
+   {
+    "text": "EAT MUSTARD, YOU PATTY!  (shout)",
+    "takes": [
+     "vo_patty_eat_mustard"
+    ]
+   },
+   {
+    "text": "Order up.  (shout)",
+    "takes": [
+     "vo_patty_boss_kill"
+    ]
+   },
+   {
+    "text": "Ugh. A salad?  (shout)",
+    "takes": [
+     "vo_patty_salad"
+    ]
+   },
+   {
+    "text": "...I asked for no pickles.  (shout)",
+    "takes": [
+     "vo_patty_game_over"
+    ]
+   }
+  ],
+  "linda": [
+   {
+    "text": "DON'T MIND ME. I'M AUDITING.",
+    "takes": [
+     "vo_linda_dont_mind_me_im_1aeb",
+     "vo_linda_dont_mind_me_im_1aeb_late"
+    ]
+   },
+   {
+    "text": "I'M NOT HERE. THIS IS A COW.",
+    "takes": [
+     "vo_linda_im_not_here_this_8f36",
+     "vo_linda_im_not_here_this_8f36_late"
+    ]
+   },
+   {
+    "text": "MOO. I MEAN, GOOD AFTERNOON.",
+    "takes": [
+     "vo_linda_moo_i_mean_good_520f",
+     "vo_linda_moo_i_mean_good_520f_late"
+    ]
+   },
+   {
+    "text": "I WAS TOLD THERE WOULD BE A BUFFET.",
+    "takes": [
+     "vo_linda_i_was_told_there_1235",
+     "vo_linda_i_was_told_there_1235_late"
+    ]
+   },
+   {
+    "text": "CORPORATE SENT ME TO OBSERVE. MOO.",
+    "takes": [
+     "vo_linda_corporate_sent_me_to_565b",
+     "vo_linda_corporate_sent_me_to_565b_late"
+    ]
+   },
+   {
+    "text": "THIS GRASS TASTES LIKE FRYER OIL.",
+    "takes": [
+     "vo_linda_this_grass_tastes_like_0081",
+     "vo_linda_this_grass_tastes_like_0081_late"
+    ]
+   },
+   {
+    "text": "DO NOT MAKE EYE CONTACT.",
+    "takes": [
+     "vo_linda_do_not_make_eye_4de7",
+     "vo_linda_do_not_make_eye_4de7_late"
+    ]
+   },
+   {
+    "text": "I'LL NEED THAT IN WRITING.",
+    "takes": [
+     "vo_linda_ill_need_that_in_9b91",
+     "vo_linda_ill_need_that_in_9b91_late"
+    ]
+   },
+   {
+    "text": "THIS IS NOT IN MY JOB DESCRIPTION.",
+    "takes": [
+     "vo_linda_this_is_not_in_bdf2",
+     "vo_linda_this_is_not_in_bdf2_late"
+    ]
+   },
+   {
+    "text": "IS THAT BURGER WALKING? NOT MY DEPARTMENT.",
+    "takes": [
+     "vo_linda_is_that_burger_walking_43d8",
+     "vo_linda_is_that_burger_walking_43d8_late"
+    ]
+   },
+   {
+    "text": "MOO. (PROFESSIONALLY.)",
+    "takes": [
+     "vo_linda_moo_professionally_d425",
+     "vo_linda_moo_professionally_d425_late"
+    ]
+   },
+   {
+    "text": "I AM ON A VERY LONG LUNCH.",
+    "takes": [
+     "vo_linda_i_am_on_a_40d4",
+     "vo_linda_i_am_on_a_40d4_late"
+    ]
+   },
+   {
+    "text": "I DON'T WANT TO TALK ABOUT IT.",
+    "takes": [
+     "vo_linda_i_dont_want_to_8583",
+     "vo_linda_i_dont_want_to_8583_late"
+    ]
+   },
+   {
+    "text": "THEY HAD QUESTIONS ABOUT THE PICKLES.",
+    "takes": [
+     "vo_linda_they_had_questions_about_d18e",
+     "vo_linda_they_had_questions_about_d18e_late"
+    ]
+   },
+   {
+    "text": "I HAVE BEEN PROBED BY BETTER AUDITORS.",
+    "takes": [
+     "vo_linda_i_have_been_probed_00dc",
+     "vo_linda_i_have_been_probed_00dc_late"
+    ]
+   },
+   {
+    "text": "WHAT ANTENNA.",
+    "takes": [
+     "vo_linda_what_antenna_5268",
+     "vo_linda_what_antenna_5268_late"
+    ]
+   },
+   {
+    "text": "NOTHING HAPPENED. MOO.",
+    "takes": [
+     "vo_linda_nothing_happened_moo_eaea",
+     "vo_linda_nothing_happened_moo_eaea_late"
+    ]
+   },
+   {
+    "text": "I WAS AT A CONFERENCE.",
+    "takes": [
+     "vo_linda_i_was_at_a_190d",
+     "vo_linda_i_was_at_a_190d_late"
+    ]
+   },
+   {
+    "text": "MOO.",
+    "takes": [
+     "vo_linda_moo_9873",
+     "vo_linda_moo_9873_late"
+    ]
+   },
+   {
+    "text": "THAT IS CLASSIFIED.",
+    "takes": [
+     "vo_linda_classified",
+     "vo_linda_classified_late"
+    ]
+   },
+   {
+    "text": "ASK ACCOUNTING.",
+    "takes": [
+     "vo_linda_ask_accounting_a7d3",
+     "vo_linda_ask_accounting_a7d3_late"
+    ]
+   },
+   {
+    "text": "MA'AM, THAT'S THE SUPPLIER.",
+    "takes": [
+     "vo_linda_maam_thats_the_supplier_a9f7",
+     "vo_linda_maam_thats_the_supplier_a9f7_late"
+    ]
+   },
+   {
+    "text": "NOT MY PROBLEM.",
+    "takes": [
+     "vo_linda_not_my_problem_ad76",
+     "vo_linda_not_my_problem_ad76_late"
+    ]
+   },
+   {
+    "text": "I JUST WORK HERE.",
+    "takes": [
+     "vo_linda_i_just_work_here_ada7",
+     "vo_linda_i_just_work_here_ada7_late"
+    ]
+   },
+   {
+    "text": "THAT WASN'T IN THE BUDGET.",
+    "takes": [
+     "vo_linda_that_wasnt_in_the_78f9",
+     "vo_linda_that_wasnt_in_the_78f9_late"
+    ]
+   },
+   {
+    "text": "I DID NOT APPROVE THIS.",
+    "takes": [
+     "vo_linda_i_did_not_approve_4d5d",
+     "vo_linda_i_did_not_approve_4d5d_late"
+    ]
+   },
+   {
+    "text": "I'M ON MY LUNCH BREAK.",
+    "takes": [
+     "vo_linda_im_on_my_lunch_425c",
+     "vo_linda_im_on_my_lunch_425c_late"
+    ]
+   },
+   {
+    "text": "YOU DIDN'T SEE ME.",
+    "takes": [
+     "vo_linda_you_didnt_see_me_61b9",
+     "vo_linda_you_didnt_see_me_61b9_late"
+    ]
+   },
+   {
+    "text": "PLEASE SUBMIT A TICKET.",
+    "takes": [
+     "vo_linda_please_submit_a_ticket_4e2e",
+     "vo_linda_please_submit_a_ticket_4e2e_late"
+    ]
+   },
+   {
+    "text": "THAT'S ABOVE YOUR PAY GRADE.",
+    "takes": [
+     "vo_linda_thats_above_your_pay_6c65",
+     "vo_linda_thats_above_your_pay_6c65_late"
+    ]
+   },
+   {
+    "text": "I'M NOT AUTHORIZED TO DISCUSS THE PICKLES.",
+    "takes": [
+     "vo_linda_im_not_authorized_to_3e66",
+     "vo_linda_im_not_authorized_to_3e66_late"
+    ]
+   },
+   {
+    "text": "I'M NOT APPROVING THAT.",
+    "takes": [
+     "vo_linda_im_not_approving_that_d41d",
+     "vo_linda_im_not_approving_that_d41d_late"
+    ]
+   },
+   {
+    "text": "PLEASE SUBMIT A DAMAGE REPORT.",
+    "takes": [
+     "vo_linda_please_submit_a_damage_26f4",
+     "vo_linda_please_submit_a_damage_26f4_late"
+    ]
+   },
+   {
+    "text": "I DIDN'T SEE ANYTHING.",
+    "takes": [
+     "vo_linda_i_didnt_see_anything_428f",
+     "vo_linda_i_didnt_see_anything_428f_late"
+    ]
+   },
+   {
+    "text": "THE ANTENNA IS NOT A COSTUME.",
+    "takes": [
+     "vo_linda_the_antenna_is_not_48c1"
+    ]
+   },
+   {
+    "text": "3?",
+    "takes": [
+     "vo_linda_3_c253"
+    ]
+   },
+   {
+    "text": "4.5?",
+    "takes": [
+     "vo_linda_45_6172"
+    ]
+   },
+   {
+    "text": "2?",
+    "takes": [
+     "vo_linda_2_dc03"
+    ]
+   },
+   {
+    "text": "GREAT. NOW IT LIGHTS UP.",
+    "takes": [
+     "vo_linda_great_now_it_lights_4e25"
+    ]
+   },
+   {
+    "text": "I AM NOT ONE OF YOU.",
+    "takes": [
+     "vo_linda_i_am_not_one_5239"
+    ]
+   },
+   {
+    "text": "THAT WAS DIESEL.",
+    "takes": [
+     "vo_linda_that_was_diesel_43c6"
+    ]
+   },
+   {
+    "text": "STILL FASTER THAN ACCOUNTING.",
+    "takes": [
+     "vo_linda_still_faster_than_accounting_6efb"
+    ]
+   },
+   {
+    "text": "I DID NOT ENTER THIS.",
+    "takes": [
+     "vo_linda_i_did_not_enter_6248"
+    ]
+   },
+   {
+    "text": "NOT FUNNY.",
+    "takes": [
+     "vo_linda_not_funny_87b6"
+    ]
+   },
+   {
+    "text": "DON'T.",
+    "takes": [
+     "vo_linda_dont_cbbd"
+    ]
+   },
+   {
+    "text": "CAN WE GO HOME NOW.",
+    "takes": [
+     "vo_linda_can_we_go_home_7507"
+    ]
+   },
+   {
+    "text": "I AM NOT GETTING PAID ENOUGH FOR THIS.",
+    "takes": [
+     "vo_linda_i_am_not_getting_d2b8"
+    ]
+   },
+   {
+    "text": "PUT ME DOWN. I HAVE A THREE O'CLOCK.",
+    "takes": [
+     "vo_linda_put_me_down_i_802d"
+    ]
+   },
+   {
+    "text": "HAS ANYONE SEEN 400 GALLONS OF RANCH?",
+    "takes": [
+     "vo_linda_has_anyone_seen_400_157c"
+    ]
+   }
+  ],
+  "aliens": [
+   {
+    "text": "Gibberish #1",
+    "takes": [
+     "vo_alien_gibberish_01"
+    ]
+   },
+   {
+    "text": "Gibberish #2",
+    "takes": [
+     "vo_alien_gibberish_02"
+    ]
+   },
+   {
+    "text": "Gibberish #3",
+    "takes": [
+     "vo_alien_gibberish_03"
+    ]
+   },
+   {
+    "text": "Gibberish #4",
+    "takes": [
+     "vo_alien_gibberish_04"
+    ]
+   },
+   {
+    "text": "Gibberish #5",
+    "takes": [
+     "vo_alien_gibberish_05"
+    ]
+   },
+   {
+    "text": "Gibberish #6",
+    "takes": [
+     "vo_alien_gibberish_06"
+    ]
+   },
+   {
+    "text": "Gibberish #7",
+    "takes": [
+     "vo_alien_gibberish_07"
+    ]
+   },
+   {
+    "text": "Gibberish #8",
+    "takes": [
+     "vo_alien_gibberish_08"
+    ]
+   },
+   {
+    "text": "Squeak #1",
+    "takes": [
+     "vo_alien_squeak_01"
+    ]
+   },
+   {
+    "text": "Squeak #2",
+    "takes": [
+     "vo_alien_squeak_02"
+    ]
+   },
+   {
+    "text": "Squeak #3",
+    "takes": [
+     "vo_alien_squeak_03"
+    ]
+   },
+   {
+    "text": "Squeak #4",
+    "takes": [
+     "vo_alien_squeak_04"
+    ]
+   },
+   {
+    "text": "Squeak #5",
+    "takes": [
+     "vo_alien_squeak_05"
+    ]
+   },
+   {
+    "text": "Squeak #6",
+    "takes": [
+     "vo_alien_squeak_06"
+    ]
+   }
+  ]
+ }
+}

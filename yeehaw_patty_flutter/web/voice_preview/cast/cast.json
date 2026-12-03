@@ -1,0 +1,197 @@
+{
+ "alvie": [
+  {
+   "label": "A: LibriTTS-R #533 (chosen)",
+   "samples": [
+    {
+     "file": "alvie_0_0.mp3",
+     "text": "I'm not even gonna acknowledge that."
+    },
+    {
+     "file": "alvie_0_1.mp3",
+     "text": "Well, there goes accounting."
+    },
+    {
+     "file": "alvie_0_2.mp3",
+     "text": "Kitchen says the ice cream machine is fine."
+    },
+    {
+     "file": "alvie_0_3.mp3",
+     "text": "Bold choice. Wrong, but bold."
+    }
+   ]
+  },
+  {
+   "label": "B: LibriTTS-R #137",
+   "samples": [
+    {
+     "file": "alvie_1_0.mp3",
+     "text": "I'm not even gonna acknowledge that."
+    },
+    {
+     "file": "alvie_1_1.mp3",
+     "text": "Well, there goes accounting."
+    },
+    {
+     "file": "alvie_1_2.mp3",
+     "text": "Kitchen says the ice cream machine is fine."
+    },
+    {
+     "file": "alvie_1_3.mp3",
+     "text": "Bold choice. Wrong, but bold."
+    }
+   ]
+  },
+  {
+   "label": "C: Norman (public domain)",
+   "samples": [
+    {
+     "file": "alvie_2_0.mp3",
+     "text": "I'm not even gonna acknowledge that."
+    },
+    {
+     "file": "alvie_2_1.mp3",
+     "text": "Well, there goes accounting."
+    },
+    {
+     "file": "alvie_2_2.mp3",
+     "text": "Kitchen says the ice cream machine is fine."
+    },
+    {
+     "file": "alvie_2_3.mp3",
+     "text": "Bold choice. Wrong, but bold."
+    }
+   ]
+  }
+ ],
+ "patty": [
+  {
+   "label": "A: LibriTTS-R #853 (chosen)",
+   "samples": [
+    {
+     "file": "patty_0_0.mp3",
+     "text": "A fair! Corn dogs!"
+    },
+    {
+     "file": "patty_0_1.mp3",
+     "text": "YEE-HAW."
+    },
+    {
+     "file": "patty_0_2.mp3",
+     "text": "EAT MUSTARD, YOU PATTY!"
+    },
+    {
+     "file": "patty_0_3.mp3",
+     "text": "Linda, you're a ten."
+    }
+   ]
+  },
+  {
+   "label": "B: LibriTTS-R #796",
+   "samples": [
+    {
+     "file": "patty_1_0.mp3",
+     "text": "A fair! Corn dogs!"
+    },
+    {
+     "file": "patty_1_1.mp3",
+     "text": "YEE-HAW."
+    },
+    {
+     "file": "patty_1_2.mp3",
+     "text": "EAT MUSTARD, YOU PATTY!"
+    },
+    {
+     "file": "patty_1_3.mp3",
+     "text": "Linda, you're a ten."
+    }
+   ]
+  },
+  {
+   "label": "C: Kristin (public domain)",
+   "samples": [
+    {
+     "file": "patty_2_0.mp3",
+     "text": "A fair! Corn dogs!"
+    },
+    {
+     "file": "patty_2_1.mp3",
+     "text": "YEE-HAW."
+    },
+    {
+     "file": "patty_2_2.mp3",
+     "text": "EAT MUSTARD, YOU PATTY!"
+    },
+    {
+     "file": "patty_2_3.mp3",
+     "text": "Linda, you're a ten."
+    }
+   ]
+  }
+ ],
+ "linda": [
+  {
+   "label": "A: LibriTTS-R #220 (chosen)",
+   "samples": [
+    {
+     "file": "linda_0_0.mp3",
+     "text": "THAT IS CLASSIFIED."
+    },
+    {
+     "file": "linda_0_1.mp3",
+     "text": "I HAVE BEEN PROBED BY BETTER AUDITORS."
+    },
+    {
+     "file": "linda_0_2.mp3",
+     "text": "STILL FASTER THAN ACCOUNTING."
+    },
+    {
+     "file": "linda_0_3.mp3",
+     "text": "CAN WE GO HOME NOW."
+    }
+   ]
+  },
+  {
+   "label": "B: LibriTTS-R #1",
+   "samples": [
+    {
+     "file": "linda_1_0.mp3",
+     "text": "THAT IS CLASSIFIED."
+    },
+    {
+     "file": "linda_1_1.mp3",
+     "text": "I HAVE BEEN PROBED BY BETTER AUDITORS."
+    },
+    {
+     "file": "linda_1_2.mp3",
+     "text": "STILL FASTER THAN ACCOUNTING."
+    },
+    {
+     "file": "linda_1_3.mp3",
+     "text": "CAN WE GO HOME NOW."
+    }
+   ]
+  },
+  {
+   "label": "C: Kathleen (CC0)",
+   "samples": [
+    {
+     "file": "linda_2_0.mp3",
+     "text": "THAT IS CLASSIFIED."
+    },
+    {
+     "file": "linda_2_1.mp3",
+     "text": "I HAVE BEEN PROBED BY BETTER AUDITORS."
+    },
+    {
+     "file": "linda_2_2.mp3",
+     "text": "STILL FASTER THAN ACCOUNTING."
+    },
+    {
+     "file": "linda_2_3.mp3",
+     "text": "CAN WE GO HOME NOW."
+    }
+   ]
+  }
+ ]
+}
