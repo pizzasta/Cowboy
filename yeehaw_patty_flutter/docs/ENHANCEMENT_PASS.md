@@ -145,12 +145,8 @@ from Chrome's harmless "vibrate before first tap" notice.
 
 ## Not done, and why
 
-- **Alvie's ears and tail moving independently.** The sprite is one painted
-  piece; separating them convincingly needs the artist (or a layered
-  re-paint). His new expressions and blink carry the personality instead.
-- **Linda walk-cycle frames.** The code already supports
-  `encounter_linda_walk_1..4`. Painting a convincing walk from a single pose
-  was beyond what scripted tools do well, so she keeps her current glide.
+- ~~Alvie's ears and tail moving independently~~ and ~~Linda walk-cycle
+  frames~~: both done later, see "Character animation" below.
 - **New achievements beyond Background Check.** Existing badges and rewards
   were left alone so progression and balance stay as they were.
 
@@ -162,3 +158,36 @@ On the web playtest, `?encounter=` opens each new scene directly:
   crossing a few seconds in (`&n=2` for the second sight of that location).
 - `wreck_gas`, `wreck_fair`: every prop broken in turn (rubble, marks).
 - `after_hours`: the night fair's light, glow and crickets.
+
+## Character animation (follow-up)
+
+**Linda walks.** `tool/art/linda_walk.py` cuts her legs and tail out of
+her own sprite as separate layers drawn *behind* her body, so the hip
+seams are hidden. Each step swings one leg from the hip and bends it to
+lift the hoof, and the tail sways with the step. That gives four walk
+frames each for her everyday and sunglasses poses
+(`encounter_linda[_sunglasses]_walk_1..4`). The game already picked frames
+by distance walked (`CowGait`), so her hooves never skate, and it keeps the
+bob, roll and head nod on top. She still floats in a Fever Dream, and her
+antenna pose (arms crossed, back from the saucer) still glides. Above the
+legs, every frame is the original painting, pixel for pixel (tested).
+
+**Alvie's tail and ears.** `tool/art/alvie_layers.py` splits him into a
+body (with the tail and ears painted out by OpenCV inpainting, for each of
+his three faces), a tail, two ears and the hat brim. The game draws the
+body, swings the tail from where it leaves him, flicks each ear from its
+base and puts the brim back on top, so an ear stays tucked under the hat.
+At rest the layers rebuild the original sprite (tested). `CatTailEars`
+(`motion.dart`) drives them:
+
+- **Tail:** a lazy drift when calm, barely anything asleep, a wider swish
+  in a Fever Dream or when pleased, a sharp lash when he's unimpressed, a
+  nervous flick during a boss.
+- **Ears:** each twitches on its own at irregular gaps (more often when
+  he's edgy, rarely asleep). Both flick at the same moments that already
+  startle him, and they sit slightly back during a boss.
+- **Reduced Motion:** all of it is scaled down, and it looks the same at
+  30 and 120 FPS.
+
+If either set of layers is missing, the game draws the single sprite as
+before. Together the new frames and layers add 2.8 MB of PNGs.

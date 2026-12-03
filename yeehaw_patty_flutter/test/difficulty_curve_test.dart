@@ -149,28 +149,22 @@ void main() {
   ) async {
     final game = await playing(tester);
     game.debugStartAtWave(6);
-    // The warm-up is applied to the spawn timer, so measure real spawns:
-    // fewer in the first 4 s of a wave than in a later 4 s.
-    int spawnsBetween(double from, double to) {
-      final seen = Set<Target>.identity()..addAll(game.targets);
-      var n = 0;
-      while (game.waveClock < to && game.wavePart == WavePart.regular) {
-        game.lives = 3;
-        game.update(1 / 30);
-        for (final t in game.targets) {
-          if (seen.add(t) && game.waveClock >= from) n++;
-        }
-      }
-      return n;
+    // The warm-up stretches the spawn timer at the top of the wave and
+    // eases to full pace. (Checked directly: counting spawns was noisy,
+    // because an unshot screen fills to its cap and stops spawning.)
+    final paces = <double>[];
+    while (game.waveClock < Tuning.waveWarmUp + 1 &&
+        game.wavePart == WavePart.regular) {
+      game.lives = 3;
+      paces.add(game.debugWarmUp);
+      game.update(1 / 30);
     }
-
-    var early = 0, late = 0;
-    for (var i = 0; i < 10; i++) {
-      game.debugStartAtWave(6);
-      early += spawnsBetween(0, 4);
-      late += spawnsBetween(12, 16);
+    expect(paces.first, closeTo(Tuning.warmUpStart, 0.05));
+    expect(Tuning.warmUpStart, greaterThan(1));
+    for (var i = 1; i < paces.length; i++) {
+      expect(paces[i], lessThanOrEqualTo(paces[i - 1]), reason: 'eases');
     }
-    expect(early, lessThan(late));
+    expect(paces.last, 1, reason: 'full pace once warmed up');
     expect(Tuning.hitBreather, greaterThan(1));
   });
 

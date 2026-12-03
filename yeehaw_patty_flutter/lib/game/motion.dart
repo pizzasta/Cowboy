@@ -279,3 +279,90 @@ class Blinker {
     }
   }
 }
+
+/// How Alvie feels, for his tail and ears.
+enum CatMood { calm, asleep, annoyed, nervous, happy }
+
+/// Alvie's tail and ears, moving on their own (not with the chair).
+///
+/// The tail sways in two unrelated rhythms so it never ticks like a
+/// metronome; its speed and size follow his mood: a lazy drift when calm,
+/// barely anything asleep, a sharp lash when annoyed, a quick flick when
+/// nervous. Each ear twitches by itself now and then (springs, so a twitch
+/// overshoots a hair and settles), and both flick at a loud noise.
+///
+/// Angles are radians for `canvas.rotate` (clockwise is positive), already
+/// scaled by Reduced Motion. Each ear's angle is positive when it flicks
+/// outward from the head.
+class CatTailEars {
+  CatTailEars(this._rand)
+    : _nextLeft = 1 + _rand() * 3,
+      _nextRight = 2 + _rand() * 4;
+
+  final double Function() _rand;
+
+  /// Largest tail swing (radians), before Reduced Motion.
+  static const maxTail = 0.09;
+
+  /// Largest ear flick (radians), before Reduced Motion.
+  static const maxEar = 0.3;
+
+  final Spring _left = Spring(stiffness: 420, damping: 18);
+  final Spring _right = Spring(stiffness: 420, damping: 18);
+  double _nextLeft, _nextRight;
+  double _lash = 0; // tail phase, advanced at the mood's speed
+  CatMood mood = CatMood.calm;
+
+  double get tail {
+    final (amp, _) = _tailStyle;
+    final s = math.sin(_lash) * 0.75 + math.sin(_lash * 0.43 + 1.1) * 0.25;
+    return (s * amp).clamp(-maxTail, maxTail) * MotionPrefs.scale;
+  }
+
+  double get leftEar => _left.value.clamp(-maxEar, maxEar) * MotionPrefs.scale;
+  double get rightEar =>
+      _right.value.clamp(-maxEar, maxEar) * MotionPrefs.scale;
+
+  (double, double) get _tailStyle => switch (mood) {
+    CatMood.asleep => (0.025, 0.7),
+    CatMood.calm => (0.055, 1.6),
+    CatMood.happy => (0.07, 2.8),
+    CatMood.annoyed => (0.09, 5.2),
+    CatMood.nervous => (0.06, 8.0),
+  };
+
+  /// A loud noise: both ears flick (and he'll twitch again soon after).
+  void startle([double strength = 1]) {
+    final k = strength.clamp(0.0, 1.0);
+    _left.impulse(-9 * k);
+    _right.impulse(-9 * k);
+  }
+
+  void update(double dt) {
+    _lash += dt * _tailStyle.$2;
+    final sleepy = mood == CatMood.asleep;
+    _nextLeft -= dt;
+    _nextRight -= dt;
+    // One ear at a time, at irregular gaps; rarer asleep, more often edgy.
+    final often = mood == CatMood.nervous || mood == CatMood.annoyed;
+    double gap() => sleepy
+        ? 6 + _rand() * 8
+        : often
+        ? 1.2 + _rand() * 2.5
+        : 2.5 + _rand() * 5;
+    if (_nextLeft <= 0) {
+      _left.impulse(10 + _rand() * 5);
+      _nextLeft = gap();
+    }
+    if (_nextRight <= 0) {
+      _right.impulse(10 + _rand() * 5);
+      _nextRight = gap();
+    }
+    // Nervous ears sit a little back the whole time.
+    final back = mood == CatMood.nervous ? -0.12 : 0.0;
+    _left.target = back;
+    _right.target = back;
+    _left.update(dt);
+    _right.update(dt);
+  }
+}

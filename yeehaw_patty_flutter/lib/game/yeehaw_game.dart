@@ -409,7 +409,8 @@ class YeehawGame extends FlameGame {
     // Flickering cabinet light behind the glass.
     final flicker =
         (!data.reducedFlashing &&
-            (math.sin(realTime * 17) > 0.6 || math.sin(realTime * 5.3) > 0.95))
+            // An occasional dying-bulb stutter (well under 3 a second).
+            (math.sin(realTime * 7) > 0.9 || math.sin(realTime * 2.3) > 0.97))
         ? 0.0
         : 1.0;
     canvas.drawRect(
@@ -888,7 +889,7 @@ class YeehawGame extends FlameGame {
       final k = 1 - math.pow(1 - u.beam, 3).toDouble();
       final flick =
           u.beam *
-          (data.reducedFlashing ? 1.0 : (0.85 + 0.15 * math.sin(u.age * 30)));
+          (data.reducedFlashing ? 1.0 : (0.88 + 0.12 * math.sin(u.age * 8)));
       final topW = w * 0.18, botW = w * 0.55;
       final beam = Path()
         ..moveTo(c.dx - topW / 2, top)
@@ -1526,7 +1527,13 @@ class YeehawGame extends FlameGame {
         // Back from the saucer with a souvenir, arms crossed. She will not
         // be discussing it.
         name = 'encounter_linda_antenna';
-      } else if (!_lindaFever && !linda.sunglasses) {
+      } else if (!_lindaFever && linda.sunglasses) {
+        if (pace > 0.15 && _lindaWalkFrames) {
+          name =
+              'encounter_linda_sunglasses_walk_'
+              '${CowGait.frame(linda.distance) + 1}';
+        }
+      } else if (!_lindaFever) {
         if (pace > 0.15 && _lindaWalkFrames) {
           name = 'encounter_linda_walk_${CowGait.frame(linda.distance) + 1}';
         } else if (linda.graze > 0.6 &&
@@ -2054,11 +2061,13 @@ class YeehawGame extends FlameGame {
   late final Blinker _lindaBlink = Blinker(_rng.nextDouble);
 
   /// The walk cycle only switches on when all four frames loaded.
-  bool get _lindaWalkFrames =>
-      art.hasCustom('encounter_linda_walk_1') &&
-      art.hasCustom('encounter_linda_walk_2') &&
-      art.hasCustom('encounter_linda_walk_3') &&
-      art.hasCustom('encounter_linda_walk_4');
+  bool get _lindaWalkFrames => [
+    for (final pose in [
+      'encounter_linda_walk',
+      'encounter_linda_sunglasses_walk',
+    ])
+      for (var i = 1; i <= 4; i++) '${pose}_$i',
+  ].every(art.hasCustom);
 
   /// The chair's rock: two unrelated rhythms, so it drifts like someone
   /// idly rocking rather than a metronome. Stays within -1..1.
@@ -2071,6 +2080,29 @@ class YeehawGame extends FlameGame {
 
   void _alvieStartled([double strength = 1]) {
     _alvieStartle.impulse(-28 * strength * (0.5 + 0.5 * MotionPrefs.scale));
+    _alvieParts.startle(strength);
+  }
+
+  /// His tail and ears, which move on their own (see CatTailEars).
+  late final CatTailEars _alvieParts = CatTailEars(() => rand(0, 1));
+
+  /// The layered Alvie (body + tail + ears + brim), only if all of it loaded.
+  bool get _alvieLayered => [
+    'sidekick_alvie_body',
+    'sidekick_alvie_tail',
+    'sidekick_alvie_ear_left',
+    'sidekick_alvie_ear_right',
+    'sidekick_alvie_brim',
+  ].every(art.hasCustom);
+
+  CatMood get _alvieMood {
+    if (state == GameState.boss) return CatMood.nervous;
+    if (_inRun && !isFever && realTime - lastShotTime > 6) {
+      return CatMood.asleep;
+    }
+    if (_alvieUnimpressed > 0) return CatMood.annoyed;
+    if (isFever || _alvieSlowBlink > 0) return CatMood.happy;
+    return CatMood.calm;
   }
 
   double _lastHazard = -100;
@@ -2305,6 +2337,7 @@ class YeehawGame extends FlameGame {
   /// Target speed and spawn interval right now (tests and QA).
   double get debugSpeed => _speed;
   double get debugSpawnInterval => _spawnInterval;
+  double get debugWarmUp => _warmUp;
 
   void debugStartAtWave(int w) {
     targets.clear();
@@ -4281,7 +4314,9 @@ class YeehawGame extends FlameGame {
         : 0.0;
     letterbox += (lbWant - letterbox) * math.min(1, dt * 7);
     feverBg += ((isFever ? 1 : 0) - feverBg) * math.min(1, dt * 4);
-    if (vignette > 0) vignette = math.max(0, vignette - dt * 1.8);
+    if (vignette > 0 && realTime >= _redHold) {
+      vignette = math.max(0, vignette - dt * 1.8);
+    }
     if (shootPose > 0) shootPose -= dt;
     // Snap into the shooting pose fast, ease back to idle a little slower.
     _poseBlend = approach(
@@ -4294,6 +4329,9 @@ class YeehawGame extends FlameGame {
     _pattyBlink.update(dt);
     _alvieStartle.update(dt);
     _alvieBlink.update(dt);
+    _alvieParts
+      ..mood = _alvieMood
+      ..update(dt);
     if (_alvieUnimpressed > 0) {
       _alvieUnimpressed = math.max(0, _alvieUnimpressed - dt);
     }
@@ -6336,13 +6374,21 @@ class YeehawGame extends FlameGame {
     };
     final lightColor = isFever ? _neon() : weapon.flashColor;
     if (_effectsTier > 0) {
-      lights.add(m, size.x * lightR, lightColor, life: lightLife);
+      // Keyed: rapid fire holds one steady glow instead of strobing.
+      lights.add(
+        m,
+        size.x * lightR,
+        lightColor,
+        life: lightLife,
+        key: 'muzzle',
+      );
       lights.add(
         p,
         size.x * lightR * 0.55,
         lightColor,
         life: lightLife * 1.3,
         strength: 0.55,
+        key: 'impact',
       );
     }
     if (weapon == Weapon.mustardRepeater && !isFever) {
@@ -6850,7 +6896,7 @@ class YeehawGame extends FlameGame {
     voice.shout(Sfx.pattySalad.file);
     haptics.warning();
     _shakeHeavy();
-    vignette = 1;
+    _redFlash(1);
     _spray(
       'flying_lettuce',
       Offset(t.x, t.y),
@@ -7015,7 +7061,7 @@ class YeehawGame extends FlameGame {
       ),
     );
     if (!quiet) {
-      vignette = math.max(vignette, 0.7);
+      _redFlash(0.7);
       haptics.warning();
     }
     if (lives == 1 && maxLives > 1) {
@@ -8606,7 +8652,7 @@ class YeehawGame extends FlameGame {
       );
     }
     haptics.bossHit();
-    vignette = 0.5;
+    _redFlash(0.5);
     banners.add(
       GameBanner(
         'FEVER-DREAM TIME!',
@@ -8703,7 +8749,7 @@ class YeehawGame extends FlameGame {
     );
     sound.play(Sfx.siren);
     haptics.warning();
-    vignette = 0.6;
+    _redFlash(0.6);
   }
 
   void _spawnBoss() {
@@ -8784,7 +8830,7 @@ class YeehawGame extends FlameGame {
       Future<void>.delayed(const Duration(milliseconds: 380), _captureKillCam);
     }
     _killCamAt = Offset(t.x, t.y);
-    flashWhite = data.reducedFlashing ? 0.25 : 0.9;
+    _whiteFlash(data.reducedFlashing ? 0.25 : 0.9);
     _shakeHeavy();
     haptics.success();
     _gust(4); // ...and the wind picks up the wreckage
@@ -8853,7 +8899,7 @@ class YeehawGame extends FlameGame {
     );
     sound.play(Sfx.siren);
     haptics.warning();
-    vignette = 0.6;
+    _redFlash(0.6);
   }
 
   void _spawnCustomer() {
@@ -9066,7 +9112,7 @@ class YeehawGame extends FlameGame {
     popups.add(
       _obtainPopup('COMPLAINT FILED.', size.x / 2, groundY - 60, size: 16),
     );
-    vignette = math.max(vignette, 0.35);
+    _redFlash(0.35);
     haptics.splat();
     if (complaints >= _complaintsPerHat) {
       complaints = 0;
@@ -9095,7 +9141,7 @@ class YeehawGame extends FlameGame {
     sound.play(Sfx.saladFail, volume: 0.7);
     haptics.warning();
     _shakeHeavy();
-    vignette = 1;
+    _redFlash(1);
     if (first) {
       _alvieLine('Really? A customer?');
     } else {
@@ -9787,6 +9833,31 @@ class YeehawGame extends FlameGame {
   /// White hit-flash strength (softer with Reduced Flashing on).
   double get _hitFlash => data.reducedFlashing ? 0.3 : 1;
 
+  /// Full-screen flashes (the red hurt vignette, the white boss-kill
+  /// flash) may rise at most once per [Tuning.minScreenFlashGap]: a burst
+  /// of hits keeps the vignette up instead of pulsing it, so the screen
+  /// never flashes more than 3 times a second (PHOTOSENSITIVITY.md).
+  double _lastRedRise = -10, _lastWhiteRise = -10;
+  void _redFlash(double amount) {
+    if (amount <= vignette) return;
+    if (realTime - _lastRedRise < Tuning.minScreenFlashGap) {
+      _redHold = realTime + Tuning.minScreenFlashGap;
+      return;
+    }
+    _lastRedRise = realTime;
+    vignette = amount;
+  }
+
+  void _whiteFlash(double amount) {
+    if (realTime - _lastWhiteRise < Tuning.minScreenFlashGap) return;
+    _lastWhiteRise = realTime;
+    flashWhite = math.max(flashWhite, amount);
+  }
+
+  /// While hits keep coming, the vignette holds instead of fading and
+  /// rising again.
+  double _redHold = -10;
+
   Color _neon() => _neonColors[_rng.nextInt(_neonColors.length)];
 
   /// Light: revolver and boss hits.
@@ -10276,9 +10347,11 @@ class YeehawGame extends FlameGame {
     }
     // Fiery FEVER-DREAM border
     if (feverBg > 0.01) {
+      // A slow breath of fire (under 1 a second), never a strobe: this
+      // border covers a big share of the screen (see PHOTOSENSITIVITY.md).
       final flicker = data.reducedFlashing
           ? 0.85
-          : 0.75 + 0.25 * math.sin(realTime * 30);
+          : 0.8 + 0.2 * math.sin(realTime * 4);
       canvas.drawRect(
         full.deflate(6),
         Paint()
@@ -10416,6 +10489,51 @@ class YeehawGame extends FlameGame {
   }
 
   /// Alvie owns the franchise (secret ending): a tiny golden crown on his hat.
+  /// Alvie, with his tail and ears drawn as their own layers so they can
+  /// move independently. Falls back to the single sprite.
+  void _drawAlvieLayers(Canvas canvas, String faceName, Rect box) {
+    if (!_alvieLayered) {
+      _drawImage(canvas, art[faceName], box);
+      return;
+    }
+    // The same face (blink, unimpressed) with the tail and ears painted out.
+    final bodyName = faceName.replaceFirst(
+      'sidekick_alvie',
+      'sidekick_alvie_body',
+    );
+    final body =
+        art[art.hasCustom(bodyName) ? bodyName : 'sidekick_alvie_body'];
+    _drawImage(canvas, body, box);
+    final src = art['sidekick_alvie'];
+    Offset at((double, double) px) => Offset(
+      box.left + box.width * px.$1 / src.width,
+      box.top + box.height * px.$2 / src.height,
+    );
+    void part(String name, (double, double) pivot, double angle) {
+      final p = at(pivot);
+      canvas.save();
+      canvas.translate(p.dx, p.dy);
+      canvas.rotate(angle);
+      canvas.translate(-p.dx, -p.dy);
+      _drawImage(canvas, art[name], box);
+      canvas.restore();
+    }
+
+    part('sidekick_alvie_tail', Tuning.alvieTailPivot, _alvieParts.tail);
+    // Outward is anticlockwise for the left ear, clockwise for the right.
+    part(
+      'sidekick_alvie_ear_left',
+      Tuning.alvieEarLeftPivot,
+      -_alvieParts.leftEar,
+    );
+    part(
+      'sidekick_alvie_ear_right',
+      Tuning.alvieEarRightPivot,
+      _alvieParts.rightEar,
+    );
+    _drawImage(canvas, art['sidekick_alvie_brim'], box);
+  }
+
   void _drawAlvieCrown(Canvas canvas, double aw, double ah) {
     final cx = -aw / 2 + aw * Tuning.alvieCrownX;
     final base = -ah + ah * Tuning.alvieCrownY;
@@ -10506,7 +10624,8 @@ class YeehawGame extends FlameGame {
         _bgRect.left + _bgRect.width * 0.975,
         _bgRect.top + _bgRect.height * 0.648,
       );
-      final flicker = (!data.reducedFlashing && math.sin(realTime * 23) > 0.93)
+      // A dying-neon stutter now and then (under 1.5 a second).
+      final flicker = (!data.reducedFlashing && math.sin(realTime * 9) > 0.96)
           ? 0.35
           : 1.0;
       final neon = RRect.fromRectAndRadius(sign, const Radius.circular(10));
@@ -10534,7 +10653,8 @@ class YeehawGame extends FlameGame {
     // Alvie rocks in his chair, bottom-left.
     final scared = state == GameState.boss;
     final asleep = _inRun && !scared && !isFever && realTime - lastShotTime > 6;
-    final alvie = art[_alvieFace(asleep: asleep && !alvieCool)];
+    final alvieFace = _alvieFace(asleep: asleep && !alvieCool);
+    final alvie = art[alvieFace];
     final aw = math.min(w * 0.26, 140.0);
     final ah = aw * alvie.height / alvie.width;
     final m = MotionPrefs.scale;
@@ -10562,7 +10682,7 @@ class YeehawGame extends FlameGame {
         : 0.0;
     final sy = 1 + breathe + st - _alvieBounce * 0.05;
     canvas.scale(1 + _alvieBounce * 0.05 - st * 0.4 - breathe * 0.4, sy);
-    _drawImage(canvas, alvie, Rect.fromLTWH(-aw / 2, -ah, aw, ah));
+    _drawAlvieLayers(canvas, alvieFace, Rect.fromLTWH(-aw / 2, -ah, aw, ah));
     if (wave >= 8 && state != GameState.title) {
       // Alvie has defected: a tiny gold MANAGER badge, glinting.
       final badgeAt = Offset(-aw / 2 + aw * 0.42, -ah + ah * 0.42);

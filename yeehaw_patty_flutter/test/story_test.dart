@@ -305,6 +305,10 @@ void main() {
       // Round and round the fair (Waves 7-9) for a good while.
       for (var t = 0.0; t < 240; t += 1 / 30) {
         g.lives = 3;
+        // Nobody plays here, so an ice cream machine or a ranch splat
+        // would stay all wave and hold the scene off; a player clears them.
+        g.machine = null;
+        g.ranchGlobs.clear();
         if (g.state == GameState.gamble) g.answerSupersize(false);
         g.update(1 / 30);
         final s = g.alienScene;
