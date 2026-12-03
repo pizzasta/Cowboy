@@ -352,9 +352,10 @@ class SoundManager {
     if (now - (_lastPlayed[sfx] ?? -1000) < 60) return;
     _lastPlayed[sfx] = now;
     final path = _source(sfx.file);
+    if (path == null || _voices.isEmpty) return;
     final isVoice = sfx.file.startsWith('vo_');
     final channel = isVoice ? _data.voiceVolume : _data.sfxVolume;
-    if (path == null || _voices.isEmpty || channel <= 0) return;
+    if (channel <= 0) return;
     if (!enabled) return;
     if (isVoice) _duckForVoice();
     AudioPlayer? selected;
