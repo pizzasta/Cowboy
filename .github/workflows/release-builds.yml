@@ -66,7 +66,11 @@ jobs:
         run: |
           AAB=build/app/outputs/bundle/release/app-release.aab
           ls -l "$AAB"
-          unzip -p "$AAB" base/manifest/AndroidManifest.xml > /dev/null
+          echo "Permissions in the shipped manifest:"
+          unzip -p "$AAB" base/manifest/AndroidManifest.xml | strings | grep -o 'android\.permission\.[A-Z_]*' | sort -u || echo "(none)"
+          if unzip -p "$AAB" base/manifest/AndroidManifest.xml | strings | grep -q 'android.permission.INTERNET'; then
+            echo "::warning::The release manifest requests INTERNET; the privacy answers assume an offline app"
+          fi
           SIGNER=$(keytool -printcert -jarfile "$AAB" | grep -m1 "Owner:" || true)
           echo "Signer: $SIGNER"
           if echo "$SIGNER" | grep -q "Android Debug"; then
