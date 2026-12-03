@@ -60,6 +60,10 @@ class Tuning {
   /// many different sights earn BACKGROUND CHECK.
   static const double sightChancePerWave = 0.35;
 
+  /// Alvie's faces: how long the unimpressed look and the slow blink last.
+  static const double alvieUnimpressedSeconds = 2.2;
+  static const double alvieSlowBlinkSeconds = 1.6;
+
   /// How far (px) the painting leans toward your aim.
   static const double parallaxPx = 6;
   static const int sightsForBadge = 4;

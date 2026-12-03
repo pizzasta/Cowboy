@@ -4284,6 +4284,12 @@ class YeehawGame extends FlameGame {
     _pattyBlink.update(dt);
     _alvieStartle.update(dt);
     _alvieBlink.update(dt);
+    if (_alvieUnimpressed > 0) {
+      _alvieUnimpressed = math.max(0, _alvieUnimpressed - dt);
+    }
+    if (_alvieSlowBlink > 0) {
+      _alvieSlowBlink = math.max(0, _alvieSlowBlink - dt);
+    }
     _lindaBlink.update(dt);
     if (_alvieStretch > 0) _alvieStretch = math.max(0, _alvieStretch - dt);
     // Cat attention: whatever moves wins. A UFO or Linda beats gunfire;
@@ -6978,6 +6984,7 @@ class YeehawGame extends FlameGame {
       force: force,
     );
     if (line == null) return;
+    _alvieReact(moment);
     alvieSays.value = line; // voiced in _updateVoices
     _alvieLineT = Tuning.alvieLineDuration;
     _alvieBubble = TextPainter(
@@ -6991,6 +6998,48 @@ class YeehawGame extends FlameGame {
       ),
       textDirection: TextDirection.ltr,
     )..layout(maxWidth: 150);
+  }
+
+  /// His face as he says it: the flat, half-lidded look for your mistakes;
+  /// a cat's slow blink (a compliment) for a pet or a good streak.
+  void _alvieReact(AlvieMoment moment) {
+    switch (moment) {
+      case AlvieMoment.miss:
+      case AlvieMoment.saladShot:
+      case AlvieMoment.hatLost:
+      case AlvieMoment.customerShot:
+      case AlvieMoment.propBroken:
+      case AlvieMoment.nearDeath:
+      case AlvieMoment.sighting:
+        _alvieUnimpressed = Tuning.alvieUnimpressedSeconds;
+      case AlvieMoment.petted:
+      case AlvieMoment.streak:
+        _alvieUnimpressed = 0;
+        _alvieSlowBlink = Tuning.alvieSlowBlinkSeconds;
+      default:
+    }
+  }
+
+  /// Seconds left of Alvie's unimpressed look / of his slow blink.
+  double _alvieUnimpressed = 0, _alvieSlowBlink = 0;
+
+  /// Which Alvie to draw: eyes shut while he dozes, a slow blink, his
+  /// everyday blink, the unimpressed look, or just Alvie.
+  String _alvieFace({required bool asleep}) {
+    String? face;
+    if (asleep) {
+      face = 'sidekick_alvie_blink';
+    } else if (_alvieSlowBlink > 0) {
+      final k = 1 - _alvieSlowBlink / Tuning.alvieSlowBlinkSeconds;
+      face = k < 0.3 || k > 0.8
+          ? 'sidekick_alvie_unimpressed'
+          : 'sidekick_alvie_blink';
+    } else if (_alvieBlink.closed) {
+      face = 'sidekick_alvie_blink';
+    } else if (_alvieUnimpressed > 0) {
+      face = 'sidekick_alvie_unimpressed';
+    }
+    return face != null && art.hasCustom(face) ? face : 'sidekick_alvie';
   }
 
   /// Alvie says one exact line (for scripted moments).
@@ -10343,15 +10392,14 @@ class YeehawGame extends FlameGame {
     final w = size.x;
     final feet = size.y - safeArea.bottom - 4;
     // Alvie rocks in his chair, bottom-left.
-    final blink = _alvieBlink.closed && art.hasCustom('sidekick_alvie_blink');
-    final alvie = art[blink ? 'sidekick_alvie_blink' : 'sidekick_alvie'];
+    final scared = state == GameState.boss;
+    final asleep = _inRun && !scared && !isFever && realTime - lastShotTime > 6;
+    final alvie = art[_alvieFace(asleep: asleep && !alvieCool)];
     final aw = math.min(w * 0.26, 140.0);
     final ah = aw * alvie.height / alvie.width;
     final m = MotionPrefs.scale;
     _contactShadow(canvas, Offset(aw * 0.45, feet - 2), aw * 0.8);
     canvas.save();
-    final scared = state == GameState.boss;
-    final asleep = _inRun && !scared && !isFever && realTime - lastShotTime > 6;
     canvas.translate(aw * 0.45 + (scared ? rand(-1.6, 1.6) * m : 0), feet);
     // The rocking chair, plus a lean toward the action (or away, startled).
     final startle = _alvieStartle.value; // negative = up

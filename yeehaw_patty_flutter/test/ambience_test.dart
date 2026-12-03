@@ -1,5 +1,6 @@
 // Living backgrounds: scenery that moves and the occasional rare sight.
 // None of it is a target, a hazard or a change to the game's odds.
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui';
 
@@ -70,6 +71,27 @@ void main() {
   test("Alvie's sighting remarks are voiced", () {
     for (final line in AlvieDialogue.lines[AlvieMoment.sighting]!) {
       expect(VoiceDirector.takesFor(Speaker.alvie, line), hasLength(2));
+    }
+  });
+  test('the face frames match their character sprite exactly in size', () {
+    (int, int) dims(String name) {
+      final b = File('assets/images/$name.png').readAsBytesSync();
+      int u32(int o) =>
+          (b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3];
+      return (u32(16), u32(20));
+    }
+
+    for (final (base, frames) in [
+      (
+        'sidekick_alvie',
+        ['sidekick_alvie_blink', 'sidekick_alvie_unimpressed'],
+      ),
+      ('patty_idle', ['patty_idle_blink']),
+      ('encounter_linda', ['encounter_linda_blink']),
+    ]) {
+      for (final f in frames) {
+        expect(dims(f), dims(base), reason: f);
+      }
     }
   });
 }

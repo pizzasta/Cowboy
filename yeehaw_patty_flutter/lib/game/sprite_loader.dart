@@ -118,6 +118,7 @@ class GameArt {
     // Optional animation frames (used automatically when present)
     'patty_idle_blink',
     'sidekick_alvie_blink',
+    'sidekick_alvie_unimpressed',
     'encounter_linda_blink',
     'encounter_linda_walk_1',
     'encounter_linda_walk_2',
@@ -197,7 +198,7 @@ class GameArt {
     if (name.startsWith('patty_idle_') ||
         name.startsWith('patty_shoot_') ||
         name.startsWith('prop_') ||
-        name == 'sidekick_alvie_blink' ||
+        name.startsWith('sidekick_alvie_') ||
         name == 'bg_gas_station' ||
         name.startsWith('encounter_') ||
         name.startsWith('story_') ||
