@@ -1,0 +1,305 @@
+// Linda and the aliens as one story across the shift, and the conversation
+// rules that keep Alvie, Patty and Linda from talking over each other.
+import 'package:flame/game.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show SizedBox;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:yeehaw_patty/game/alien_scenes.dart';
+import 'package:yeehaw_patty/game/banter.dart';
+import 'package:yeehaw_patty/game/game_data.dart';
+import 'package:yeehaw_patty/game/sound_manager.dart';
+import 'package:yeehaw_patty/game/tiny_aliens.dart';
+import 'package:yeehaw_patty/game/yeehaw_game.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  Future<YeehawGame> game(
+    WidgetTester tester, {
+    bool aliensKnown = true,
+    int runs = 3,
+  }) async {
+    SoundManager.enabled = false;
+    SharedPreferences.setMockInitialValues({
+      'yp.hasSeenIntro': true,
+      'yp.hasCompletedTutorial': true,
+      'yp.runsCompleted': runs,
+    });
+    late YeehawGame g;
+    await tester.runAsync(() async {
+      g = YeehawGame(data: await GameData.load());
+      for (final name in const [
+        YeehawGame.ovIntro,
+        YeehawGame.ovTitle,
+        YeehawGame.ovPause,
+        YeehawGame.ovGamble,
+        YeehawGame.ovReceipt,
+        YeehawGame.ovVictory,
+        YeehawGame.ovShop,
+        YeehawGame.ovSettings,
+        YeehawGame.ovBadges,
+        YeehawGame.ovStats,
+        YeehawGame.ovRate,
+      ]) {
+        g.overlays.addEntry(name, (_, _) => const SizedBox());
+      }
+      final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
+      await g.art.load(g.images, manifest.listAssets());
+    });
+    if (aliensKnown) g.data.save.discover(YeehawGame.aliensEntry);
+    g.onGameResize(Vector2(390, 844));
+    g.startRun();
+    return g;
+  }
+
+  /// Who has a speech bubble up right now.
+  List<String> talking(YeehawGame g) => [
+    if (g.alvieSays.value != null) 'alvie',
+    if (g.pattySays != null) 'patty',
+    if (g.linda.visible && g.linda.line != null) 'linda',
+  ];
+
+  group('the conversation', () {
+    test('one speaker at a time, in order, with a pause between', () {
+      final b = Banter();
+      b.exchange([
+        BanterLine(Speaker.patty, 'Linda, you are a ten.'),
+        BanterLine(Speaker.alvie, "I'm not even gonna acknowledge that."),
+      ]);
+      final started = <(double, Speaker)>[];
+      var t = 0.0;
+      for (; t < 12; t += 1 / 30) {
+        final l = b.update(1 / 30);
+        if (l != null) started.add((t, l.speaker));
+      }
+      expect(started.map((e) => e.$2), [Speaker.patty, Speaker.alvie]);
+      final first = BanterLine(Speaker.patty, 'Linda, you are a ten.');
+      // Alvie waits for Patty to finish, then a beat for the comeback.
+      expect(started[1].$1 - started[0].$1, greaterThan(first.duration + 0.5));
+    });
+
+    test('a line that waits too long takes its whole exchange with it', () {
+      final b = Banter();
+      b.exchange([
+        BanterLine(Speaker.patty, 'Setup.', patience: 1),
+        BanterLine(Speaker.alvie, 'Punchline.', patience: 30),
+      ]);
+      // Busy fight: chatter and story wait...
+      for (var t = 0.0; t < 2; t += 1 / 30) {
+        expect(b.update(1 / 30, intensity: 2), isNull);
+      }
+      // ...and once it's calm, the punchline doesn't play on its own.
+      for (var t = 0.0; t < 5; t += 1 / 30) {
+        expect(b.update(1 / 30), isNull);
+      }
+      expect(b.idle, isTrue);
+    });
+
+    test('warnings get through a busy fight', () {
+      final b = Banter();
+      b.say(
+        BanterLine(Speaker.alvie, 'Duck.', priority: BanterPriority.warning),
+      );
+      expect(b.update(1 / 30, intensity: 2)?.text, 'Duck.');
+    });
+  });
+
+  group('the three aliens', () {
+    test('are always the same three: leader, eager, nervous', () {
+      final p = AlienParade(
+        hatchX: 100,
+        hatchY: 0,
+        groundY: 300,
+        screenW: 390,
+        height: 40,
+      );
+      expect(p.aliens.map((a) => a.role), AlienRole.values);
+    });
+
+    test('the gas pump: arrive, climb, spray, topple, leave', () {
+      final s = AlienScene.gasPump(screenW: 390, groundY: 400, height: 40);
+      final cues = <String>[];
+      var sprayed = false, stacked = false;
+      for (var t = 0.0; t < 30 && !s.done; t += 1 / 30) {
+        cues.addAll(s.update(1 / 30));
+        sprayed |= s.spray > 0.5;
+        stacked |= s.aliens[0].y < 400 - 20 && s.nozzleHeld;
+      }
+      expect(s.done, isTrue);
+      expect(sprayed, isTrue);
+      expect(stacked, isTrue, reason: 'the leader climbs on the eager one');
+      expect(
+        cues,
+        containsAllInOrder([
+          AlienScene.cueConfer,
+          AlienScene.cueHop,
+          AlienScene.cueClank,
+          AlienScene.cueSpray,
+          AlienScene.cueThud,
+          AlienScene.cueWrapUp,
+        ]),
+      );
+    });
+
+    test('the livestock show: three scorecards, one quietly corrected', () {
+      final s = AlienScene.judging(screenW: 390, groundY: 400, height: 40);
+      final shown = <String>{};
+      for (var t = 0.0; t < 30 && !s.done; t += 1 / 30) {
+        s.update(1 / 30);
+        for (final a in s.aliens) {
+          if (a.card != null && a.cardUp > 0.9) shown.add(a.card!);
+        }
+        if (s.t > 11 && s.t < 12.5) {
+          expect(
+            s.aliens.every((a) => a.card == '10' || a.card == s.leaderScore),
+            isTrue,
+          );
+        }
+      }
+      expect(s.done, isTrue);
+      expect(shown, containsAll(['10', s.leaderScore, s.lowScore]));
+    });
+  });
+
+  group('across the shift', () {
+    testWidgets('the UFO only ever comes to the first level', (tester) async {
+      final g = await game(tester, aliensKnown: false, runs: 1);
+      g.debugStartAtWave(5); // the gas station
+      var ufo = false;
+      for (var t = 0.0; t < 200; t += 1 / 30) {
+        g.lives = 3;
+        if (g.wave != 5 && g.wave != 6) g.debugStartAtWave(5);
+        if (!g.linda.visible) g.linda.wait = 0;
+        g.update(1 / 30);
+        ufo |= g.lindaShow;
+      }
+      expect(ufo, isFalse);
+    });
+
+    testWidgets("the story's first chapter: Linda is taken at the Drive-Thru", (
+      tester,
+    ) async {
+      final g = await game(tester, aliensKnown: false, runs: 1);
+      expect(g.aliensKnown, isFalse);
+      g.debugStartAtWave(2);
+      var landed = false;
+      for (var t = 0.0; t < 120 && !landed; t += 1 / 30) {
+        g.lives = 3;
+        g.targets.clear();
+        g.machine = null;
+        if (g.wave > 3) g.debugStartAtWave(2);
+        g.update(1 / 30);
+        landed = g.aliens != null;
+      }
+      expect(landed, isTrue, reason: 'the UFO took Linda in Waves 2-3');
+      expect(g.aliensKnown, isTrue, reason: 'and the story carries on');
+    });
+
+    testWidgets('the gas station scene plays behind the fight, and nobody '
+        'talks over anybody', (tester) async {
+      final g = await game(tester);
+      g.debugStartAtWave(4);
+      AlienScene? seen;
+      double? speed, interval;
+      var sceneWave = 0;
+      var maxTalking = 0;
+      final said = <String>[];
+      // Three waves at the gas station: the scene picks a quiet start in one.
+      for (var t = 0.0; t < 120; t += 1 / 30) {
+        g.lives = 3;
+        if (g.state == GameState.gamble) g.answerSupersize(false);
+        if (g.wave > 6) g.debugStartAtWave(4);
+        // The wave's own pace, from the moment the scene starts.
+        final before = (g.debugSpeed, g.debugSpawnInterval);
+        g.update(1 / 30);
+        if (seen == null && g.alienScene != null) {
+          (speed, interval) = before;
+          sceneWave = g.wave;
+        }
+        seen ??= g.alienScene;
+        final now = talking(g);
+        if (now.length > maxTalking) maxTalking = now.length;
+        final line = g.banter.current;
+        if (g.alienScene != null &&
+            line != null &&
+            (said.isEmpty || said.last != line.text)) {
+          said.add(line.text);
+        }
+        // (It may run on into the break after its wave: that's quiet time.)
+        if (g.alienScene != null && g.wave == sceneWave) {
+          expect(g.debugSpeed, speed);
+          expect(g.debugSpawnInterval, interval);
+        }
+        if (seen != null && g.alienScene == null) break;
+      }
+      expect(seen, isNotNull, reason: 'the aliens turned up at the pump');
+      expect(seen!.kind, AlienSceneKind.gasPump);
+      expect(seen.done, isTrue);
+      expect(said, isNotEmpty, reason: 'somebody had something to say');
+      expect(maxTalking, lessThanOrEqualTo(1));
+    });
+
+    testWidgets('the fair scene comes once, at the fair', (tester) async {
+      final g = await game(tester);
+      g.debugStartAtWave(8);
+      var scenes = 0;
+      AlienScene? last;
+      // Round and round the fair (Waves 7-9) for a good while.
+      for (var t = 0.0; t < 150; t += 1 / 30) {
+        g.lives = 3;
+        if (g.state == GameState.gamble) g.answerSupersize(false);
+        g.update(1 / 30);
+        if (g.alienScene != null && !identical(g.alienScene, last)) {
+          scenes++;
+          expect(g.alienScene!.kind, AlienSceneKind.judging);
+        }
+        last = g.alienScene;
+        if (g.wave > 9) g.debugStartAtWave(7);
+      }
+      expect(scenes, 1);
+    });
+
+    testWidgets('moving on to the gas station sends a postcard, between '
+        'waves', (tester) async {
+      final g = await game(tester);
+      g.debugStartAtWave(3);
+      String? card;
+      for (var t = 0.0; t < 120 && g.wave == 3; t += 1 / 30) {
+        g.lives = 3;
+        g.targets.removeWhere((x) => !identical(x, g.boss));
+        g.machine = null; // stripped with the road
+        g.boss?.hp = 0;
+        if (g.state == GameState.gamble) g.answerSupersize(false);
+        g.update(1 / 30);
+        if (g.postcard != null) {
+          card ??= g.postcard;
+          expect(g.wavePart, WavePart.cleared, reason: 'only in the quiet');
+        }
+      }
+      expect(card, 'story_gas_station');
+      expect(g.wave, 4);
+    });
+
+    testWidgets('clearing Wave 10 has a curtain call before the ending', (
+      tester,
+    ) async {
+      final g = await game(tester);
+      g.debugStartAtWave(10);
+      var outro = false, curtain = false;
+      for (var t = 0.0; t < 240 && g.state != GameState.victory; t += 1 / 30) {
+        g.lives = 3;
+        // Win the wave fast: clear the road and finish the boss.
+        g.targets.removeWhere((x) => !identical(x, g.boss));
+        g.machine = null; // stripped with the road
+        g.boss?.hp = 0;
+        g.update(1 / 30);
+        outro |= g.inOutro;
+        curtain |= g.alienScene?.kind == AlienSceneKind.curtainCall;
+      }
+      expect(g.state, GameState.victory);
+      expect(outro, isTrue);
+      expect(curtain, isTrue);
+    });
+  });
+}

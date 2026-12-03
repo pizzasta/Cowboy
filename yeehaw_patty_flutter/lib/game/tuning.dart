@@ -91,8 +91,14 @@ class Tuning {
   static const double machineMaxLife = 15;
 
   // The Angry Customer
-  static const int customerThrows = 12;
-  static const int complaintsPerHat = 5;
+  /// Her return on Wave 9 is one step up from Wave 5, not a wall: it was 12
+  /// throws, 3-fry volleys and a hat per 5 complaints, and 72% of average
+  /// players died there (docs/AUDIT_REPORT.md §11).
+  static const int customerThrows = 10;
+  static const int complaintsPerHat = 6;
+
+  /// Seconds she winds up (arm back, a "!") before each throw.
+  static const double customerWindUp = 0.45;
 
   /// Her first visit (Wave 5) was the wall in the bot runs (5 of 7 average
   /// players died there): fewer throws, more patience per hat.
@@ -229,4 +235,7 @@ class Tuning {
 
   /// Seconds into sfx_ufo_suck where its gulp lands (when Linda goes in).
   static const ufoSuckGulpAt = 1.48;
+
+  /// Seconds a "Meanwhile..." postcard stays up between places.
+  static const double postcardTime = 3.2;
 }

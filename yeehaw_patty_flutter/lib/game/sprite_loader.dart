@@ -103,6 +103,10 @@ class GameArt {
     'encounter_linda_fever',
     'encounter_ufo',
     'encounter_vending',
+    // "Meanwhile..." postcards between places, once the aliens have landed.
+    'story_gas_station',
+    'story_fair_judging',
+    'story_fair_ride',
     // Optional animation frames (used automatically when present)
     'patty_idle_blink',
     'sidekick_alvie_blink',
@@ -188,6 +192,7 @@ class GameArt {
         name == 'sidekick_alvie_blink' ||
         name == 'bg_gas_station' ||
         name.startsWith('encounter_') ||
+        name.startsWith('story_') ||
         name == 'bg_county_fair') {
       _images.remove(name);
       return; // optional art has no placeholder
