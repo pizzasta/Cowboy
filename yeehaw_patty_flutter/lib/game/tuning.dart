@@ -115,6 +115,45 @@ class Tuning {
   static const double ninetyNineChance = 0.05;
   static const int ninetyNineGold = 4;
 
+  // Weapon identities (each works at normal human tapping speed).
+  /// Mustard Repeater: a kill splashes mustard; burgers within this share
+  /// of the screen width move at [mustardSpeed] for [mustardTime] seconds.
+  static const double mustardRadius = 0.35;
+  static const double mustardSpeed = 0.3;
+  static const double mustardTime = 3.0;
+
+  /// Ketchup Cannon: seconds a Double Bacon stays slowed (at [mustardSpeed])
+  /// after the cannon rips its foil.
+  static const double ketchupStagger = 2.0;
+
+  /// Golden Spatula: a kill bats the patty into the burgers within this
+  /// share of the screen width.
+  static const double spatulaRadius = 0.38;
+
+  /// How many nearby burgers a Golden Spatula kill knocks down with it.
+  static const int spatulaBowl = 1;
+
+  // Rough-patch assist (beginners stuck on Waves 4-6)
+  /// Runs in a row ending before [roughPatchClearWave] before the assist starts.
+  static const int roughPatchAfter = 3;
+
+  /// Further rough runs until it reaches full strength.
+  static const int roughPatchRamp = 3;
+
+  /// Reaching this wave switches the assist off again.
+  static const int roughPatchClearWave = 7;
+
+  /// At full strength: Waves 1-6 spawn this much slower and their burgers
+  /// walk this much slower. Wave 7 onward is untouched.
+  static const double roughPatchSpawn = 0.3;
+  static const double roughPatchSpeed = 0.12;
+
+  /// Every Greasy Gold amount earned in a run is multiplied by this. The
+  /// weapon shop is the only place gold is spent: at 0.2 the simulated
+  /// average player unlocks the Golden Spatula in a little over two hours
+  /// of play (docs/AUDIT_REPORT.md §9) instead of twenty minutes.
+  static const double goldRate = 0.2;
+
   /// Cap on every gold multiplier combined (sustainable economy).
   static const double maxGoldMultiplier = 5;
 

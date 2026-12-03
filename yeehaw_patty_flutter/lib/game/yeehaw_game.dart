@@ -300,7 +300,10 @@ class YeehawGame extends FlameGame {
         'JACKPOT JUSTICE',
         'The rare jackpot.',
       );
-      _announce('JACKPOT!', '60 base Greasy Gold. Do not tell Linda.');
+      _announce(
+        'JACKPOT!',
+        '${baseGold(60)} base Greasy Gold. Do not tell Linda.',
+      );
       return 'gold_sacks';
     } else if (roll < 0.17 && hatOk) {
       _vendingHatGiven = true;
@@ -321,12 +324,15 @@ class YeehawGame extends FlameGame {
         'An expired coupon.',
       );
       _addScore(20, 5, at);
-      _announce('EXPIRED COUPON', '"10% off nothing." +5 gold');
+      _announce('EXPIRED COUPON', '"10% off nothing." +${baseGold(5)} gold');
       return 'thrown_receipt';
     } else if (roll < 0.58) {
       data.save.discover('vending.mystery_receipt');
       _addScore(20, 5, at);
-      _announce('CLASSIFIED RECEIPT', 'Supplier name: [REDACTED]. +5 gold');
+      _announce(
+        'CLASSIFIED RECEIPT',
+        'Supplier name: [REDACTED]. +${baseGold(5)} gold',
+      );
       return 'thrown_receipt';
     } else if (roll < 0.66) {
       final left = Collectible.values
@@ -338,12 +344,18 @@ class YeehawGame extends FlameGame {
         _announce('MYSTERY COLLECTIBLE', c.title);
       } else {
         _addScore(30, 10, at);
-        _announce('MYSTERY SNACK', 'Crunchy Cactus Spikes. +10 gold');
+        _announce(
+          'MYSTERY SNACK',
+          'Crunchy Cactus Spikes. +${baseGold(10)} gold',
+        );
       }
     } else {
-      final g = 8 + _rng.nextInt(10);
+      final g = 10 + 5 * _rng.nextInt(3);
       _addScore(30, g, at);
-      _announce('EXACT CHANGE ONLY', 'It gave you $g base gold anyway.');
+      _announce(
+        'EXACT CHANGE ONLY',
+        'It gave you ${baseGold(g)} base gold anyway.',
+      );
     }
     return 'icon_greasy_gold';
   }
@@ -442,6 +454,12 @@ class YeehawGame extends FlameGame {
   Target? _ufoVictim;
   double _ufoVictimY = 0;
 
+  /// Where Linda was standing when the beam found her.
+  double _lindaUfoGround = 0;
+
+  /// The Linda abduction happens at most once a run.
+  bool _lindaUfoThisRun = false;
+
   /// Only one rare thing at a time: no UFO + vending + rare event pile-ups.
   bool _encounterBusy({String except = ''}) =>
       (except != 'vending' && _vendingShowing) ||
@@ -449,17 +467,20 @@ class YeehawGame extends FlameGame {
       _ufo != null;
 
   bool _startUfo({bool lindaOnly = false}) {
-    if (!art.hasCustom('encounter_ufo') &&
-        !const bool.fromEnvironment('YP_LINDA_PLAYTEST')) {
-      return false;
-    }
+    if (!art.hasCustom('encounter_ufo')) return false;
     final variant = lindaOnly
         ? UfoVariant.linda
         : UfoEncounter.pick(_rng, lindaVisible: false);
     double stopX;
     if (variant == UfoVariant.linda) {
-      if (!linda.visible) return false;
+      if (!linda.visible || linda.isCameo || _lindaUfoThisRun) return false;
       stopX = linda.x;
+      _lindaUfoGround = _lindaRect.bottom;
+      _lindaUfoThisRun = true;
+      linda
+        ..mode = LindaMode.look
+        ..modeT = 99
+        ..speed = 0;
     } else {
       final ok = targets
           .where(
@@ -535,11 +556,10 @@ class YeehawGame extends FlameGame {
         );
       }
       if (u.variant == UfoVariant.linda) {
-        _lindaFound(
-          'event.ufo.linda',
-          'UDDER SPACE',
-          'They tried to take Linda.',
-        );
+        _lindaFound('event.ufo.linda', 'UDDER SPACE', 'They took Linda.');
+        linda
+          ..line = "PUT ME DOWN. I HAVE A THREE O'CLOCK."
+          ..lineT = 2.4;
       } else if (u.variant != UfoVariant.abduct) {
         _lindaFound(
           'event.ufo.variant',
@@ -584,14 +604,18 @@ class YeehawGame extends FlameGame {
           );
         }
       }
-      if (u.variant == UfoVariant.linda &&
-          const bool.fromEnvironment('YP_LINDA_PLAYTEST')) {
-        linda.visible = false;
-        linda.wait = 60;
-      } else if (u.variant == UfoVariant.linda) {
-        linda
-          ..line = 'THAT IS NOT AN APPROVED SUPPLIER.'
-          ..lineT = 5;
+      if (u.variant == UfoVariant.linda) {
+        linda.abduct(); // she's inside; she'll be back, eventually
+        popups.add(
+          Popup(
+            'moo?',
+            u.x,
+            u.y + 40,
+            size: 15,
+            font: GameText.deadpan,
+            color: const Color(0xFFB8FF9A),
+          ),
+        );
       }
     }
     if (u.done) {
@@ -602,13 +626,19 @@ class YeehawGame extends FlameGame {
     }
   }
 
-  /// Linda floats a few inches when they try to take her.
-  double get _lindaUfoLift =>
-      (_ufo?.variant == UfoVariant.linda && _ufo!.beamOn)
-      ? _ufo!.lift * (const bool.fromEnvironment('YP_LINDA_PLAYTEST')
-          ? math.max(0.0, horizonY + (groundY - horizonY) * 0.22 - _ufo!.y)
-          : 160)
-      : 0;
+  /// Linda rising from where she stood up into the saucer's hatch.
+  double get _lindaUfoLift {
+    final u = _ufo;
+    if (u == null || u.variant != UfoVariant.linda || !u.beamOn) return 0;
+    return u.lift * math.max(0.0, _lindaUfoGround - (u.y + 12));
+  }
+
+  /// She shrinks into the hatch as she nears it (fully hidden at the top).
+  double get _lindaUfoScale {
+    final u = _ufo;
+    if (u == null || u.variant != UfoVariant.linda || !u.beamOn) return 1;
+    return 1 - 0.62 * u.lift * u.lift;
+  }
 
   void _drawUfo(Canvas canvas) {
     final u = _ufo;
@@ -619,7 +649,7 @@ class YeehawGame extends FlameGame {
     final c = Offset(u.x, u.y);
     if (u.beam > 0.01) {
       final groundAt = u.variant == UfoVariant.linda
-          ? horizonY + (groundY - horizonY) * 0.22
+          ? _lindaUfoGround
           : (_ufoVictim != null ? _ufoVictimY + 30 : u.y + 200);
       final top = c.dy + h * 0.3;
       // The beam extends from the saucer as it warms up, eased out.
@@ -664,12 +694,11 @@ class YeehawGame extends FlameGame {
       u.bank * (u.upsideDown ? -1 : 1) +
           math.sin(u.age * 1.8) * 0.04 * MotionPrefs.scale,
     );
-    if (art.hasCustom('encounter_ufo')) {
-      _drawImage(canvas, img, Rect.fromCenter(center: Offset.zero, width: w, height: h));
-    } else {
-      canvas.drawOval(Rect.fromCenter(center: Offset.zero, width: w, height: w * 0.32), Paint()..color = const Color(0xFFADB8C8));
-      canvas.drawOval(Rect.fromCenter(center: Offset(0, -w * 0.12), width: w * 0.45, height: w * 0.32), Paint()..color = const Color(0xFF70D9D2));
-    }
+    _drawImage(
+      canvas,
+      img,
+      Rect.fromCenter(center: Offset.zero, width: w, height: h),
+    );
     // Blinking rim lights.
     if (!data.reducedFlashing) {
       for (var i = 0; i < 5; i++) {
@@ -700,50 +729,8 @@ class YeehawGame extends FlameGame {
             ? 0.68
             : 0.43),
   );
-  bool _waveOneLindaUfoShown = false;
-  int _lindaPass = 0;
-
   void _updateRare(double dt) {
-    if (!_inAction || gameOverCountdown != null) return;
-    if (const bool.fromEnvironment('YP_LINDA_PLAYTEST') &&
-        state == GameState.playing &&
-        wave == 1 &&
-        _showcaseStep < 0 &&
-        !_waveOneLindaUfoShown &&
-        _rareKind == 0) {
-      if (waveClock >= 1 && _lindaPass == 0) {
-        linda.wait = 0;
-        linda.update(0.01, allowed: true, screenWidth: size.x);
-        linda
-          ..x = size.x * 0.12
-          ..dir = 1
-          ..mode = LindaMode.walk;
-        _lindaPass = 1;
-      }
-      if (_lindaPass == 1 && waveClock >= 4) {
-        linda
-          ..visible = true
-          ..dir = -1
-          ..mode = LindaMode.walk;
-        _lindaPass = 2;
-      }
-      if (_lindaPass == 2 && waveClock >= 7) {
-        linda
-          ..visible = true
-          ..x = linda.x.clamp(size.x * 0.25, size.x * 0.75).toDouble()
-          ..mode = LindaMode.look
-          ..modeT = 60
-          ..speed = 0;
-        if (_startUfo(lindaOnly: true)) {
-          _waveOneLindaUfoShown = true;
-          linda
-            ..line = "I KNEW I SHOULD'VE CALLED OUT TODAY."
-            ..lineT = 5;
-          _rareKind = 1;
-        }
-      }
-    }
-    if (_firstShift && _rareKind != 1) return;
+    if (!_inAction || gameOverCountdown != null || _firstShift) return;
     if (_rareKind == 1) {
       _updateUfo(dt);
       return;
@@ -767,7 +754,8 @@ class YeehawGame extends FlameGame {
     }
     if (linda.visible) {
       if (_demoRareKind == null &&
-          _rng.nextDouble() < 0.25 &&
+          !_lindaUfoThisRun &&
+          _rng.nextDouble() < 0.08 &&
           _startUfo(lindaOnly: true)) {
         _rareKind = 1;
       } else {
@@ -835,7 +823,10 @@ class YeehawGame extends FlameGame {
     data.save.discover('event.golden_bun_caught');
     sound.play(Sfx.kaChing);
     _addScore(250, 100, p);
-    _announce('GOLDEN BUN!', '100 base Greasy Gold. Accounting is furious.');
+    _announce(
+      'GOLDEN BUN!',
+      '${baseGold(100)} base Greasy Gold. Accounting is furious.',
+    );
     haptics.success();
     return true;
   }
@@ -989,15 +980,14 @@ class YeehawGame extends FlameGame {
   /// tutorial or endings (her timer holds there).
   bool get _lindaAllowed =>
       _inAction &&
-      !_firstShift &&
+      (!_firstShift || (linda.visible && linda.isCameo)) &&
       gameOverCountdown == null &&
       state != GameState.tutorial;
 
   /// Run one: burgers, one salad and a death receipt. Nothing else yet.
   bool get _firstShift =>
       _demoFirstShift ||
-      (!data.firstShiftDone && const String.fromEnvironment('YP_DEMO').isEmpty &&
-          !(const bool.fromEnvironment('YP_LINDA_PLAYTEST') && Uri.base.queryParameters.containsKey('encounter')));
+      (!data.firstShiftDone && const String.fromEnvironment('YP_DEMO').isEmpty);
   bool _demoFirstShift = false;
 
   /// Run one gets exactly one salad, delivered on purpose.
@@ -1025,12 +1015,26 @@ class YeehawGame extends FlameGame {
 
   void _updateLinda(double dt) {
     final entered = linda.update(
-      const bool.fromEnvironment('YP_LINDA_PLAYTEST') && _lindaPass == 2 && !_waveOneLindaUfoShown ? dt * 0.7 : dt,
+      dt,
       allowed: _lindaAllowed && !_encounterBusy(),
       screenWidth: size.x,
       bossFight: state == GameState.boss,
     );
-    if (!linda.visible) return;
+    if (!linda.visible) {
+      // The ranch lead brings her back sooner than usual.
+      if (_ranchLead && linda.wait > 25) linda.wait = 25;
+      return;
+    }
+    if (entered && _ranchLead) {
+      _ranchLead = false;
+      linda
+        ..sunglasses =
+            false // she's on official business
+        ..accounting = true
+        ..ranchFolder = true
+        ..line = 'HAS ANYONE SEEN 400 GALLONS OF RANCH?'
+        ..lineT = 3.2;
+    }
     if (entered) {
       _lindaFound(
         'event.linda',
@@ -1104,9 +1108,28 @@ class YeehawGame extends FlameGame {
     return true; // a tap on Linda is never a shot, a miss or a combo break
   }
 
+  /// The first ranch wiped off the lens puts Linda on the case.
+  bool _ranchLead = false;
+
+  /// Tests only: as if the player just wiped their first ranch.
+  @visibleForTesting
+  void debugRanchLead() => _ranchLead = true;
+
+  /// Tests only: the UFO comes for Linda now (if she's out and able).
+  @visibleForTesting
+  bool debugLindaUfo() {
+    if (!_startUfo(lindaOnly: true)) return false;
+    _rareKind = 1;
+    return true;
+  }
+
   /// Linda "accidentally" drops a classified document.
   void _leakDocument() {
-    final doc = LindaDocument.next(data.save.handbookDiscoveries);
+    final found = data.save.handbookDiscoveries;
+    final doc =
+        linda.ranchFolder && !found.contains(LindaDocument.missingRanch.key)
+        ? LindaDocument.missingRanch
+        : LindaDocument.next(found);
     if (doc == null || !data.save.discover(doc.key)) return;
     sound.play(Sfx.documentFound);
     haptics.success();
@@ -1137,6 +1160,12 @@ class YeehawGame extends FlameGame {
     }
     canvas.save();
     canvas.translate(r.center.dx, r.bottom);
+    final shrink = _lindaUfoScale;
+    if (shrink < 1) {
+      canvas.translate(0, -r.height / 2);
+      canvas.scale(shrink);
+      canvas.translate(0, r.height / 2);
+    }
     var sx = linda.dir < 0 ? -1.0 : 1.0; // art faces right
     // Walking: the bob and roll come from the distance she's covered, so
     // they slow down with her and stop when she stops.
@@ -1807,72 +1836,7 @@ class YeehawGame extends FlameGame {
     );
   }
 
-  int _showcaseStep = -1;
-  double _showcaseTime = 0;
-
-  // One continuous, invulnerable browser QA round. No random encounter waits.
-  void _updateShowcase(double dt) {
-    if (_showcaseStep < 0 || !_inAction || gameOverCountdown != null) return;
-    _showcaseTime += dt;
-    if (_showcaseTime < 12 && _showcaseStep > 0) return;
-    if (_ufo != null || machineActive) return;
-    _showcaseTime = 0;
-    linda.visible = false;
-    linda.wait = 9999;
-    _vendingTime = 0;
-    _rareKind = 0;
-    _rareWait = 9999;
-    switch (_showcaseStep++) {
-      case 0:
-        linda.wait = 0;
-        linda.update(0.01, allowed: true, screenWidth: size.x);
-        linda
-          ..x = size.x * 0.35
-          ..dir = 1
-          ..accounting = true
-          ..sunglasses = false
-          ..mode = LindaMode.chew
-          ..modeT = 30;
-        _announce('TEST: LINDA', 'Tap Linda to talk to her.');
-      case 1:
-        linda.wait = 0;
-        linda.update(0.01, allowed: true, screenWidth: size.x);
-        linda
-          ..x = size.x * 0.45
-          ..mode = LindaMode.chew
-          ..modeT = 30;
-        if (_startUfo(lindaOnly: true)) _rareKind = 1;
-      case 2:
-        _vendingTokens = 3;
-        _vendingTime = _vendingStay;
-        _vendingTaps = 0;
-        _announce('TEST: VENDING', 'Tap the machine three times.');
-      case 3:
-        _startFever();
-      case 4:
-        _setLocation(Location.gasStation);
-        _startIceCreamMachine();
-      case 5:
-        _setLocation(Location.countyFair);
-        _demoRareKind = 3;
-        _rareWait = 0;
-      case 6:
-        _demoRareKind = 5;
-        _rareWait = 0;
-      case 7:
-        _demoRareKind = 6;
-        _rareWait = 0;
-      case 8:
-        _demoRareKind = 4;
-        _rareWait = 0;
-      case 9:
-        _setLocation(Location.fastFoodRestaurant);
-        _announce('SHOWCASE COMPLETE', 'Keep blasting or return to the test menu.');
-        _showcaseStep = -1;
-        _demoRareKind = null;
-    }
-  }
-
+  static const _webPlaytest = bool.fromEnvironment('YP_LINDA_PLAYTEST');
   int? _demoRareKind; // demo: force one rare event
 
   // ------------------------------------------------------------------
@@ -2099,16 +2063,17 @@ class YeehawGame extends FlameGame {
       dust.add(Dust(screen, near: i < 4));
     }
     sound.startMusic();
-    _enter(data.hasSeenIntro && !const bool.fromEnvironment('YP_LINDA_PLAYTEST')
-        ? GameState.title : GameState.intro);
+    _enter(data.hasSeenIntro ? GameState.title : GameState.intro);
     const hour = int.fromEnvironment('YP_HOUR', defaultValue: -1);
     if (hour >= 0) {
       clockHour = () => hour; // demo screenshots of the title flavor
     }
+    // WEB PLAYTEST ONLY (this branch): playtest.html opens ?encounter=<scene>.
+    // The define is never passed to store builds (release-builds guard).
     const compiledDemo = String.fromEnvironment('YP_DEMO');
-    final demo = compiledDemo.isNotEmpty ? compiledDemo :
-        (const bool.fromEnvironment('YP_LINDA_PLAYTEST') ?
-          (Uri.base.queryParameters['encounter'] ?? '') : '');
+    final demo = compiledDemo.isNotEmpty || !_webPlaytest
+        ? compiledDemo
+        : (Uri.base.queryParameters['encounter'] ?? '');
     if (demo.isNotEmpty) _runDemo(demo);
   }
 
@@ -2142,6 +2107,8 @@ class YeehawGame extends FlameGame {
         final w = switch (demo) {
           'location_gas' => 4,
           'location_fair' => 7,
+          // QA encounters run in Wave 1; no Night Shift unlock required.
+          'ufo_linda' => 1,
           _ => 2,
         };
         _beginWave(w);
@@ -2158,13 +2125,33 @@ class YeehawGame extends FlameGame {
             _spawn(TargetKind.classic);
           }
         } else if (demo == 'ufo_linda') {
+          // Self-contained visual test: Linda strolls in slowly, stops, then
+          // the UFO appears. Leave normal runs' rare-event odds untouched.
+          _demoSoak = true;
+          spawnTimer = 999;
+          _rareWait = 999;
+          _vendingTokens = 0;
           linda.wait = 0;
           linda.update(0.01, allowed: true, screenWidth: size.x);
           linda
-            ..x = size.x * 0.45
-            ..mode = LindaMode.chew
-            ..modeT = 99;
-          Future<void>.delayed(const Duration(seconds: 2), () {
+            ..x = size.x * 0.30
+            ..dir = 1
+            ..mode = LindaMode.walk
+            ..speed = 0.55;
+          Future<void>.delayed(const Duration(seconds: 4), () {
+            if (!isMounted || state != GameState.playing || !linda.visible) {
+              return;
+            }
+            linda
+              ..mode = LindaMode.look
+              ..modeT = 8
+              ..line = 'I AM NOT GETTING PAID ENOUGH FOR THIS.'
+              ..lineT = 4;
+          });
+          Future<void>.delayed(const Duration(seconds: 6), () {
+            if (!isMounted || state != GameState.playing || !linda.visible) {
+              return;
+            }
             if (_startUfo(lindaOnly: true)) _rareKind = 1;
           });
         } else {
@@ -2219,15 +2206,6 @@ class YeehawGame extends FlameGame {
         _beginWave(2);
         intercom.value = null;
         _demoAutoFire = true;
-        return;
-      case 'showcase':
-        startRun();
-        _beginWave(2);
-        intercom.value = null;
-        _demoSoak = true;
-        _showcaseStep = 0;
-        _showcaseTime = 0;
-        iceCreamAt = null;
         return;
       case 'encounters':
         // ChatGPT's encounters, forced on: Linda, a rare event, the vending machine.
@@ -2442,7 +2420,7 @@ class YeehawGame extends FlameGame {
       case 'victory':
         wave = finalWave;
         score = 4210;
-        goldEarned = 96;
+        goldEarned = 19;
         _startVictory();
       case 'night':
         _beginWave(finalWave + 1, subtitle: 'NIGHT SHIFT. 2X GREASY GOLD.');
@@ -2524,7 +2502,7 @@ class YeehawGame extends FlameGame {
       case 'receipt':
         wave = 4;
         score = 635;
-        goldEarned = 38;
+        goldEarned = 8;
         kills.addAll({
           TargetKind.classic: 14,
           TargetKind.curlyFry: 3,
@@ -2781,6 +2759,7 @@ class YeehawGame extends FlameGame {
   /// Everything a run touches, back to factory settings. Used by RIDE AGAIN,
   /// MENU and CASH OUT so nothing leaks from one run into the next.
   void _resetRunState() {
+    roughPatch = 0;
     GameText.clearCache();
     pointerCancel();
     _announceQueue.clear();
@@ -2806,6 +2785,7 @@ class YeehawGame extends FlameGame {
     _rareAge = 0;
     _rareWait = 150 + _rng.nextDouble() * 300;
     linda.reset();
+    _lindaUfoThisRun = false;
     targets.clear();
     for (final d in debris) {
       _recycleDebris(d);
@@ -2834,6 +2814,7 @@ class YeehawGame extends FlameGame {
     weapon = data.equipped;
     score = 0;
     goldEarned = 0;
+    debugKillGold = 0;
     _goldAccum = 0;
     aimSaves = 0;
     lives = Tuning.startingLives;
@@ -2947,9 +2928,6 @@ class YeehawGame extends FlameGame {
   }
 
   void startRun() {
-    _showcaseStep = -1;
-    _waveOneLindaUfoShown = false;
-    _lindaPass = 0;
     _runSerial++;
     _rankAtStart = data.employeeRank;
     if (_botHarness) _botHits.clear();
@@ -2961,8 +2939,14 @@ class YeehawGame extends FlameGame {
       _startTutorialStep(1);
     } else {
       _applyModifiers(Set.of(data.activeModifiers));
+      // Chosen challenge modifiers mean the player asked for it.
+      roughPatch = runModifiers.isEmpty && !_firstShift
+          ? data.roughPatchAssist
+          : 0;
       _enter(GameState.playing);
       _beginWave(1);
+      // Every shift opens with Linda in the corner.
+      if (hasLayout) linda.cameo(size.x);
     }
   }
 
@@ -3148,14 +3132,21 @@ class YeehawGame extends FlameGame {
     final line = storyLines[n];
     if (line != null) {
       intercom.value = line;
-      _intercomTimer = 2.5;
+      _intercomTimer = 3.5; // long enough to read the whole line
       sound.play(Sfx.radioClick);
       sound.play(Sfx.speakerCrackle, volume: 0.6);
     }
     banners.add(
       GameBanner(
         'WAVE $n',
-        subtitle: supersized ? 'SUPERSIZED. 3X GREASY GOLD.' : subtitle,
+        subtitle: supersized
+            ? 'SUPERSIZED. 3X GREASY GOLD.'
+            : (subtitle ??
+                  (n == 1 && roughPatch > 0
+                      ? 'SLOW LUNCH: AN EASIER LINE UNTIL WAVE 7'
+                      : (_firstShift || _mod(ShiftModifier.blackFriday)
+                            ? null
+                            : waveRhythms[n]))),
         font: GameText.western,
         size: 46,
         duration: 1.1,
@@ -3178,8 +3169,16 @@ class YeehawGame extends FlameGame {
     0.65,
   ];
 
+  /// This run's rough-patch assist (0 = off, 1 = full), locked at the start.
+  double roughPatch = 0;
+
+  /// The assist only touches Waves 1-6, where beginners were getting stuck.
+  double get _assist => wave < Tuning.roughPatchClearWave ? roughPatch : 0;
+
   double get _spawnInterval =>
-      _baseSpawnInterval * (_mod(ShiftModifier.blackFriday) ? 0.5 : 1);
+      _baseSpawnInterval *
+      (_mod(ShiftModifier.blackFriday) ? 0.5 : 1) *
+      (1 + Tuning.roughPatchSpawn * _assist);
 
   double get _baseSpawnInterval {
     if (wave <= 0) return _waveIntervals.first;
@@ -3189,6 +3188,39 @@ class YeehawGame extends FlameGame {
     return math.max(0.5, 0.80 - (wave - finalWave - 1) * 0.03);
   }
 
+  /// Waves 3-7 each get their own beat from the same enemies, so the middle
+  /// of a run isn't one long faster-and-faster wave. Each pattern keeps
+  /// about the same number of burgers per wave as the flat pace it replaced.
+  bool get _rhythmOn =>
+      !_firstShift &&
+      wave >= 3 &&
+      wave <= 7 &&
+      wavePart == WavePart.regular &&
+      !isFever &&
+      !supersized &&
+      !_mod(ShiftModifier.blackFriday);
+
+  static const waveRhythms = {
+    3: 'DOUBLE TROUBLE', // mostly Double Bacons, at a gentler pace
+    4: 'LUNCH RUSH', // 5 s lull, 3 s rush, repeat
+    5: 'SIDE ORDERS', // slower, but more salads and curly fries to read
+    6: 'CALM BEFORE THE CONE', // quiet half, then the dessert crowd
+    7: 'STAMPEDE', // burgers arrive two at a time, with gaps between
+  };
+
+  /// Spawn-interval multiplier for the current moment of a rhythm wave.
+  double get _rhythmPace {
+    if (!_rhythmOn) return 1;
+    return switch (wave) {
+      3 => 1.25,
+      4 => waveClock % 8 < 5 ? 1.5 : 0.65,
+      5 => 1.12,
+      6 => waveClock < 11 ? 1.25 : 0.85,
+      7 => 2.0,
+      _ => 1,
+    };
+  }
+
   /// Target speed: gentle on Wave 1, sweaty by Wave 10, still creeping up in endless.
   double get _speed =>
       (1 +
@@ -3196,7 +3228,8 @@ class YeehawGame extends FlameGame {
               // Night Shift: back to Wave 8 speed, creeping up each wave.
               ? 7 * 0.06 + math.min(0.6, (wave - finalWave - 1) * 0.03)
               : (math.min(wave, finalWave) - 1).clamp(0, 9) * 0.06)) *
-      (_mod(ShiftModifier.extraGreasy) ? 1.3 : 1);
+      (_mod(ShiftModifier.extraGreasy) ? 1.3 : 1) *
+      (1 - Tuning.roughPatchSpeed * _assist);
 
   /// Bosses on Waves 3, 5, 7, 9 and 10; every wave in endless.
   bool get _bossWave =>
@@ -3583,15 +3616,9 @@ class YeehawGame extends FlameGame {
     _adaptEffects(dt);
     dt = dt.clamp(0.0, 1 / 20) * _simSpeed;
     realTime += dt;
-    _updateShowcase(dt);
     _updateLinda(dt);
     _updateRare(dt);
-    if (_showcaseStep < 0) {
-      _updateVending(dt);
-    } else {
-      _vendingWave = wave;
-      _updateVending(dt);
-    }
+    _updateVending(dt);
 
     for (final d in dust) {
       d.update(dt, screen);
@@ -3864,7 +3891,7 @@ class YeehawGame extends FlameGame {
     if (state == GameState.tutorial) {
       _updateTutorial(gdt);
     } else {
-      if (_showcaseStep < 0) _updateWave(gdt);
+      _updateWave(gdt);
       _updateSpawning(gdt);
       _updateRevengeSalads(gdt);
       _updateIceCreamMachine(gdt);
@@ -4070,7 +4097,8 @@ class YeehawGame extends FlameGame {
         activeCount >= Tuning.maxTargets - 2;
     spawnTimer =
         (_isBossOnScreen ? base * 2.4 : base * rand(0.8, 1.2)) *
-        (crowded ? 1.15 : 1.0);
+        (crowded ? 1.15 : 1.0) *
+        _rhythmPace;
     if (activeCount >= Tuning.maxTargets) return;
 
     if (wavePart == WavePart.angryCustomer) {
@@ -4133,13 +4161,21 @@ class YeehawGame extends FlameGame {
       return _spawn(TargetKind.classic);
     }
 
+    final rhythm = _rhythmOn ? wave : 0;
+    if (rhythm == 7 && activeCount < Tuning.maxTargets - 1) {
+      // Stampede: a second burger rides along with every spawn.
+      _spawn(
+        _rng.nextDouble() < 0.3 ? TargetKind.doubleBacon : TargetKind.classic,
+      );
+    }
+
     // Unlocks follow the 10-wave table.
     final roll = _rng.nextDouble();
     var acc = 0.0;
     bool pick(double chance) => roll < (acc += chance);
     final saladChance = wave <= 1
         ? (saladsThisWave < 2 ? 0.1 : 0.0) // Wave 1: just 1-2 salads
-        : (wave <= 4 ? 0.10 : (wave <= 8 ? 0.12 : 0.16));
+        : (rhythm == 5 ? 0.18 : (wave <= 4 ? 0.10 : (wave <= 8 ? 0.12 : 0.16)));
     final osha = _mod(ShiftModifier.oshaNightmare) ? 1.8 : 1.0;
     if (wave >= 4 && pick((wave >= 8 ? 0.09 : 0.06) * osha)) {
       return _spawn(TargetKind.ranch);
@@ -4149,7 +4185,9 @@ class YeehawGame extends FlameGame {
     }
     if (wave >= 2 && pick(0.05)) return _spawn(TargetKind.tumbleweed);
     if (pick(saladChance)) return _spawn(TargetKind.salad);
-    if (wave >= 2 && pick(0.08)) return _spawn(TargetKind.curlyFry);
+    if (wave >= 2 && pick(rhythm == 5 ? 0.14 : 0.08)) {
+      return _spawn(TargetKind.curlyFry);
+    }
     if (wave >= 2 && pick(Tuning.ninetyNineChance)) {
       return _spawn(TargetKind.ninetyNine);
     }
@@ -4157,7 +4195,8 @@ class YeehawGame extends FlameGame {
         pick(wave >= 7 ? 0.07 : Tuning.sliderBoxChance)) {
       return _spawn(TargetKind.sliderBox);
     }
-    if (wave >= 3 && pick(wave >= 7 ? 0.3 : 0.18)) {
+    // Double Trouble: half the burgers are Double Bacons, at a gentler pace.
+    if (wave >= 3 && pick(wave >= 7 ? 0.3 : (rhythm == 3 ? 0.45 : 0.18))) {
       return _spawn(TargetKind.doubleBacon);
     }
     _spawn(TargetKind.classic);
@@ -4257,7 +4296,10 @@ class YeehawGame extends FlameGame {
                   (fromLeft ? 1 : -1) *
                   pace *
                   (0.9 + 0.1 * _speed)
-              ..baseY = math.max(_hudTop + 72 + width * 0.5, h * rand(0.24, 0.38))
+              ..baseY = math.max(
+                _hudTop + 72 + width * 0.5,
+                h * rand(0.24, 0.38),
+              )
               ..amplitude = 22
               ..frequency = 9
               ..z = 14;
@@ -4404,13 +4446,19 @@ class YeehawGame extends FlameGame {
       if (t.flash > 0) {
         t.flash = math.max(0, t.flash - dt * 25); // ~40ms white flash
       }
+      // Mustard: the burger wades through it at reduced speed.
+      final mdt = t.mustard > 0 ? dt * Tuning.mustardSpeed : dt;
+      if (t.mustard > 0) {
+        t.mustard = math.max(0, t.mustard - dt);
+        if (t.mustard == 0 && t.tint == _mustardTint) t.tintAmount = 0;
+      }
       if (t.kind == TargetKind.ghostPepper) {
         t.tintAmount = 0.25 + 0.2 * math.sin(t.age * 20);
       }
 
       switch (t.motion) {
         case Motion.road:
-          t.progress = math.min(1, t.progress + dt / t.duration);
+          t.progress = math.min(1, t.progress + mdt / t.duration);
           final p = t.progress;
           final eased = math.pow(p, 1.4).toDouble();
           // Each kind has its own gait (see motion.dart): classics bounce
@@ -4465,9 +4513,9 @@ class YeehawGame extends FlameGame {
             t.poseStretch = air.stretch;
             t.poseTilt = air.tilt;
           }
-          t.vy += t.gravity * dt * hang;
-          t.x += t.vx * dt * hang;
-          t.y += t.vy * dt * hang;
+          t.vy += t.gravity * mdt * hang;
+          t.x += t.vx * mdt * hang;
+          t.y += t.vy * mdt * hang;
           if (t.vy > 0 && t.y >= groundY) _reachedPatty(t);
           if (t.x < -400 || t.x > w + 400) {
             t.dead = true; // off-screen cleanup
@@ -5411,6 +5459,11 @@ class YeehawGame extends FlameGame {
         if (g.opacity <= 0.1 && !g.wiped) {
           g.wiped = true;
           data.bump(Stat.ranchWiped);
+          if (!data.save.handbookDiscoveries.contains(
+            LindaDocument.missingRanch.key,
+          )) {
+            _ranchLead = true;
+          }
           haptics.tap();
         }
       }
@@ -5621,6 +5674,74 @@ class YeehawGame extends FlameGame {
     }
   }
 
+  static const _mustardTint = Color(0xFFE6C619);
+  double _perkShownAt = -9;
+  bool _clanging = false;
+
+  /// Each paid weapon's identity, applied on a kill: the Mustard Repeater
+  /// slows the crowd around it, the Golden Spatula shoves it back.
+  /// Hazards (salads, the customer) are never affected.
+  void _weaponSplash(Target dead) {
+    if (_clanging) return; // a CLANG kill doesn't CLANG again
+    final mustard = weapon == Weapon.mustardRepeater;
+    final spatula = weapon == Weapon.goldenSpatula;
+    if (!mustard && !spatula) return;
+    final r = size.x * (mustard ? Tuning.mustardRadius : Tuning.spatulaRadius);
+    var touched = 0;
+    final bowled = <Target>[];
+    for (final t in targets) {
+      if (t == dead || t.dead || !t.kind.isBurger) continue;
+      if (t.kind == TargetKind.boss) continue;
+      final d = (Offset(t.x, t.y) - Offset(dead.x, dead.y)).distanceSquared;
+      if (d > r * r) continue;
+      if (mustard) {
+        touched++;
+        t.mustard = Tuning.mustardTime;
+        if (t.tintAmount < 0.3) {
+          t.tint = _mustardTint;
+          t.tintAmount = 0.3;
+        }
+      } else {
+        bowled.add(t);
+      }
+    }
+    if (spatula && bowled.isNotEmpty) {
+      // Heavy knockback: the flattened patty is batted into the burgers
+      // nearest it, closest-to-Patty first, and knocks them down too.
+      final from = Offset(dead.x, dead.y);
+      bowled.sort(
+        (a, b) => (Offset(a.x, a.y) - from).distanceSquared.compareTo(
+          (Offset(b.x, b.y) - from).distanceSquared,
+        ),
+      );
+      _clanging = true;
+      for (final t in bowled.take(Tuning.spatulaBowl)) {
+        tracers.add(
+          _obtainTracer(from, Offset(t.x, t.y), const Color(0xFFE6EBFF), 6),
+        );
+        t.hitReact(dead.x, strength: 1);
+        _hit(t, Offset(t.x, t.y));
+        touched++;
+      }
+      _clanging = false;
+    }
+    if (touched == 0 || realTime - _perkShownAt < 1.0) return;
+    _perkShownAt = realTime;
+    if (spatula) {
+      popups.add(_obtainPopup('CLANG!', dead.x, dead.y - 40, size: 14));
+    } else {
+      popups.add(
+        _obtainPopup(
+          'SLOWED x$touched',
+          dead.x,
+          dead.y - 40,
+          size: 13,
+          color: const Color(0xFFFFE01A),
+        ),
+      );
+    }
+  }
+
   /// A burger that only counted because of the weapon's aim forgiveness:
   /// tell the player, so the upgrade they bought is something they can see.
   void _noteAimSave(Target t, Offset p) {
@@ -5694,6 +5815,8 @@ class YeehawGame extends FlameGame {
         _damageBoss(t, p);
       case TargetKind.doubleBacon when !t.cracked:
         _ripFoil(t, p);
+        // The Ketchup Cannon's heavy shot staggers it, too.
+        if (weapon.heavy) t.mustard = Tuning.ketchupStagger;
       case TargetKind.classic when t.taunting:
         _pettyCrit(t, p);
       case TargetKind.sliderBox:
@@ -5792,8 +5915,11 @@ class YeehawGame extends FlameGame {
   }) {
     final reward = t.kind.reward;
     final points = reward.$1 * multiplier * pointsMult;
-    _addScore(points, reward.$2 + bonusGold, Offset(t.x, t.y));
+    debugKillGold += _addScore(points, reward.$2 + bonusGold, Offset(t.x, t.y));
     _record(t.kind, points);
+    if (t.kind.isBurger && t.kind != TargetKind.boss && _inAction) {
+      _weaponSplash(t);
+    }
     if (t.kind.isBurger) {
       data.bump(Stat.burgersBlasted);
       if (_inAction &&
@@ -5823,7 +5949,10 @@ class YeehawGame extends FlameGame {
       _lastTipWave = wave;
       data.save.discover('event.alvie_tip');
       _addScore(0, 15, p);
-      _announce("ALVIE'S TIP JAR", '15 base gold. Do not get used to it.');
+      _announce(
+        "ALVIE'S TIP JAR",
+        '${baseGold(15)} base gold. Do not get used to it.',
+      );
     }
     _checkDaily();
     if (t.kind == TargetKind.tumbleweed) {
@@ -6027,7 +6156,14 @@ class YeehawGame extends FlameGame {
     }
   }
 
-  void _addScore(int points, int gold, Offset at) {
+  /// The gold a [base] amount pays before run multipliers, for UI text.
+  static int baseGold(int base) => (base * Tuning.goldRate).round();
+
+  /// Tests only: gold this run that came from shooting burgers and bosses.
+  @visibleForTesting
+  double debugKillGold = 0;
+
+  double _addScore(int points, int gold, Offset at) {
     score += points;
     final goldMultiplier = math.min(
       Tuning.maxGoldMultiplier,
@@ -6036,8 +6172,10 @@ class YeehawGame extends FlameGame {
           (lowBatteryOutlaw ? Tuning.lowBatteryGold : 1) *
           ShiftModifier.goldFor(runModifiers),
     );
-    _goldAccum += gold * goldMultiplier;
-    goldEarned = _goldAccum.floor();
+    final added = gold * goldMultiplier * Tuning.goldRate;
+    _goldAccum += added;
+    // The epsilon stops float drift (0.2 x 10 = 1.9999...) costing a coin.
+    goldEarned = (_goldAccum + 1e-6).floor();
     final m = multiplier;
     popups.add(
       _obtainPopup(
@@ -6050,6 +6188,7 @@ class YeehawGame extends FlameGame {
         size: isFever ? 32 : 26,
       ),
     );
+    return added;
   }
 
   void _record(TargetKind kind, int points) {
@@ -6178,6 +6317,17 @@ class YeehawGame extends FlameGame {
     );
     if (line == null) return;
     alvieSays.value = line;
+    // His recorded (male) voice for the big moments, once recorded.
+    final voice = switch (moment) {
+      AlvieMoment.streak => Sfx.alvieStreak,
+      AlvieMoment.nearDeath => Sfx.alvieNearDeath,
+      AlvieMoment.bossFight => Sfx.alvieBoss,
+      AlvieMoment.saladShot => Sfx.alvieSalad,
+      AlvieMoment.petted => Sfx.alviePetted,
+      AlvieMoment.ufo => Sfx.alvieUfo,
+      _ => null,
+    };
+    if (voice != null && sound.hasVoice(voice)) sound.play(voice);
     _alvieLineT = Tuning.alvieLineDuration;
     _alvieBubble = TextPainter(
       text: TextSpan(
@@ -6194,7 +6344,7 @@ class YeehawGame extends FlameGame {
 
   /// Called by the shop: Alvie notices big purchases.
   void onPurchase(Weapon w) {
-    if (w.cost >= 120) alvieSay(AlvieMoment.expensivePurchase, force: true);
+    if (w.cost >= 500) alvieSay(AlvieMoment.expensivePurchase, force: true);
   }
 
   Offset _hatSlot(int i) =>
@@ -6722,11 +6872,18 @@ class YeehawGame extends FlameGame {
     final reward = TargetKind.boss.reward;
     final points = reward.$1 * multiplier;
     final secretBonus = _secretBoss == 0 ? 0 : 40 + 20 * _secretBoss;
-    _addScore(points, reward.$2 + secretBonus, Offset(t.x, t.y));
+    debugKillGold += _addScore(
+      points,
+      reward.$2 + secretBonus,
+      Offset(t.x, t.y),
+    );
     if (_secretBoss != 0) {
       data.save.discover('boss.secret.$_secretBoss.defeated');
       data.save.discover('document.boss_$_secretBoss');
-      _announce('$_secretBossName DEFEATED', '+$secretBonus bonus base gold');
+      _announce(
+        '$_secretBossName DEFEATED',
+        '+${baseGold(secretBonus)} bonus base gold',
+      );
       for (final guard in _cartelGuards) {
         if (!guard.dead) guard.kill(DeathStyle.fade);
       }
@@ -6747,7 +6904,7 @@ class YeehawGame extends FlameGame {
     banners.add(
       GameBanner(
         'ORDER UP.',
-        subtitle: '+$points  ·  +${reward.$2} GREASY GOLD',
+        subtitle: '+$points  ·  +${baseGold(reward.$2)} GREASY GOLD',
         font: GameText.deadpan,
         color: const Color(0xFFFFCC4D),
         duration: 1.4,

@@ -39,6 +39,23 @@ A silent comedy doesn't get a 10. Record these six first: the four punchlines pl
 | `vo_patty_game_over` | Patty | "...I asked for no pickles." | Game over | Defeated, almost a whisper. |
 | `vo_linda_classified` | Linda | "That is classified." | Tapping Linda | Bored office voice. Chewing gum is a bonus. |
 
+### Alvie the Cat (male voice)
+
+Alvie is a **male** cat: a low, dry, deadpan voice, like a night-shift
+manager who has seen everything. Never cute, never high-pitched. Until a line
+is recorded he meows (pitched low). Speak low rather than pitching it down
+afterwards; the script's Alvie preset (picked from the `vo_alvie_` name) adds
+chest warmth without changing the pitch.
+
+| File | Line | When it plays | Delivery |
+|---|---|---|---|
+| `vo_alvie_streak` | "...Not bad, cowgirl." | High Noon streak | Grudging respect, barely awake. |
+| `vo_alvie_near_death` | "You're down to one hat. Just saying." | Last hat | Flat, mildly concerned. |
+| `vo_alvie_boss` | "Here comes management." | A boss arrives | Bored dread. |
+| `vo_alvie_salad` | "A salad. Really." | You shot a salad | Deeply disappointed dad. |
+| `vo_alvie_petted` | "...Mrrrow. Don't tell anyone." | You petted him | Purring, a little embarrassed. |
+| `vo_alvie_ufo` | "I'm not seeing this." | The UFO shows up | Deadpan, eyes closed. |
+
 ## Tips
 
 - Patty and Karen can be the same person: Karen just needs a higher, tighter voice.

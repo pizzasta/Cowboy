@@ -40,6 +40,13 @@ class SettingsOverlay extends StatelessWidget {
                     data.sfxVolume,
                     (v) => data.sfxVolume = v,
                   ),
+                  _slider(
+                    'Voices',
+                    'Patty, Alvie and friends',
+                    Icons.record_voice_over,
+                    data.voiceVolume,
+                    (v) => data.voiceVolume = v,
+                  ),
                   _toggle(
                     'Phone Jiggle',
                     'Haptics',

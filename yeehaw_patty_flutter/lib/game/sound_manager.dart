@@ -78,11 +78,29 @@ enum Sfx {
   pattyBossKill('vo_patty_boss_kill'),
   pattyGameOver('vo_patty_game_over'),
   pattySalad('vo_patty_salad'),
-  lindaClassified('vo_linda_classified');
+  lindaClassified('vo_linda_classified'),
+  // Alvie (male: a low, dry, unimpressed tomcat). Silent until recorded;
+  // until then he meows. See docs/VOICE_RECORDING.md.
+  alvieStreak('vo_alvie_streak'),
+  alvieNearDeath('vo_alvie_near_death'),
+  alvieBoss('vo_alvie_boss'),
+  alvieSalad('vo_alvie_salad'),
+  alviePetted('vo_alvie_petted'),
+  alvieUfo('vo_alvie_ufo');
 
   const Sfx(this.file);
   final String file;
 }
+
+/// How the game's audio sits with the rest of the phone (see [SoundManager.init]).
+final AudioContext gameAudioContext = AudioContext(
+  iOS: AudioContextIOS(category: AVAudioSessionCategory.ambient),
+  android: const AudioContextAndroid(
+    usageType: AndroidUsageType.game,
+    contentType: AndroidContentType.sonification,
+    audioFocus: AndroidAudioFocus.none,
+  ),
+);
 
 class SoundManager {
   SoundManager._();
@@ -171,6 +189,14 @@ class SoundManager {
       if (!_paths.containsKey(name)) _generated[name] = _synthesize(name);
     }
     if (!enabled) return; // tests: no audio plugin
+    // A game, not a music app: on iOS, respect the Ring/Silent switch and
+    // mix with whatever the player is listening to (Apple's guidance for
+    // games); on Android, play as game audio without grabbing audio focus
+    // on every splat. Calls and backgrounding pause us via the app
+    // lifecycle (see YeehawGame.appLifecycleChanged).
+    try {
+      await AudioPlayer.global.setAudioContext(gameAudioContext);
+    } catch (_) {}
     // Preload every sound at boot so the first splat never stutters.
     try {
       await AudioCache.instance.loadAll(_paths.values.toList());
@@ -326,9 +352,12 @@ class SoundManager {
     if (now - (_lastPlayed[sfx] ?? -1000) < 60) return;
     _lastPlayed[sfx] = now;
     final path = _source(sfx.file);
-    if (path == null || _voices.isEmpty || _data.sfxVolume <= 0) return;
+    if (path == null || _voices.isEmpty) return;
+    final isVoice = sfx.file.startsWith('vo_');
+    final channel = isVoice ? _data.voiceVolume : _data.sfxVolume;
+    if (channel <= 0) return;
     if (!enabled) return;
-    if (sfx.file.startsWith('vo_')) _duckForVoice();
+    if (isVoice) _duckForVoice();
     AudioPlayer? selected;
     for (var i = 0; i < _voices.length; i++) {
       final candidate = _voices[_nextVoice++ % _voices.length];
@@ -351,6 +380,8 @@ class SoundManager {
       Sfx.burgerSplat ||
       Sfx.propHit ||
       Sfx.casingTink => 0.96 + _pitchRandom.nextDouble() * 0.08,
+      // Alvie is a big, unimpressed tomcat: his meow sits low.
+      Sfx.alvieMeow => 0.82,
       _ => 1.0,
     };
     _safely(() async {
@@ -363,7 +394,7 @@ class SoundManager {
         if (_suspended) return;
         await player.play(
           path,
-          volume: (volume * _data.sfxVolume * gain).clamp(0.0, 1.0),
+          volume: (volume * channel * gain).clamp(0.0, 1.0),
         );
       } finally {
         _startingVoices.remove(player);

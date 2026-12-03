@@ -16,10 +16,13 @@ void main() {
   }
 
   group('encounter timing', () {
-    test('first appearance waits 90-450 s, and only during real play', () {
+    test('first wandering visit waits 2-5 min, and only during real play', () {
       for (var seed = 0; seed < 50; seed++) {
         final l = LindaEncounter(rng: math.Random(seed));
-        expect(l.wait, inInclusiveRange(90, 450));
+        expect(
+          l.wait,
+          inInclusiveRange(LindaEncounter.firstMin, LindaEncounter.firstMax),
+        );
       }
       final l = LindaEncounter(rng: math.Random(2))..wait = 5;
       // Menus / pause / tutorial: the timer holds.
@@ -32,14 +35,18 @@ void main() {
       expect(l.visible, isTrue);
     });
 
-    test('after walking off she waits 180-600 s', () {
+    test('after walking off she waits a few minutes, not seconds', () {
       for (var seed = 0; seed < 20; seed++) {
         final l = spawned(seed: seed);
         for (var i = 0; i < 2000 && l.visible; i++) {
           l.update(0.1, allowed: true, screenWidth: 400);
         }
         expect(l.visible, isFalse);
-        expect(l.wait, inInclusiveRange(180, 600));
+        expect(
+          l.wait,
+          inInclusiveRange(LindaEncounter.nextMin, LindaEncounter.nextMax),
+        );
+        expect(l.wait, greaterThanOrEqualTo(120), reason: 'not overwhelming');
       }
     });
 
@@ -63,6 +70,66 @@ void main() {
       }
       expect(glasses / 2000, closeTo(LindaEncounter.sunglassesChance, 0.03));
       expect(folder / 2000, lessThan(0.25));
+    });
+  });
+
+  group('Wave 1 cameo, walk and dialogue', () {
+    test('she opens every shift standing in a corner, then ambles off', () {
+      for (var seed = 0; seed < 20; seed++) {
+        final l = LindaEncounter(rng: math.Random(seed))..cameo(400);
+        expect(l.visible, isTrue);
+        expect(l.isCameo, isTrue);
+        expect(l.x == 40 || l.x == 360, isTrue, reason: 'a corner: ${l.x}');
+        expect(l.speed, 0);
+        expect(LindaEncounter.openers, contains(l.line));
+        expect(l.accounting, isFalse);
+        var t = 0.0;
+        while (l.visible && t < 200) {
+          l.update(0.1, allowed: true, screenWidth: 400);
+          t += 0.1;
+        }
+        expect(l.visible, isFalse, reason: 'she leaves on her own');
+        expect(t, greaterThan(12), reason: 'slow, not a dash: ${t}s');
+        expect(l.isCameo, isFalse);
+      }
+    });
+
+    test('she walks slowly and stops for awkward stares', () {
+      final l = spawned(seed: 3);
+      var stares = 0;
+      var wasLooking = false;
+      for (var i = 0; i < 6000; i++) {
+        l.visible = true;
+        l.x = 200;
+        l.update(0.05, allowed: true, screenWidth: 400);
+        final looking = l.mode == LindaMode.look;
+        if (looking && !wasLooking) stares++;
+        wasLooking = looking;
+      }
+      expect(stares, greaterThan(20));
+      expect(LindaEncounter.walkSpeed, lessThanOrEqualTo(26));
+    });
+
+    test('she mutters now and then, from her own lines', () {
+      final l = spawned(seed: 5);
+      final said = <String>{};
+      for (var i = 0; i < 4000; i++) {
+        l.visible = true;
+        l.x = 200;
+        l.update(0.05, allowed: true, screenWidth: 400);
+        if (l.line != null) said.add(l.line!);
+      }
+      expect(said, isNotEmpty);
+      expect(said.every(LindaEncounter.mutters.contains), isTrue);
+    });
+
+    test('after an abduction her next visit opens with a word on it', () {
+      final l = spawned()..abduct();
+      expect(l.visible, isFalse);
+      l.wait = 0;
+      l.update(0.01, allowed: true, screenWidth: 400);
+      expect(LindaEncounter.afterUfo, contains(l.line));
+      expect(l.abducted, isFalse);
     });
   });
 

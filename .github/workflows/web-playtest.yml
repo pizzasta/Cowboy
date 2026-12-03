@@ -1,4 +1,6 @@
 name: Web playtest
+# Browser playtest build for the web-playtest branch (Vercel project
+# yeehaw-patty-playtest). It runs the same analyzer and full test suite as main.
 on:
   push:
     branches: [web-playtest]
@@ -19,9 +21,7 @@ jobs:
           channel: stable
       - run: flutter pub get
       - run: flutter analyze
-      # Temporary web-only exception; retain all other tests.
-      - run: >-
-          flutter test --name '^(?!.*long Night Shift session at 30 FPS stays bounded).*$'
+      - run: flutter test
       - run: flutter build web --release --no-web-resources-cdn --dart-define=YP_LINDA_PLAYTEST=true
       - uses: actions/upload-artifact@v4
         with:

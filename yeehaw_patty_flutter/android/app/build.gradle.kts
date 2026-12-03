@@ -7,11 +7,18 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-// Release signing: create android/key.properties (see README). Falls back to debug keys if missing.
+// Release signing: create android/key.properties (see README, "Android
+// release"). Local release builds fall back to debug keys so they still run
+// on a device, but a store build (YP_REQUIRE_RELEASE_SIGNING=true, set by the
+// release workflow when the upload key is configured) refuses to.
 val keystoreProperties = Properties()
 val keystorePropertiesFile = rootProject.file("key.properties")
 if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+} else if (System.getenv("YP_REQUIRE_RELEASE_SIGNING") == "true") {
+    throw GradleException(
+        "Store build without android/key.properties: add the upload key (README, Android release).",
+    )
 }
 
 android {
@@ -25,12 +32,12 @@ android {
     }
 
     defaultConfig {
-        // Change this to your own unique ID before publishing (e.g. com.yourname.yeehawpatty).
+        // Permanent once published on Google Play: confirm it before the first upload.
         applicationId = "com.yeehawpatty.game"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = 24
-        targetSdk = 36 // Android 16
+        minSdk = 24 // Android 7.0
+        targetSdk = 36 // Android 16: meets Google Play's target API requirement
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
         // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
         // You can force using the value of versionCode by specifying the `-P force-version-code-ignoring-abi=true`
