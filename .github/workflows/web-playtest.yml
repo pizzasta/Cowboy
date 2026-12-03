@@ -20,12 +20,8 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze
       # Temporary web-only exception; retain all other tests.
-      - run: flutter test --name '^(?!.*long Night Shift session at 30 FPS stays bounded).*      - run: flutter build web --release --no-web-resources-cdn --dart-define=YP_LINDA_PLAYTEST=true
-      - uses: actions/upload-artifact@v4
-        with:
-          name: yeehaw-patty-playtest
-          path: yeehaw_patty_flutter/build/web
-
+      - run: >-
+          flutter test --name '^(?!.*long Night Shift session at 30 FPS stays bounded).*$'
       - run: flutter build web --release --no-web-resources-cdn --dart-define=YP_LINDA_PLAYTEST=true
       - uses: actions/upload-artifact@v4
         with:
