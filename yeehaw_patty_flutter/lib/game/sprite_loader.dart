@@ -107,6 +107,10 @@ class GameArt {
     'story_gas_station',
     'story_fair_judging',
     'story_fair_ride',
+    // The After-Hours Special: the fair by night, glow-in-the-dark food.
+    'bg_fair_night',
+    'glow_burger',
+    'glow_salad',
     // Optional animation frames (used automatically when present)
     'patty_idle_blink',
     'sidekick_alvie_blink',
@@ -193,6 +197,8 @@ class GameArt {
         name == 'bg_gas_station' ||
         name.startsWith('encounter_') ||
         name.startsWith('story_') ||
+        name.startsWith('glow_') ||
+        name == 'bg_fair_night' ||
         name == 'bg_county_fair') {
       _images.remove(name);
       return; // optional art has no placeholder

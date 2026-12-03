@@ -1544,6 +1544,40 @@ class YeehawGame extends FlameGame {
         Paint()..color = const Color(0xCCE6FFD8),
       );
     }
+    if (afterHours && !_lindaFever && !_lindaBeamed) {
+      // After hours: two glow sticks clutched in her crossed arms (she is
+      // not having fun), and the antennae glow.
+      final sway = math.sin(realTime * 1.3) * 0.05 * MotionPrefs.scale;
+      final hand = Offset(r.width * 0.06, -r.height * 0.5);
+      _glowStick(
+        canvas,
+        hand,
+        -0.55 + sway,
+        r.height * 0.2,
+        const Color(0xFFFF6BD9),
+      );
+      _glowStick(
+        canvas,
+        hand + Offset(r.width * 0.05, 0),
+        0.4 - sway,
+        r.height * 0.2,
+        const Color(0xFF5FF4FF),
+      );
+      if (_lindaAntennaArt) {
+        final ah =
+            r.height *
+            art['encounter_linda_antenna'].height /
+            art['encounter_linda'].height;
+        for (final fx in const [-0.05, 0.3]) {
+          _glowBead(
+            canvas,
+            Offset(r.width * fx, -ah * 0.972),
+            r.width * 0.05,
+            const Color(0xFFB6FF7A),
+          );
+        }
+      }
+    }
     if (linda.accounting && !linda.folderTaken && !_lindaFever) {
       // A confidential folder tucked under her arm.
       final f = Rect.fromLTWH(
@@ -1709,6 +1743,14 @@ class YeehawGame extends FlameGame {
   /// True when the victory overlay was opened from Settings ("Replay Ending").
   bool victoryReplay = false;
   bool get nightShift => wave > finalWave;
+
+  /// The After-Hours Special: the fair's last wave, after closing time,
+  /// lit by its own neon. Only the look changes: same pace, same rules.
+  bool get afterHours =>
+      wave == Tuning.afterHoursWave &&
+      !nightShift &&
+      propField.location == Location.countyFair &&
+      art.hasCustom('bg_fair_night');
 
   GameState state = GameState.boot;
   EdgeInsets safeArea = EdgeInsets.zero;
@@ -2400,9 +2442,11 @@ class YeehawGame extends FlameGame {
     // WEB PLAYTEST ONLY (this branch): playtest.html opens ?encounter=<scene>.
     // The define is never passed to store builds (release-builds guard).
     const compiledDemo = String.fromEnvironment('YP_DEMO');
-    final demo = compiledDemo.isNotEmpty || !_webPlaytest
-        ? compiledDemo
-        : (Uri.base.queryParameters['encounter'] ?? '');
+    final demo = compiledDemo == 'url'
+        ? (Uri.base.queryParameters['demo'] ?? '')
+        : (compiledDemo.isNotEmpty || !_webPlaytest
+              ? compiledDemo
+              : (Uri.base.queryParameters['encounter'] ?? ''));
     if (demo.isNotEmpty) _runDemo(demo);
   }
 
@@ -2470,6 +2514,7 @@ class YeehawGame extends FlameGame {
       case 'aliens_gas':
       case 'aliens_fair':
       case 'ending_curtain':
+      case 'after_hours':
         // The aliens' story after the UFO: they've landed (as if the
         // Drive-Thru chapter already happened), and the shift moves on.
         data.save.discover(aliensEntry);
@@ -2477,11 +2522,12 @@ class YeehawGame extends FlameGame {
         _beginWave(switch (demo) {
           'aliens_gas' => 4,
           'aliens_fair' => 8,
+          'after_hours' => Tuning.afterHoursWave,
           _ => finalWave,
         });
         intercom.value = null;
         _intercomTimer = 0;
-        banners.clear();
+        if (demo != 'after_hours') banners.clear(); // its sign stays up
         _demoSoak = true; // hands-free: watch the scene, not the hats
         _demoAutoFire = true; // with the fight going on in front of it
         if (demo == 'ending_curtain') {
@@ -2630,6 +2676,37 @@ class YeehawGame extends FlameGame {
         return;
     }
     startRun();
+    final playDemo = RegExp(r'^play(\d+)$').firstMatch(demo);
+    if (playDemo != null) {
+      // e.g. YP_DEMO=play9: a real, hand-played run from that wave (the
+      // aliens already part of the story), for playtesting late waves.
+      data.save.discover(aliensEntry);
+      startRun();
+      _beginWave(int.parse(playDemo.group(1)!).clamp(1, finalWave));
+      return;
+    }
+    final lookDemo = RegExp(r'^look(\d+)(hv)?$').firstMatch(demo);
+    if (lookDemo != null) {
+      // ...hv: the same with High Visibility on.
+      if (lookDemo.group(2) != null) data.highVisibility = true;
+      // e.g. YP_DEMO=look8: a still of that wave's light, with burgers and
+      // salads held mid-road, for checking contrast.
+      _beginWave(int.parse(lookDemo.group(1)!));
+      _updateSky(60); // straight to that wave's light
+      intercom.value = null;
+      banners.clear();
+      spawnTimer = 999;
+      _demoSoak = true;
+      for (var i = 0; i < 7; i++) {
+        _spawn(i % 3 == 1 ? TargetKind.salad : TargetKind.classic);
+      }
+      Future<void>.delayed(const Duration(milliseconds: 2500), () {
+        for (final t in targets) {
+          t.freeze = 999;
+        }
+      });
+      return;
+    }
     final waveDemo = RegExp(r'^wave(\d+)$').firstMatch(demo);
     if (waveDemo != null) {
       // e.g. YP_DEMO=wave8: that wave's sky, intercom line and Alvie, on autofire.
@@ -2901,12 +2978,19 @@ class YeehawGame extends FlameGame {
   }
 
   /// The backdrop for [l] (falls back to the desert if its art is missing).
-  String _backdropFor(Location l) =>
-      art.hasCustom(l.backdrop) ? l.backdrop : 'bg_desert_sunset';
+  String _backdropFor(Location l) => l == Location.countyFair && afterHours
+      ? 'bg_fair_night'
+      : (art.hasCustom(l.backdrop) ? l.backdrop : 'bg_desert_sunset');
 
   /// Crossfade from the previous location's backdrop.
   String? _prevBackdrop;
   double _bgFade = 0;
+
+  /// Tests: the painting on screen, and how much of the last one remains.
+  @visibleForTesting
+  String get debugBackdrop => _backdropFor(propField.location);
+  @visibleForTesting
+  double get debugBackdropFade => _bgFade;
 
   void _setLocation(Location l) {
     if (art.isLoaded && l != propField.location) {
@@ -3421,6 +3505,7 @@ class YeehawGame extends FlameGame {
   // ------------------------------------------------------------------
 
   void _beginWave(int n, {String? subtitle}) {
+    final oldBackdrop = art.isLoaded ? _backdropFor(propField.location) : null;
     wave = n;
     _syncMusic(); // Night Shift has its own tune
     data.recordWave(n);
@@ -3450,6 +3535,24 @@ class YeehawGame extends FlameGame {
           ),
         );
       }
+    }
+    // The fair closes for the night: the painting crossfades to its neon.
+    final newBackdrop = art.isLoaded ? _backdropFor(propField.location) : null;
+    if (oldBackdrop != null && newBackdrop != oldBackdrop) {
+      _prevBackdrop = oldBackdrop;
+      _bgFade = 1;
+    }
+    if (afterHours) {
+      banners.add(
+        GameBanner(
+          'THE AFTER-HOURS SPECIAL',
+          subtitle: 'The fair is closed. The burgers glow.',
+          size: 22,
+          color: const Color(0xFFB8F7FF),
+          duration: 2.6,
+          yFraction: 0.3,
+        ),
+      );
     }
     waveClock = 0;
     wavePart = WavePart.regular;
@@ -4299,8 +4402,10 @@ class YeehawGame extends FlameGame {
         : wave;
     final (bright, r, g, b, night) = switch (w) {
       <= 3 => (0.16, 1.0, 1.0, 1.0, 0.0), // bright, dusty High Noon
-      <= 6 => (0.0, 1.0, 0.92, 0.78, 0.0), // warm Golden Hour
-      <= 9 => (0.0, 0.98, 0.76, 0.65, 0.0), // sunset, preserve sprite detail
+      // Lighter than they were: the light warms, it never buries a burger.
+      <= 6 => (0.0, 1.0, 0.95, 0.85, 0.0), // warm Golden Hour
+      <= 9 when afterHours => (0.0, 1.0, 1.0, 1.0, 0.0), // its own neon
+      <= 9 => (0.0, 1.0, 0.87, 0.77, 0.0), // sunset, preserve sprite detail
       _ => (0.0, 1.0, 1.0, 1.0, 1.0), // Night Shift
     };
     final k =
@@ -4416,6 +4521,14 @@ class YeehawGame extends FlameGame {
     required Motion motion,
     int hp = 1,
   }) {
+    // After hours the classic burger and the salad glow in the dark, at
+    // the same apparent size (the glow is part of the sprite, and the
+    // glowing salad is rounder than the soggy one).
+    final glow = afterHours ? _glowSkin(asset) : null;
+    if (glow != null && art.hasCustom(glow)) {
+      width *= glow == 'glow_salad' ? 0.74 : 1.1;
+      asset = glow;
+    }
     final normal = asset;
     final worn = isFever ? (_feverAsset(kind) ?? asset) : asset;
     final img = art[worn];
@@ -4430,6 +4543,12 @@ class YeehawGame extends FlameGame {
     t.lookAsset = normal;
     return t;
   }
+
+  static String? _glowSkin(String asset) => switch (asset) {
+    'burger_classic' => 'glow_burger',
+    'hazard_soggy_salad' => 'glow_salad',
+    _ => null,
+  };
 
   String? _feverAsset(TargetKind kind) => switch (kind) {
     TargetKind.classic ||
@@ -6973,13 +7092,16 @@ class YeehawGame extends FlameGame {
     }
     final kind = switch (propField.location) {
       Location.gasStation => AlienSceneKind.gasPump,
-      Location.countyFair => AlienSceneKind.judging,
+      Location.countyFair =>
+        afterHours ? AlienSceneKind.glowParty : AlienSceneKind.judging,
       Location.fastFoodRestaurant => null,
     };
     if (kind == null || _scenesThisRun.contains(kind)) return;
-    final length = kind == AlienSceneKind.gasPump
-        ? AlienScene.gasPumpLength
-        : AlienScene.judgingLength;
+    final length = switch (kind) {
+      AlienSceneKind.gasPump => AlienScene.gasPumpLength,
+      AlienSceneKind.glowParty => AlienScene.glowPartyLength,
+      _ => AlienScene.judgingLength,
+    };
     // Early in a wave (after the banner), and never running into a boss.
     // (On a regular wave it may run on into the quiet after the wave.)
     if (waveClock < 2.5 || waveClock > 15) return;
@@ -7002,6 +7124,12 @@ class YeehawGame extends FlameGame {
         rng: _rng,
       ),
       AlienSceneKind.judging => AlienScene.judging(
+        screenW: size.x,
+        groundY: _lindaGroundY,
+        height: _alienHeight,
+        rng: _rng,
+      ),
+      AlienSceneKind.glowParty => AlienScene.glowParty(
         screenW: size.x,
         groundY: _lindaGroundY,
         height: _alienHeight,
@@ -7061,6 +7189,24 @@ class YeehawGame extends FlameGame {
           BanterLine(Speaker.patty, 'Is Linda... in a livestock show?'),
         BanterLine(Speaker.alvie, 'She did not sign up for this.'),
       ],
+      AlienSceneKind.glowParty =>
+        callback
+            ? [
+                BanterLine(
+                  Speaker.alvie,
+                  'Same three. They brought glow '
+                  'sticks.',
+                ),
+                BanterLine(Speaker.patty, 'They came prepared!'),
+              ]
+            : [
+                BanterLine(
+                  Speaker.patty,
+                  'The fair is closed. Why are they '
+                  'here?',
+                ),
+                BanterLine(Speaker.alvie, 'Why are any of us here?'),
+              ],
       AlienSceneKind.curtainCall => const [],
     };
   }
@@ -7085,6 +7231,20 @@ class YeehawGame extends FlameGame {
       case AlienScene.cueStare:
         banter.say(
           BanterLine(Speaker.linda, '${s.lowScore}?', patience: 2.5, hold: 1.6),
+        );
+      case AlienScene.cueCrack:
+        sound.play(Sfx.uiTap, volume: 0.4, rate: 0.7);
+      case AlienScene.cueGive:
+        sound.play(Sfx.alienPop, volume: 0.35);
+        final had = linda.antenna;
+        linda.antenna = true; // and now it glows
+        banter.say(
+          BanterLine(
+            Speaker.linda,
+            had ? 'GREAT. NOW IT LIGHTS UP.' : 'I AM NOT ONE OF YOU.',
+            patience: 3,
+            hold: 1.9,
+          ),
         );
       case AlienScene.cueWrapUp:
         banter.exchange(_sceneWrapUp(s.kind));
@@ -7128,6 +7288,23 @@ class YeehawGame extends FlameGame {
           BanterLine(Speaker.patty, 'Do aliens give out blue ribbons?'),
           BanterLine(Speaker.alvie, 'Only for abductions.'),
           BanterLine(Speaker.linda, 'NOT FUNNY.'),
+        ],
+      ],
+      AlienSceneKind.glowParty => [
+        [
+          BanterLine(Speaker.patty, 'Should we get glow sticks?'),
+          BanterLine(Speaker.alvie, 'We are holding guns, Patty.'),
+        ],
+        [
+          BanterLine(
+            Speaker.alvie,
+            'Is this a rave? I am not dressed for a '
+            'rave.',
+          ),
+        ],
+        [
+          BanterLine(Speaker.patty, 'Linda looks... festive.'),
+          BanterLine(Speaker.linda, "DON'T."),
         ],
       ],
       AlienSceneKind.curtainCall => <List<BanterLine>>[],
@@ -7182,6 +7359,13 @@ class YeehawGame extends FlameGame {
       8 => [
         [a("I'm on your side now. Don't make it weird."), p('Too late.')],
       ],
+      9 when afterHours => [
+        [
+          a('The fair closed an hour ago.'),
+          p("The burgers didn't get the memo."),
+        ],
+        [p('Why is everything glowing?'), a('Do not eat anything that glows.')],
+      ],
       9 => [
         [a('Her again. I am concerned.'), p("She's a regular.")],
         [p('Maybe she just needs a hug.'), a(ignore)],
@@ -7204,7 +7388,7 @@ class YeehawGame extends FlameGame {
     };
     if (options.isEmpty) return;
     // Not every wave: a little goes a long way (always before the finale).
-    if (n != finalWave && _rng.nextDouble() > 0.6) return;
+    if (n != finalWave && !afterHours && _rng.nextDouble() > 0.6) return;
     banter.exchange(options[_rng.nextInt(options.length)]);
   }
 
@@ -7396,7 +7580,83 @@ class YeehawGame extends FlameGame {
   }
 
   /// One tiny alien, with his own way of moving.
-  void _drawTinyAlien(Canvas canvas, TinyAlien a, double height) {
+  /// After hours: each alien's glow stick (null for none), and whether it's
+  /// lit yet.
+  static const _stickColors = [
+    Color(0xFF5FF4FF), // the leader: cyan, steady
+    Color(0xFFFF6BD9), // the eager one: pink, waved like a flag
+    Color(0xFFA6FF5F), // the nervous one: green, once he dares
+  ];
+
+  /// A glow stick from [hand] at [angle] (0 = straight up). Lit ones get a
+  /// soft, steady glow: nothing pulses or flashes.
+  void _glowStick(
+    Canvas canvas,
+    Offset hand,
+    double angle,
+    double len,
+    Color c, {
+    bool lit = true,
+  }) {
+    final tip = hand + Offset(math.sin(angle) * len, -math.cos(angle) * len);
+    if (lit) {
+      canvas.drawLine(
+        hand,
+        tip,
+        Paint()
+          ..color = c.withValues(alpha: 0.3)
+          ..strokeWidth = len * 0.45
+          ..strokeCap = StrokeCap.round
+          ..maskFilter = _effectsTier > 0
+              ? MaskFilter.blur(BlurStyle.normal, len * 0.16)
+              : null,
+      );
+    }
+    canvas.drawLine(
+      hand,
+      tip,
+      Paint()
+        ..color = lit ? c : const Color(0xFF8A8F96)
+        ..strokeWidth = math.max(2.0, len * 0.17)
+        ..strokeCap = StrokeCap.round,
+    );
+    if (lit) {
+      canvas.drawLine(
+        hand,
+        tip,
+        Paint()
+          ..color = const Color(0xBBFFFFFF)
+          ..strokeWidth = math.max(0.8, len * 0.05)
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+  }
+
+  /// A glowing bead (antenna tips).
+  void _glowBead(Canvas canvas, Offset at, double r, Color c) {
+    canvas.drawCircle(
+      at,
+      r * 2.3,
+      Paint()
+        ..color = c.withValues(alpha: 0.28)
+        ..maskFilter = _effectsTier > 0
+            ? MaskFilter.blur(BlurStyle.normal, r * 1.1)
+            : null,
+    );
+    canvas.drawCircle(at, r, Paint()..color = c);
+    canvas.drawCircle(
+      at - Offset(r * 0.3, r * 0.3),
+      r * 0.38,
+      Paint()..color = const Color(0xDDFFFFFF),
+    );
+  }
+
+  void _drawTinyAlien(
+    Canvas canvas,
+    TinyAlien a,
+    double height, {
+    int stick = 0, // 0 none, 1 lit, 2 not cracked yet
+  }) {
     if (!a.visible) return;
     final img = art[a.sprite];
     final m = MotionPrefs.scale;
@@ -7445,6 +7705,31 @@ class YeehawGame extends FlameGame {
       canvas.rotate(waddle + lean + fidget);
       canvas.scale(a.facing.toDouble(), 1); // the art walks to the right
       _drawImage(canvas, img, Rect.fromLTWH(-w / 2, -h, w, h));
+      if (afterHours) {
+        // Antenna tip, glowing; and a glow stick, waved his own way.
+        _glowBead(
+          canvas,
+          Offset(w * 0.19, -h * 0.97),
+          math.max(1.6, height * 0.05),
+          const Color(0xFFB6FF7A),
+        );
+        if (stick > 0) {
+          final swing = switch (a.role) {
+            AlienRole.leader => 0.35 + math.sin(realTime * 2.2) * 0.35 * m,
+            AlienRole.eager => math.sin(realTime * 6.5) * 0.9 * m,
+            // At arm's length, trembling slightly.
+            AlienRole.nervous => 1.25 + math.sin(realTime * 20) * 0.04 * m,
+          };
+          _glowStick(
+            canvas,
+            Offset(w * 0.28, -h * 0.5),
+            swing,
+            height * 0.42,
+            _stickColors[a.index % 3],
+            lit: stick == 1,
+          );
+        }
+      }
     } else {
       final cy = onGround ? a.y - w / 2 : a.y - h / 2;
       canvas.translate(a.x, cy);
@@ -7496,8 +7781,30 @@ class YeehawGame extends FlameGame {
     final s = alienScene;
     if (s == null) return;
     if (s.kind == AlienSceneKind.gasPump) _drawPump(canvas, s);
+    if (s.kind == AlienSceneKind.glowParty && s.nervousDropped) {
+      // His glow stick, where he dropped it, still glowing.
+      _glowStick(
+        canvas,
+        Offset(s.dropX, s.groundY - 2),
+        1.5,
+        s.height * 0.42,
+        _stickColors[2],
+      );
+    }
     for (final a in s.aliens) {
-      _drawTinyAlien(canvas, a, s.height);
+      final glowing = afterHours || s.kind == AlienSceneKind.glowParty;
+      _drawTinyAlien(
+        canvas,
+        a,
+        s.height,
+        stick: !glowing
+            ? 0
+            : (a.role != AlienRole.nervous
+                  ? 1
+                  : (s.kind != AlienSceneKind.glowParty
+                        ? 1
+                        : (s.nervousDropped ? 0 : (s.nervousLit ? 1 : 2)))),
+      );
     }
     if (s.spray > 0.01) {
       // Fuel everywhere except the saucer.
@@ -8361,7 +8668,8 @@ class YeehawGame extends FlameGame {
     streak += 1;
     _explode(TargetKind.debris, Offset(t.x, t.y));
     _weaponSplat(p, 0.6);
-    final line = t.lookAsset == 'hazard_soggy_salad'
+    final line =
+        t.lookAsset == 'hazard_soggy_salad' || t.lookAsset == 'glow_salad'
         ? 'SALAD EXCEPTION.'
         : const [
             'DENIED.',
@@ -9411,9 +9719,15 @@ class YeehawGame extends FlameGame {
     }
     // Busy backdrops sit back a little so burgers read against them. Only
     // the painting dims: targets, Patty and the HUD stay at full strength.
-    final dim = math.max(
-      Tuning.backdropDim(propField.location),
-      feverBg * Tuning.feverBackdropDim,
+    final dim = math.min(
+      0.5,
+      math.max(
+            afterHours
+                ? Tuning.afterHoursDim
+                : Tuning.backdropDim(propField.location),
+            feverBg * Tuning.feverBackdropDim,
+          ) +
+          (data.highVisibility ? Tuning.highVisibilityDim : 0),
     );
     if (dim > 0) {
       canvas.drawRect(_bgRect, Paint()..color = Color.fromRGBO(12, 6, 2, dim));
@@ -9423,11 +9737,26 @@ class YeehawGame extends FlameGame {
     _drawRare(canvas);
     _drawAliens(canvas);
     _drawAlienScene(canvas); // behind the props and everything you shoot
+    Stain.glow = afterHours && feverBg < 0.5;
+    Stain.glowSoft = _effectsTier > 0;
     for (final st in stains) {
       st.render(canvas);
     }
+    Stain.glow = false;
     for (final sc in scraps) {
       sc.render(canvas);
+    }
+    // After hours the daytime props take on the night's colour.
+    final nightProps = afterHours;
+    if (nightProps) {
+      canvas.saveLayer(
+        null,
+        Paint()
+          ..colorFilter = const ColorFilter.mode(
+            Color(0xFFB4B8E6),
+            BlendMode.modulate,
+          ),
+      );
     }
     propField.render(
       canvas,
@@ -9436,6 +9765,7 @@ class YeehawGame extends FlameGame {
       tumbleweed: art['hazard_tumbleweed'],
       reducedFlashing: data.reducedFlashing,
     );
+    if (nightProps) canvas.restore();
     _drawVending(canvas); // in front of the scenery
 
     final dot = art['soft_dot'];
@@ -9450,7 +9780,8 @@ class YeehawGame extends FlameGame {
           height: d.size * 0.85,
         ),
         opacity: d.alpha * 0.65,
-        tint: const Color(0xFFF5D19E),
+        // After hours the dust is fireflies.
+        tint: afterHours ? const Color(0xFFC8FFB0) : const Color(0xFFF5D19E),
       );
     }
 
@@ -9485,10 +9816,28 @@ class YeehawGame extends FlameGame {
         ? const Color(0xFFFFF4D6)
         : const Color(0xFF1A0E06);
     Target.haloSoft = _effectsTier > 0;
+    // A light sticker rim that strengthens as the light drops; bold for
+    // High Visibility. Burgers warm, salads green: never confused.
+    final hv = data.highVisibility;
+    Target.rim = hv
+        ? 1.0
+        : (isFever
+              ? 0.3
+              : Tuning.targetRim(
+                  wave: wave,
+                  afterHours: afterHours,
+                  night: nightShift,
+                ));
+    Target.rimWidth = hv ? 2.6 : (afterHours ? 1.8 : 1.4);
+    Target.rimColor = afterHours
+        ? const Color(0xFFFFD36B)
+        : const Color(0xFFFFF1CF);
+    Target.rimSaladColor = const Color(0xFF8DFF7A);
     for (final t in sorted) {
       t.render(canvas, art[t.asset]);
     }
     Target.halo = 0; // title screen, previews and the rest stay as drawn
+    Target.rim = 0;
 
     _drawSidekicks(canvas);
     _drawPatty(canvas);
@@ -9739,7 +10088,8 @@ class YeehawGame extends FlameGame {
     canvas.drawRect(
       Rect.fromLTWH(0, 0, w, h),
       Paint()
-        ..color = Color.fromRGBO(110, 125, 200, amount)
+        // Moonlight, not a blackout: the road stays readable.
+        ..color = Color.fromRGBO(138, 150, 212, amount)
         ..blendMode = BlendMode.multiply,
     );
     final moon = Offset(w * 0.84, h * 0.27);

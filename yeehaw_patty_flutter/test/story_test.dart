@@ -240,24 +240,31 @@ void main() {
       expect(maxTalking, lessThanOrEqualTo(1));
     });
 
-    testWidgets('the fair scene comes once, at the fair', (tester) async {
+    testWidgets('each fair scene comes once: the livestock show by day, '
+        'glow sticks after hours', (tester) async {
       final g = await game(tester);
       g.debugStartAtWave(8);
-      var scenes = 0;
+      final scenes = <AlienSceneKind, int>{};
       AlienScene? last;
       // Round and round the fair (Waves 7-9) for a good while.
       for (var t = 0.0; t < 150; t += 1 / 30) {
         g.lives = 3;
         if (g.state == GameState.gamble) g.answerSupersize(false);
         g.update(1 / 30);
-        if (g.alienScene != null && !identical(g.alienScene, last)) {
-          scenes++;
-          expect(g.alienScene!.kind, AlienSceneKind.judging);
+        final s = g.alienScene;
+        if (s != null && !identical(s, last)) {
+          scenes[s.kind] = (scenes[s.kind] ?? 0) + 1;
+          // The livestock show is a daytime thing; Wave 9 is after hours.
+          expect(
+            s.kind,
+            g.wave == 9 ? AlienSceneKind.glowParty : AlienSceneKind.judging,
+          );
         }
         last = g.alienScene;
         if (g.wave > 9) g.debugStartAtWave(7);
       }
-      expect(scenes, 1);
+      expect(scenes[AlienSceneKind.judging], 1);
+      expect(scenes[AlienSceneKind.glowParty] ?? 0, lessThanOrEqualTo(1));
     });
 
     testWidgets('moving on to the gas station sends a postcard, between '

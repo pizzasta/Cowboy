@@ -345,6 +345,10 @@ class GameData extends ChangeNotifier {
     _reducedFlashing = save.prefs.containsKey(SaveManager.kReducedFlashing)
         ? save.reducedFlashing
         : osCalm;
+    // High Visibility follows the phone's High Contrast setting until set.
+    _highVisibility = save.prefs.containsKey(SaveManager.kHighVisibility)
+        ? save.highVisibility
+        : os.highContrast;
     MotionPrefs.reduced = save.prefs.containsKey(SaveManager.kReducedMotion)
         ? save.reducedMotion
         : osCalm;
@@ -715,6 +719,16 @@ class GameData extends ChangeNotifier {
 
   late double _shakeScale;
   late bool _reducedFlashing;
+  late bool _highVisibility;
+
+  /// Bold outlines on burgers (warm) and salads (green), and the scenery
+  /// sits further back. Looks only: the game plays exactly the same.
+  bool get highVisibility => _highVisibility;
+  set highVisibility(bool value) {
+    _highVisibility = value;
+    save.highVisibility = value;
+    notifyListeners();
+  }
 
   /// Screen shake strength, 0 (off) to 1 (full).
   double get screenShakeScale => _shakeScale;

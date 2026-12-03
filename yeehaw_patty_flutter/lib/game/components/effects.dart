@@ -433,7 +433,17 @@ class Stain {
   double age = 0;
   static const lifetime = 10.0;
 
+  /// After hours: splatters glow softly (a steady glow, never a flash).
+  static bool glow = false;
+  static bool glowSoft = true;
+
   bool update(double dt) => (age += dt) < lifetime;
+
+  /// The condiment's colour, turned fluorescent.
+  Color get _neon {
+    final h = HSLColor.fromColor(color);
+    return h.withSaturation(1).withLightness(0.62).toColor();
+  }
 
   void render(Canvas canvas) {
     final t = (age / lifetime).clamp(0.0, 1.0);
@@ -441,6 +451,17 @@ class Stain {
       0.0,
       1.0,
     );
+    if (glow) {
+      canvas.drawCircle(
+        Offset(x, y + 6),
+        size * 0.55,
+        Paint()
+          ..color = _neon.withValues(alpha: 0.22 * alpha)
+          ..maskFilter = glowSoft
+              ? MaskFilter.blur(BlurStyle.normal, size * 0.25)
+              : null,
+      );
+    }
     // Viscous runoff starts slowly, then settles as the stain dries.
     final runoff = t * t * (3 - 2 * t);
     final slide = 34 * runoff * MotionPrefs.scale;
@@ -466,7 +487,11 @@ class Stain {
         width: size,
         height: size * image.height / image.width,
       ),
-      Paint()..color = Color.fromRGBO(255, 255, 255, alpha),
+      Paint()
+        ..color = Color.fromRGBO(255, 255, 255, alpha)
+        ..colorFilter = glow
+            ? ColorFilter.mode(_neon.withValues(alpha: 0.55), BlendMode.srcATop)
+            : null,
     );
     canvas.restore();
   }
