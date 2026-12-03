@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yeehaw_patty/game/game_data.dart';
 import 'package:yeehaw_patty/game/sound_manager.dart';
+import 'package:yeehaw_patty/game/components/target.dart';
 import 'package:yeehaw_patty/game/targets.dart';
 import 'package:yeehaw_patty/game/tuning.dart';
 import 'package:yeehaw_patty/game/yeehaw_game.dart';
@@ -76,6 +77,25 @@ void main() {
     expect(a.dead, isTrue);
     expect(near.mustard, closeTo(Tuning.mustardTime, 0.001));
     expect(far.mustard, 0);
+  });
+
+  testWidgets('mustard slows a zipping 99¢ Special too', (tester) async {
+    final game = await playing(tester);
+    final a = game.debugPlace(TargetKind.classic, const Offset(150, 400));
+    Target zipper() => game.debugPlace(
+      TargetKind.ninetyNine,
+      const Offset(230, 420),
+      motion: Motion.zip,
+    )..speed = 120;
+    final zip = zipper(), free = zipper();
+    zip.mustard = Tuning.mustardTime;
+    final x0 = zip.x, f0 = free.x;
+    game.update(1 / 30);
+    expect(a.dead, isFalse);
+    expect(
+      (zip.x - x0).abs(),
+      closeTo((free.x - f0).abs() * Tuning.mustardSpeed, 0.01),
+    );
   });
 
   testWidgets('a Golden Spatula kill knocks down the nearest burger', (

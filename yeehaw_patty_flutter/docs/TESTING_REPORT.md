@@ -10,7 +10,7 @@ This report keeps what was verified separate from what could not be verified her
 | Check | How | Result |
 |---|---|---|
 | Static analysis | `flutter analyze` (Flutter 3.50, `flutter_lints` 6) | **No issues** |
-| Full test suite | `flutter test`: 162 tests in 21 files, with no tests skipped or excluded | **162 / 162 pass** (exit 0), locally and in CI ("Stability and web checks") |
+| Full test suite | `flutter test`: 164 tests in 21 files, with no tests skipped or excluded | **164 / 164 pass** (exit 0), locally and in CI ("Stability and web checks") |
 | Night Shift at 30 FPS | `qa_stress_test.dart`, "long Night Shift session at 30 FPS stays bounded". Also covers 60 and 120 FPS. | **Pass.** It was only ever excluded on ChatGPT's web branch, and that exclusion has been removed. |
 | Android release bundle | CI `release-builds.yml` → `flutter build appbundle --release` | **Built:** `app-release.aab`, 84.6 MB. Debug-signed, because the upload-key secrets aren't set yet (see the checklist). |
 | iOS release archive | CI on macOS 26 with Xcode 26.6 / **iOS SDK 26.5** → `flutter build ipa --release --no-codesign` | **Built:** `Runner.xcarchive`, 194 MB, unsigned. Bundle `com.yeehawpatty.game`, version 1.0.0 (1), MinimumOSVersion 16.0, DTSDKName iphoneos26.5. `PrivacyInfo.xcprivacy` is present. |

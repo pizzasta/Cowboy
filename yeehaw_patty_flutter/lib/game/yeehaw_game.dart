@@ -3379,7 +3379,11 @@ class YeehawGame extends FlameGame {
   /// Tests only: parks a target on screen (stationary) and returns it, so a
   /// test can tap it through the real input path (pointerDown -> shot).
   @visibleForTesting
-  Target debugPlace(TargetKind kind, Offset at) {
+  Target debugPlace(
+    TargetKind kind,
+    Offset at, {
+    Motion motion = Motion.fixed,
+  }) {
     final asset = switch (kind) {
       TargetKind.salad => 'hazard_soggy_salad',
       TargetKind.customer => 'boss_angry_customer',
@@ -3387,8 +3391,7 @@ class YeehawGame extends FlameGame {
       _ => 'burger_classic',
     };
     final width = size.x * (kind == TargetKind.customer ? 0.4 : 0.25);
-    final t = _makeTarget(kind, asset, width, motion: Motion.fixed)
-      ..baseY = at.dy;
+    final t = _makeTarget(kind, asset, width, motion: motion)..baseY = at.dy;
     t
       ..x = at.dx
       ..y = at.dy;
@@ -3586,7 +3589,12 @@ class YeehawGame extends FlameGame {
     data.markTutorialComplete();
     _enter(GameState.playing);
     _beginWave(1, subtitle: "YOU'RE READY, PARTNER.");
+    // A brand-new player's real Wave 1 opens with Linda too.
+    if (hasLayout) linda.cameo(size.x);
   }
+
+  @visibleForTesting
+  void debugFinishTutorial() => _finishTutorial();
 
   // ------------------------------------------------------------------
   // Update loop
@@ -4516,7 +4524,7 @@ class YeehawGame extends FlameGame {
             t.deathStyle = null;
           }
         case Motion.zip:
-          t.x += t.speed * dt;
+          t.x += t.speed * mdt; // mustard slows the 99¢ Special too
           t.y = t.baseY + math.sin(t.age * t.frequency) * t.amplitude;
           if (t.kind == TargetKind.curlyFry &&
               _rng.nextDouble() < 0.6 &&
