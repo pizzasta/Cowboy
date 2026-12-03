@@ -450,7 +450,9 @@ class YeehawGame extends FlameGame {
 
   bool _startUfo({bool lindaOnly = false}) {
     if (!art.hasCustom('encounter_ufo') &&
-        !const bool.fromEnvironment('YP_LINDA_PLAYTEST')) return false;
+        !const bool.fromEnvironment('YP_LINDA_PLAYTEST')) {
+      return false;
+    }
     final variant = lindaOnly
         ? UfoVariant.linda
         : UfoEncounter.pick(_rng, lindaVisible: false);
