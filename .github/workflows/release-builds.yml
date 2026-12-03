@@ -21,7 +21,7 @@ jobs:
         run: |
           # The YP_DEMO / YP_PERF / YP_HOUR / YP_LINDA_PLAYTEST defines are for
           # screenshots, QA and the web playtest only: store builds take none.
-          if grep -nE "run: +flutter build" .github/workflows/release-builds.yml | grep -- "--dart-define"; then
+          if grep -nE "run: +(bash tool/ci/with_retry.sh +)?flutter build" .github/workflows/release-builds.yml | grep -- "--dart-define"; then
             echo "::error::A --dart-define is passed to a store build"; exit 1
           fi
   android:
@@ -60,7 +60,7 @@ jobs:
           printf 'storeFile=upload-keystore.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
             "$STORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > android/key.properties
           echo "YP_REQUIRE_RELEASE_SIGNING=true" >> "$GITHUB_ENV"
-      - run: flutter build appbundle --release
+      - run: bash tool/ci/with_retry.sh flutter build appbundle --release
       - name: Inspect the bundle
         id: inspect
         run: |
