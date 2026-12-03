@@ -1,3 +1,5 @@
+import 'interactive_props.dart';
+
 // Every gameplay number in one place, so the game can be re-tuned without
 // hunting through the code.
 
@@ -21,7 +23,43 @@ class Tuning {
   // Hot Sauce Hallucination (FEVER-DREAM)
   static const double feverDuration = 7;
   static const int feverMultiplier = 5;
-  static const double feverSwirl = 46;
+
+  /// A slow drift (it was 46 px at twice the speed: nearly untappable).
+  static const double feverSwirl = 26;
+
+  /// Spawn-interval multiplier during the Fever Dream (was 0.6: 1.7x the
+  /// burgers on a purple sky). It's a reward: a few more, not a flood.
+  static const double feverSpawn = 0.9;
+
+  /// Fever Dream burgers move in slow motion.
+  static const double feverPace = 0.85;
+
+  // Difficulty curve (see docs/AUDIT_REPORT.md §10)
+  /// Burger speed added per wave (Wave 10 = 1.5x Wave 1).
+  static const double speedPerWave = 0.055;
+
+  /// Each wave after the first opens this much sparser and ramps to its
+  /// full pace over [waveWarmUp] seconds: a recovery beat between waves.
+  static const double warmUpStart = 1.6;
+  static const double waveWarmUp = 4;
+
+  /// How much each backdrop is dimmed behind the action, so burgers stay
+  /// readable (the County Fair is the busiest painting).
+  static double backdropDim(Location l) => switch (l) {
+    Location.fastFoodRestaurant => 0.0,
+    Location.gasStation => 0.08,
+    Location.countyFair => 0.2,
+  };
+  static const double feverBackdropDim = 0.15;
+
+  /// Spawn-interval multiplier while a hazard is in play.
+  static const double hazardSpawnEase = 1.35;
+
+  /// Seconds with no new spawn after losing a hat.
+  static const double hitBreather = 1.4;
+
+  /// Seconds between clearing a boss wave and the next wave.
+  static const double afterBossRest = 2.8;
 
   // Background art alignment (fractions of bg_desert_sunset)
   static const double placeholderHorizonFromTop = 0.42;
@@ -53,24 +91,24 @@ class Tuning {
   static const double machineMaxLife = 15;
 
   // The Angry Customer
-  static const int customerThrows = 14;
-  static const int complaintsPerHat = 4;
+  static const int customerThrows = 12;
+  static const int complaintsPerHat = 5;
 
   /// Her first visit (Wave 5) was the wall in the bot runs (5 of 7 average
   /// players died there): fewer throws, more patience per hat.
-  static const int customerFirstThrows = 11;
-  static const int complaintsPerHatFirst = 5;
+  static const int customerFirstThrows = 10;
+  static const int complaintsPerHatFirst = 6;
   static const int customerBaseGold = 20;
   static const int customerCalmBonusGold = 30;
 
   // Drive-thru speaker gamble
   static const int supersizeGold = 3;
-  static const double supersizePace = 1.15;
+  static const double supersizePace = 1.1;
 
-  /// Spawn-interval multiplier while supersized (0.7 = ~1.4x the burgers).
+  /// Spawn-interval multiplier while supersized (0.78 = ~1.3x the burgers).
   /// Tuned with the human-like bot: 0.5 + 1.35x pace made YES nearly fatal.
-  static const double supersizeSpawn = 0.7;
-  static const int revengeSalads = 6;
+  static const double supersizeSpawn = 0.78;
+  static const int revengeSalads = 4;
 
   // Chaos guardrails
   static const double hazardCooldown =
@@ -103,8 +141,8 @@ class Tuning {
   static const int pettyCritGold = 3;
 
   /// Slider Stampede box: first wave, base spawn chance, sliders inside.
-  static const int sliderBoxFromWave = 5;
-  static const double sliderBoxChance = 0.04;
+  static const int sliderBoxFromWave = 6;
+  static const double sliderBoxChance = 0.035;
 
   /// Mini sliders hang by the box for this long, then launch one at a time.
   static const double sliderHang = 0.7;

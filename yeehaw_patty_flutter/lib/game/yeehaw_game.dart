@@ -1743,7 +1743,12 @@ class YeehawGame extends FlameGame {
   bool _pendingRevenge = false;
   int revengeSaladsLeft = 0;
   double _revengeTimer = 0;
-  double get pace => supersized ? Tuning.supersizePace : 1;
+
+  /// Speed multiplier for burgers spawned now: Supersize is faster; the
+  /// Fever Dream is slow-motion (a reward, not a wall).
+  double get pace =>
+      (supersized ? Tuning.supersizePace : 1) *
+      (isFever ? Tuning.feverPace : 1);
 
   // Juice + guardrails
   double _trauma = 0, _rhythm = 0;
@@ -2019,6 +2024,10 @@ class YeehawGame extends FlameGame {
 
   /// Tests only: jump the current run to [w] (e.g. 11 for Night Shift).
   @visibleForTesting
+  /// Target speed and spawn interval right now (tests and QA).
+  double get debugSpeed => _speed;
+  double get debugSpawnInterval => _spawnInterval;
+
   void debugStartAtWave(int w) {
     targets.clear();
     _beginWave(w);
@@ -3279,18 +3288,20 @@ class YeehawGame extends FlameGame {
     );
   }
 
-  // The 10-wave curve: confidence (1-3), comedy chaos (4-7), sweaty panic (8-10).
+  // The 10-wave curve, one even step at a time (about 7% more burgers a
+  // wave): learn (1-2), build (3-4), aim (5-6), intensity (7-8), mastery
+  // (9-10). Wave 1 is unchanged. See docs/AUDIT_REPORT.md §10.
   static const _waveIntervals = [
     1.65,
-    1.48,
-    1.32,
-    1.18,
-    1.06,
-    1.00, // eased from 0.96: Wave 6 was a 1.8x jump for average players
-    0.91, // eased from 0.88 to keep the climb smooth into Wave 8
-    0.80,
-    0.73,
-    0.65,
+    1.52,
+    1.41,
+    1.31,
+    1.22,
+    1.13,
+    1.05,
+    0.98,
+    0.91,
+    0.85,
   ];
 
   /// This run's rough-patch assist (0 = off, 1 = full), locked at the start.
@@ -3307,9 +3318,9 @@ class YeehawGame extends FlameGame {
   double get _baseSpawnInterval {
     if (wave <= 0) return _waveIntervals.first;
     if (wave <= finalWave) return _waveIntervals[wave - 1];
-    // Night Shift opens at Wave 8 density (the bot runs showed Wave 11 at
+    // Night Shift opens at Wave 9 density (the bot runs showed Wave 11 at
     // full Wave 10 pressure was a wall) and tightens 0.03 s a wave.
-    return math.max(0.5, 0.80 - (wave - finalWave - 1) * 0.03);
+    return math.max(0.55, 0.91 - (wave - finalWave - 1) * 0.03);
   }
 
   /// Waves 3-7 each get their own beat from the same enemies, so the middle
@@ -3333,14 +3344,21 @@ class YeehawGame extends FlameGame {
   };
 
   /// Spawn-interval multiplier for the current moment of a rhythm wave.
-  double get _rhythmPace {
-    if (!_rhythmOn) return 1;
+  double get _rhythmPace => _rhythmOn ? rhythmPaceAt(wave, waveClock) : 1;
+
+  /// The base spawn interval of each of the 10 waves (for tests and docs).
+  static List<double> get waveIntervals => List.unmodifiable(_waveIntervals);
+
+  /// The rhythm multiplier for [wave] at [waveClock] seconds into it.
+  static double rhythmPaceAt(int wave, double waveClock) {
     return switch (wave) {
       3 => 1.25,
-      4 => waveClock % 8 < 5 ? 1.5 : 0.65,
+      // The rush (0.85) used to be 0.65: denser than Wave 8 on the first
+      // wave of a new location. Same average, no wall.
+      4 => waveClock % 8 < 5 ? 1.25 : 0.85,
       5 => 1.12,
-      6 => waveClock < 11 ? 1.25 : 0.85,
-      7 => 2.0,
+      6 => waveClock < 11 ? 1.15 : 1.0,
+      7 => 2.2,
       _ => 1,
     };
   }
@@ -3351,7 +3369,8 @@ class YeehawGame extends FlameGame {
           (wave > finalWave
               // Night Shift: back to Wave 8 speed, creeping up each wave.
               ? 7 * 0.06 + math.min(0.6, (wave - finalWave - 1) * 0.03)
-              : (math.min(wave, finalWave) - 1).clamp(0, 9) * 0.06)) *
+              : (math.min(wave, finalWave) - 1).clamp(0, 9) *
+                    Tuning.speedPerWave)) *
       (_mod(ShiftModifier.extraGreasy) ? 1.3 : 1) *
       (1 - Tuning.roughPatchSpeed * _assist);
 
@@ -3367,7 +3386,7 @@ class YeehawGame extends FlameGame {
   int get _bossHp => switch (wave) {
     3 => 12,
     7 => 18,
-    10 => 25,
+    10 => 28,
     _ => math.min(35, 25 + math.max(0, wave - finalWave - 1)),
   };
 
@@ -3376,7 +3395,7 @@ class YeehawGame extends FlameGame {
       case WavePart.regular:
         if (!machineActive) waveClock += dt;
         if (iceCreamAt != null && waveClock >= iceCreamAt! && !isFever) {
-          if (_hazardBusy) {
+          if (_hazardBusy || _specialOnScreen) {
             iceCreamAt = iceCreamAt! + 1; // wait out the chaos cooldown
           } else {
             iceCreamAt = null;
@@ -3579,7 +3598,8 @@ class YeehawGame extends FlameGame {
       _unlockHat(Hat.paperCrown);
     }
     wavePart = WavePart.cleared;
-    _partTimer = 1.8;
+    // A longer exhale after a boss or the Angry Customer.
+    _partTimer = _bossWave ? Tuning.afterBossRest : 1.8;
     supersized = false;
   }
 
@@ -4204,6 +4224,35 @@ class YeehawGame extends FlameGame {
     t.asset = isFever ? (_feverAsset(t.kind) ?? t.lookAsset) : t.lookAsset;
   }
 
+  bool get _hazardActive =>
+      clogged ||
+      machineActive ||
+      frozen > 0 ||
+      ranchGlobs.any((g) => g.opacity > 0.3);
+
+  /// Room for a special (ranch, ghost pepper, slider box): none already on
+  /// screen, no hazard running or cooling down, and not mid-Fever.
+  bool get _specialsClear => !isFever && !_hazardBusy && !_specialOnScreen;
+
+  bool get _specialOnScreen => targets.any(
+    (t) =>
+        !t.dead &&
+        const {
+          TargetKind.ranch,
+          TargetKind.ghostPepper,
+          TargetKind.sliderBox,
+          TargetKind.miniSlider,
+        }.contains(t.kind),
+  );
+
+  /// Recovery at the top of each wave (after Wave 1): spawns start sparse
+  /// and reach the wave's pace over [Tuning.waveWarmUp] seconds.
+  double get _warmUp {
+    if (wave < 2 || wavePart != WavePart.regular) return 1;
+    final k = (waveClock / Tuning.waveWarmUp).clamp(0.0, 1.0);
+    return 1 + (Tuning.warmUpStart - 1) * (1 - k);
+  }
+
   bool get _isBossOnScreen =>
       wavePart == WavePart.managersSpecial ||
       wavePart == WavePart.angryCustomer;
@@ -4218,7 +4267,7 @@ class YeehawGame extends FlameGame {
 
     final base =
         _spawnInterval *
-        (isFever ? 0.6 : 1) *
+        (isFever ? Tuning.feverSpawn : 1) *
         (supersized ? Tuning.supersizeSpawn : 1);
     final activeCount = targets.where((t) => !t.dead).length;
     // Give dense normal waves a little breathing room; challenge modifiers
@@ -4232,7 +4281,11 @@ class YeehawGame extends FlameGame {
     spawnTimer =
         (_isBossOnScreen ? base * 2.4 : base * rand(0.8, 1.2)) *
         (crowded ? 1.15 : 1.0) *
-        _rhythmPace;
+        // A hazard in play (frozen gun, ranch on the lens, a clog, the ice
+        // cream machine) is the challenge: the line slows while it lasts.
+        (_hazardActive && !_isBossOnScreen ? Tuning.hazardSpawnEase : 1.0) *
+        _rhythmPace *
+        _warmUp;
     if (activeCount >= Tuning.maxTargets) return;
 
     if (wavePart == WavePart.angryCustomer) {
@@ -4299,7 +4352,7 @@ class YeehawGame extends FlameGame {
     if (rhythm == 7 && activeCount < Tuning.maxTargets - 1) {
       // Stampede: a second burger rides along with every spawn.
       _spawn(
-        _rng.nextDouble() < 0.3 ? TargetKind.doubleBacon : TargetKind.classic,
+        _rng.nextDouble() < 0.15 ? TargetKind.doubleBacon : TargetKind.classic,
       );
     }
 
@@ -4309,12 +4362,19 @@ class YeehawGame extends FlameGame {
     bool pick(double chance) => roll < (acc += chance);
     final saladChance = wave <= 1
         ? (saladsThisWave < 2 ? 0.1 : 0.0) // Wave 1: just 1-2 salads
-        : (rhythm == 5 ? 0.18 : (wave <= 4 ? 0.10 : (wave <= 8 ? 0.12 : 0.16)));
+        : (rhythm == 5
+              ? 0.16
+              : (wave <= 4
+                    ? 0.10
+                    : (wave <= 6 ? 0.11 : (wave <= 8 ? 0.12 : 0.14))));
     final osha = _mod(ShiftModifier.oshaNightmare) ? 1.8 : 1.0;
-    if (wave >= 4 && pick((wave >= 8 ? 0.09 : 0.06) * osha)) {
+    // One new idea per wave: ranch on 4, ghost peppers (Fever) on 5,
+    // slider boxes on 6. Specials never stack on each other or a hazard.
+    final calm = _specialsClear;
+    if (wave >= 4 && calm && pick((wave >= 8 ? 0.08 : 0.055) * osha)) {
       return _spawn(TargetKind.ranch);
     }
-    if (wave >= 4 && pick(wave >= 8 ? 0.035 : 0.025)) {
+    if (wave >= 5 && calm && pick(wave >= 8 ? 0.03 : 0.025)) {
       return _spawn(TargetKind.ghostPepper);
     }
     if (wave >= 2 && pick(0.05)) return _spawn(TargetKind.tumbleweed);
@@ -4326,7 +4386,8 @@ class YeehawGame extends FlameGame {
       return _spawn(TargetKind.ninetyNine);
     }
     if (wave >= Tuning.sliderBoxFromWave &&
-        pick(wave >= 7 ? 0.07 : Tuning.sliderBoxChance)) {
+        calm &&
+        pick(wave >= 10 ? 0.06 : (wave >= 7 ? 0.05 : Tuning.sliderBoxChance))) {
       return _spawn(TargetKind.sliderBox);
     }
     // Double Trouble: half the burgers are Double Bacons, at a gentler pace.
@@ -4459,7 +4520,7 @@ class YeehawGame extends FlameGame {
                   w /
                   rand(6.0, 7.5) *
                   (fromLeft ? 1 : -1) *
-                  (wave >= 5 ? 1.35 : 1)
+                  (wave >= 7 ? 1.25 : 1)
               ..baseY = lane
               ..amplitude = 10
               ..frequency = 2
@@ -4734,9 +4795,10 @@ class YeehawGame extends FlameGame {
         TargetKind.unplugSwitch,
       };
       if (isFever && !steady.contains(t.kind)) {
-        t.swirlX = math.cos(t.age * 5.3 + t.swirlPhase) * Tuning.feverSwirl;
+        // A lazy drift, not a dodge: easy to follow with a thumb.
+        t.swirlX = math.cos(t.age * 2.4 + t.swirlPhase) * Tuning.feverSwirl;
         t.swirlY =
-            math.sin(t.age * 7.1 + t.swirlPhase) * Tuning.feverSwirl * 0.7;
+            math.sin(t.age * 3.1 + t.swirlPhase) * Tuning.feverSwirl * 0.7;
       } else {
         final k = decay60(0.9, dt);
         t.swirlX *= k;
@@ -5434,7 +5496,9 @@ class YeehawGame extends FlameGame {
     );
     final group = _nextGroup++;
     final width = size.x * 0.13;
-    for (var i = 0; i < Tuning.slidersPerBox; i++) {
+    // Two sliders per box until the finale; three on Wave 10 and after.
+    final count = wave >= 10 ? Tuning.slidersPerBox : Tuning.slidersPerBox - 1;
+    for (var i = 0; i < count; i++) {
       const gravity = 520.0;
       final m = _makeTarget(
         TargetKind.miniSlider,
@@ -5442,7 +5506,7 @@ class YeehawGame extends FlameGame {
         width,
         motion: Motion.lob,
       )..gravity = gravity;
-      final flight = rand(2.0, 2.4) / _speed / pace;
+      final flight = rand(2.4, 2.8) / _speed / pace;
       // Land beside Patty, not on her face (where the thumb would go).
       final x1 = size.x * const [0.2, 0.8, 0.31][i % 3] + rand(-14, 14);
       m
@@ -6372,6 +6436,10 @@ class YeehawGame extends FlameGame {
     }
     streak = 0;
     _boardRattle = 1;
+    // A beat to recover after a hit (not during a boss's own attack).
+    if (!_isBossOnScreen && lives > 0) {
+      spawnTimer = math.max(spawnTimer, Tuning.hitBreather);
+    }
     // The hat flies off Patty's head to its HUD slot, gets bitten, and crumbles.
     hatFlights.add(
       HatFlight(
@@ -7181,7 +7249,7 @@ class YeehawGame extends FlameGame {
     targets.add(t);
     customer = t;
     customerThrowTotal = wave >= 9
-        ? Tuning.customerThrows + 4
+        ? Tuning.customerThrows
         : Tuning.customerFirstThrows;
     customerThrowsLeft = customerThrowTotal;
     customerShotDown = 0;
@@ -7215,7 +7283,9 @@ class YeehawGame extends FlameGame {
       _customerThrows(c);
       customerThrowsLeft -= 1;
       // Tuned with the human-like bot: the first meeting was a wall.
-      customerThrowTimer = wave >= 9 ? rand(0.6, 0.9) : rand(0.95, 1.35);
+      // Her second visit is a step up, not a wall (it was 18 throws at
+      // 0.6-0.9 s: 96% of average players died there).
+      customerThrowTimer = wave >= 9 ? rand(0.9, 1.2) : rand(0.95, 1.35);
     }
     final inFlight = targets.any((t) => t.kind == TargetKind.debris && !t.dead);
     if (customerThrowsLeft <= 0 && !inFlight) {
@@ -8340,6 +8410,15 @@ class YeehawGame extends FlameGame {
     if (feverBg > 0.01) {
       _drawImage(canvas, art['bg_fever'], _bgRect, opacity: feverBg);
     }
+    // Busy backdrops sit back a little so burgers read against them. Only
+    // the painting dims: targets, Patty and the HUD stay at full strength.
+    final dim = math.max(
+      Tuning.backdropDim(propField.location),
+      feverBg * Tuning.feverBackdropDim,
+    );
+    if (dim > 0) {
+      canvas.drawRect(_bgRect, Paint()..color = Color.fromRGBO(12, 6, 2, dim));
+    }
     _drawSky(canvas);
     _drawLinda(canvas);
     _drawRare(canvas);
@@ -8393,9 +8472,23 @@ class YeehawGame extends FlameGame {
         a: (0.8 - 0.4 * up) * (w / 90).clamp(0.55, 1.0),
       );
     }
+    // Readability: every target gets a halo, stronger on busy backdrops
+    // (a light one on the Fever Dream's purple sky).
+    Target.halo = isFever
+        ? 0.8
+        : switch (propField.location) {
+            Location.fastFoodRestaurant => 0.45,
+            Location.gasStation => 0.7,
+            Location.countyFair => 1.0,
+          };
+    Target.haloColor = isFever
+        ? const Color(0xFFFFF4D6)
+        : const Color(0xFF1A0E06);
+    Target.haloSoft = _effectsTier > 0;
     for (final t in sorted) {
       t.render(canvas, art[t.asset]);
     }
+    Target.halo = 0; // title screen, previews and the rest stay as drawn
 
     _drawSidekicks(canvas);
     _drawPatty(canvas);
