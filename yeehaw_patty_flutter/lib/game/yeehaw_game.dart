@@ -584,7 +584,7 @@ class YeehawGame extends FlameGame {
       if (u.variant == UfoVariant.linda) {
         linda
           ..line = 'THAT IS NOT AN APPROVED SUPPLIER.'
-          ..lineT = 2.2;
+          ..lineT = 5;
       }
     }
     if (u.done) {
@@ -696,7 +696,7 @@ class YeehawGame extends FlameGame {
     if (!_inAction || gameOverCountdown != null) return;
     if (const bool.fromEnvironment('YP_LINDA_PLAYTEST') &&
         wave == 1 &&
-        waveClock >= 8 &&
+        waveClock >= 3 &&
         !_waveOneLindaUfoShown &&
         _showcaseStep < 0 &&
         _rareKind == 0) {
@@ -707,9 +707,12 @@ class YeehawGame extends FlameGame {
       linda
         ..x = size.x * 0.45
         ..mode = LindaMode.chew
-        ..modeT = 12;
+        ..modeT = 60;
       if (_startUfo(lindaOnly: true)) {
         _waveOneLindaUfoShown = true;
+        linda
+          ..line = "I'M ON THE CLOCK. TAKE SOMEBODY ELSE."
+          ..lineT = 5;
         _rareKind = 1;
       }
     }
