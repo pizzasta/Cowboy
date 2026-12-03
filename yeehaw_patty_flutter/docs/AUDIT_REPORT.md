@@ -252,3 +252,129 @@ Measured with the balance bot: 80 runs per weapon per profile, after the weapon-
   - Paid forgiveness lands and is counted.
   - A dead-centre hit is not counted.
   - The free gun misses at the same distance.
+
+## 9. Weapon identity, economy and pacing pass
+
+Every number below comes from the headless human-like bot
+(`test/balance/balance_sim.dart`, 150 runs per skill and weapon, 30 FPS).
+Bot profiles: beginner taps every 0.30–0.45 s with 25 % flat misses;
+average every 0.20–0.34 s with 15 %; skilled every 0.14–0.22 s with 6 %.
+None of them taps faster than 7 per second, so every advantage below shows
+up at **realistic human tapping speeds**, not at the guns' cooldown limits.
+The bot's misses land 40–90 px away, so it does **not** measure aim
+forgiveness: the aim bonuses are a real-player benefit on top of these
+numbers. Skilled Wave 10 clear rates carry about ±6 % noise; mean wave is
+the steadier figure.
+
+### Weapon identities
+
+| Weapon | Price | Identity (what it does) |
+|---|---|---|
+| Rusty Six-Shooter | Free | Reliable starter. No perks, no tricks. |
+| Ketchup Cannon | 120 | **Boss destroyer**: double damage to every boss. Its heavy shot also staggers a Double Bacon (slowed for 2 s) when it rips the foil. |
+| Mustard Repeater | 550 | **Precision and crowd control**: the widest aim forgiveness (+14 px), and every kill splashes mustard that slows the burgers around it to 40 % speed for 2.5 s. |
+| Golden Spatula | 1,500 | **Heavy knockback, never clogs**: every kill bats the patty into the nearest burger and knocks it down too (one per kill, no chain reactions). |
+
+Design notes from the iterations:
+
+* Pushing burgers *back down the road* (the first Spatula design) made it
+  **worse than the free gun** (average 6.04 vs 6.22 waves): a shoved burger
+  jumps away from the player's thumb and stays on screen longer. Clogs turned
+  out to be rare (at most one per run, only for fast tappers), so "never
+  clogs" alone is worth almost nothing. Knocking the next burger *down* is
+  what makes it the top weapon.
+* Letting the Ketchup Cannon one-shot Double Bacons made the cheapest
+  weapon as strong as the 550-gold Mustard (skilled 12.35 waves), so it
+  staggers instead.
+* A stronger Mustard slow stopped helping average players past 0.45×; their
+  deaths are crowding plus accidental salad shots, so its second trait is
+  precision (a near miss on a burger beats a salad).
+
+### Before and after, per weapon and skill
+
+Mean wave reached / share reaching Wave 7 / share clearing Wave 10.
+
+| Skill | Weapon | Before | After |
+|---|---|---|---|
+| Beginner | Rusty | 4.36 / 0 % / 0 % | 4.96 / 5 % / 0 % |
+| Beginner | Ketchup | 4.35 / 0 % / 0 % | 4.91 / 5 % / 0 % |
+| Beginner | Mustard | 4.34 / 0 % / 0 % | 5.10 / 7 % / 0 % |
+| Beginner | Spatula | 4.44 / 0 % / 0 % | 5.10 / 9 % / 0 % |
+| Average | Rusty | 6.30 / 38 % / 0 % | 6.24 / 40 % / 0 % |
+| Average | Ketchup | 6.61 / 56 % / 0 % | 6.48 / 47 % / 0 % |
+| Average | Mustard | 6.25 / 36 % / 0 % | 6.86 / 59 % / 0 % |
+| Average | Spatula | 6.31 / 46 % / 0 % | 7.21 / 70 % / 0 % |
+| Skilled | Rusty | 10.90 / 100 % / 38 % | 10.68 / 99 % / 44 % |
+| Skilled | Ketchup | 11.13 / 98 % / 50 % | 11.57 / 100 % / 58 % |
+| Skilled | Mustard | 11.77 / 100 % / 60 % | 12.91 / 100 % / 75 % |
+| Skilled | Spatula | 11.38 / 98 % / 58 % | 12.45 / 100 % / 73 % |
+
+Before, the 180-gold Mustard was no better than the free gun for average
+players (6.25 vs 6.30) and the Spatula was a sidegrade. After, value rises
+with price at every skill level (within noise for the top two at skilled),
+and the free gun is unchanged for average and skilled players. Beginner gains
+come mostly from the rough-patch assist below.
+
+### Economy and progression
+
+Weapons are the only thing gold buys, and the old income (≈330 gold per
+average run) bought the whole shop in about ten minutes. All gold earned in
+a run is now multiplied by `Tuning.goldRate` (0.2); one-off rewards (daily
+challenges, endings, the cat) are unchanged. Event texts show the amount
+actually paid. Progression simulation: 400 careers per skill replaying
+sampled runs in order, buying the cheapest locked weapon as soon as it's
+affordable and switching to it, plus 30 s of menus per run.
+
+| Skill | Before (50 / 180 / 400, full income) | Suggested 100 / 450 / 1,200, full income | **Shipped 120 / 550 / 1,500, gold × 0.2** |
+|---|---|---|---|
+| Beginner | all three by run 5 (0.2 h) | all by run 14 (0.5 h) | Ketchup run 5 (0.2 h), Mustard run 24 (1.1 h), Spatula run 69 (**3.3 h**) |
+| Average | all by run 3 (0.2 h) | all by run 6 (0.3 h) | Ketchup run 2 (0.15 h), Mustard run 11 (0.7 h), Spatula run 32 (**2.2 h**) |
+| Skilled | all by run 1 (0.1 h) | all by run 2 (0.3 h) | Ketchup run 1, Mustard run 3 (0.4 h), Spatula run 8 (**1.1 h**) |
+
+The suggested prices alone still unlocked everything in under 30 minutes,
+so income had to drop. A rate of 0.2 keeps every event amount a whole number
+(5 → 1, 60 → 12, 100 → 20). At that rate 120 / 550 / 1,500 gives a
+first unlock within about ten minutes and a full shop after one to three
+hours of play depending on skill, before daily challenge rewards, which
+shorten it for returning players. No timers, ads or purchases are involved.
+Existing saves keep their gold, unlocked weapons and equipped weapon
+(weapons are stored by name; tested).
+
+A float-drift bug surfaced here and is fixed: ten 0.2-gold kills summed to
+1.999…, which floored to 1.
+
+### Waves 3–7: distinct rhythms
+
+Same enemies, different beats. Each pattern keeps about the same number of
+burgers per wave as the flat pace it replaced, and is named on the wave
+banner.
+
+| Wave | Name | Rhythm |
+|---|---|---|
+| 3 | DOUBLE TROUBLE | Mostly Double Bacons, at a gentler pace (a first version sent them in pairs and nearly doubled Wave 3 deaths; reverted). |
+| 4 | LUNCH RUSH | 5 s lull, 3 s rush, repeating. |
+| 5 | SIDE ORDERS | Fewer burgers, more salads and curly fries to read. |
+| 6 | CALM BEFORE THE CONE | Quiet first half, then the dessert crowd (and the ice cream machine). |
+| 7 | STAMPEDE | Burgers arrive two at a time with gaps between. |
+
+Hats lost per run reaching the wave (starter gun, average player): W4
+0.55 → 0.73, W5 0.86 → 0.62, W6 1.42 → 1.13, W7 1.00 → 1.30. Run length is
+unchanged (3.2 min median).
+
+### Rough-patch assist for Waves 4–6
+
+After three runs in a row that end before Wave 7, the next run's Waves 1–6
+spawn up to 30 % slower with burgers up to 12 % slower, ramping in over
+three more rough runs. Reaching Wave 7 switches it off. It is announced on
+the Wave 1 banner ("SLOW LUNCH"), never applies to Wave 7 onward, Night
+Shift or runs with chosen challenge modifiers, and is saved with the
+progress.
+
+| Beginner (starter gun) | Without assist | With assist |
+|---|---|---|
+| Mean wave | 4.48 | 4.83 |
+| Reached Wave 7 | 0 % | 5 % |
+| Hats lost on Wave 4 | 1.26 | 1.08 |
+
+In the simulation it switched on for 84 % of beginner runs, 15 % of average
+runs and **0 %** of skilled runs.

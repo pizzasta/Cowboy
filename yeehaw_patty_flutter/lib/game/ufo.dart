@@ -11,7 +11,8 @@ enum UfoVariant {
   /// The burger slips out of the beam halfway, then gets reeled back in.
   escapes,
 
-  /// Extremely rare: they try to take Linda. She is not impressed.
+  /// Extremely rare: they take Linda. She is not impressed, and she
+  /// comes back later with opinions.
   linda,
 }
 
@@ -41,6 +42,11 @@ class UfoEncounter {
 
   static const enterTime = 1.6;
   static const beamTime = 2.6;
+
+  /// Linda is heavier, and objects: her beam takes longer.
+  static const lindaBeamTime = 4.4;
+  double get _beamTime =>
+      variant == UfoVariant.linda ? lindaBeamTime : beamTime;
   static const leaveTime = 1.4;
 
   UfoPhase phase = UfoPhase.enter;
@@ -66,9 +72,8 @@ class UfoEncounter {
   double get _leaveRise =>
       phase == UfoPhase.leave ? (t / leaveTime) * (t / leaveTime) * 260 : 0;
 
-  /// Did the victim end up inside? (false for refuses / linda)
-  bool get takesVictim =>
-      variant == UfoVariant.abduct || variant == UfoVariant.escapes;
+  /// Did the victim end up inside? (false for refuses)
+  bool get takesVictim => variant != UfoVariant.refuses;
 
   /// Advances the encounter. Returns the phase it just entered, if any.
   UfoPhase? update(double dt) {
@@ -98,7 +103,7 @@ class UfoEncounter {
         x = from + (stopX - from) * ease;
         if (t >= enterTime) return _go(UfoPhase.beam);
       case UfoPhase.beam:
-        final k = (t / beamTime).clamp(0.0, 1.0);
+        final k = (t / _beamTime).clamp(0.0, 1.0);
         lift = switch (variant) {
           UfoVariant.abduct => k * k,
           // Halfway up, slips out and drops, then gets yanked in for good.
@@ -113,11 +118,17 @@ class UfoEncounter {
             k < 0.7
                 ? math.sin(k / 0.7 * math.pi / 2) * 0.28
                 : 0.28 * (1 - (k - 0.7) / 0.3),
-          // Linda floats a few inches, then gets put back. Rejected.
+          // Linda: a reluctant wobble off the grass, a sag back down as
+          // the beam strains, then all the way up and inside.
           UfoVariant.linda =>
-            k < 0.6 ? (k / 0.6) * 0.12 : 0.12 * (1 - (k - 0.6) / 0.4),
+            k < 0.3
+                ? math.sin(k / 0.3 * math.pi / 2) * 0.18
+                : (k < 0.45
+                      ? 0.18 - (k - 0.3) / 0.15 * 0.1
+                      : 0.08 +
+                            math.pow((k - 0.45) / 0.55, 1.6).toDouble() * 0.92),
         };
-        if (t >= beamTime) return _go(UfoPhase.leave);
+        if (t >= _beamTime) return _go(UfoPhase.leave);
       case UfoPhase.leave:
         x += (fromLeft ? 1 : -1) * dt * (180 + t * 260);
         if (t >= leaveTime) return _go(UfoPhase.done);

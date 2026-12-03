@@ -454,6 +454,12 @@ class YeehawGame extends FlameGame {
   Target? _ufoVictim;
   double _ufoVictimY = 0;
 
+  /// Where Linda was standing when the beam found her.
+  double _lindaUfoGround = 0;
+
+  /// The Linda abduction happens at most once a run.
+  bool _lindaUfoThisRun = false;
+
   /// Only one rare thing at a time: no UFO + vending + rare event pile-ups.
   bool _encounterBusy({String except = ''}) =>
       (except != 'vending' && _vendingShowing) ||
@@ -467,8 +473,14 @@ class YeehawGame extends FlameGame {
         : UfoEncounter.pick(_rng, lindaVisible: false);
     double stopX;
     if (variant == UfoVariant.linda) {
-      if (!linda.visible) return false;
+      if (!linda.visible || linda.isCameo || _lindaUfoThisRun) return false;
       stopX = linda.x;
+      _lindaUfoGround = _lindaRect.bottom;
+      _lindaUfoThisRun = true;
+      linda
+        ..mode = LindaMode.look
+        ..modeT = 99
+        ..speed = 0;
     } else {
       final ok = targets
           .where(
@@ -544,11 +556,10 @@ class YeehawGame extends FlameGame {
         );
       }
       if (u.variant == UfoVariant.linda) {
-        _lindaFound(
-          'event.ufo.linda',
-          'UDDER SPACE',
-          'They tried to take Linda.',
-        );
+        _lindaFound('event.ufo.linda', 'UDDER SPACE', 'They took Linda.');
+        linda
+          ..line = "PUT ME DOWN. I HAVE A THREE O'CLOCK."
+          ..lineT = 2.4;
       } else if (u.variant != UfoVariant.abduct) {
         _lindaFound(
           'event.ufo.variant',
@@ -594,9 +605,17 @@ class YeehawGame extends FlameGame {
         }
       }
       if (u.variant == UfoVariant.linda) {
-        linda
-          ..line = 'THAT IS NOT AN APPROVED SUPPLIER.'
-          ..lineT = 2.2;
+        linda.abduct(); // she's inside; she'll be back, eventually
+        popups.add(
+          Popup(
+            'moo?',
+            u.x,
+            u.y + 40,
+            size: 15,
+            font: GameText.deadpan,
+            color: const Color(0xFFB8FF9A),
+          ),
+        );
       }
     }
     if (u.done) {
@@ -607,11 +626,19 @@ class YeehawGame extends FlameGame {
     }
   }
 
-  /// Linda floats a few inches when they try to take her.
-  double get _lindaUfoLift =>
-      (_ufo?.variant == UfoVariant.linda && _ufo!.beamOn)
-      ? _ufo!.lift * 160
-      : 0;
+  /// Linda rising from where she stood up into the saucer's hatch.
+  double get _lindaUfoLift {
+    final u = _ufo;
+    if (u == null || u.variant != UfoVariant.linda || !u.beamOn) return 0;
+    return u.lift * math.max(0.0, _lindaUfoGround - (u.y + 12));
+  }
+
+  /// She shrinks into the hatch as she nears it (fully hidden at the top).
+  double get _lindaUfoScale {
+    final u = _ufo;
+    if (u == null || u.variant != UfoVariant.linda || !u.beamOn) return 1;
+    return 1 - 0.62 * u.lift * u.lift;
+  }
 
   void _drawUfo(Canvas canvas) {
     final u = _ufo;
@@ -622,7 +649,7 @@ class YeehawGame extends FlameGame {
     final c = Offset(u.x, u.y);
     if (u.beam > 0.01) {
       final groundAt = u.variant == UfoVariant.linda
-          ? _lindaRect.bottom
+          ? _lindaUfoGround
           : (_ufoVictim != null ? _ufoVictimY + 30 : u.y + 200);
       final top = c.dy + h * 0.3;
       // The beam extends from the saucer as it warms up, eased out.
@@ -727,7 +754,8 @@ class YeehawGame extends FlameGame {
     }
     if (linda.visible) {
       if (_demoRareKind == null &&
-          _rng.nextDouble() < 0.25 &&
+          !_lindaUfoThisRun &&
+          _rng.nextDouble() < 0.08 &&
           _startUfo(lindaOnly: true)) {
         _rareKind = 1;
       } else {
@@ -952,7 +980,7 @@ class YeehawGame extends FlameGame {
   /// tutorial or endings (her timer holds there).
   bool get _lindaAllowed =>
       _inAction &&
-      !_firstShift &&
+      (!_firstShift || (linda.visible && linda.isCameo)) &&
       gameOverCountdown == null &&
       state != GameState.tutorial;
 
@@ -992,7 +1020,20 @@ class YeehawGame extends FlameGame {
       screenWidth: size.x,
       bossFight: state == GameState.boss,
     );
-    if (!linda.visible) return;
+    if (!linda.visible) {
+      // The ranch lead brings her back sooner than usual.
+      if (_ranchLead && linda.wait > 25) linda.wait = 25;
+      return;
+    }
+    if (entered && _ranchLead) {
+      _ranchLead = false;
+      linda
+        ..sunglasses = false // she's on official business
+        ..accounting = true
+        ..ranchFolder = true
+        ..line = 'HAS ANYONE SEEN 400 GALLONS OF RANCH?'
+        ..lineT = 3.2;
+    }
     if (entered) {
       _lindaFound(
         'event.linda',
@@ -1066,9 +1107,28 @@ class YeehawGame extends FlameGame {
     return true; // a tap on Linda is never a shot, a miss or a combo break
   }
 
+  /// The first ranch wiped off the lens puts Linda on the case.
+  bool _ranchLead = false;
+
+  /// Tests only: as if the player just wiped their first ranch.
+  @visibleForTesting
+  void debugRanchLead() => _ranchLead = true;
+
+  /// Tests only: the UFO comes for Linda now (if she's out and able).
+  @visibleForTesting
+  bool debugLindaUfo() {
+    if (!_startUfo(lindaOnly: true)) return false;
+    _rareKind = 1;
+    return true;
+  }
+
   /// Linda "accidentally" drops a classified document.
   void _leakDocument() {
-    final doc = LindaDocument.next(data.save.handbookDiscoveries);
+    final found = data.save.handbookDiscoveries;
+    final doc =
+        linda.ranchFolder && !found.contains(LindaDocument.missingRanch.key)
+        ? LindaDocument.missingRanch
+        : LindaDocument.next(found);
     if (doc == null || !data.save.discover(doc.key)) return;
     sound.play(Sfx.documentFound);
     haptics.success();
@@ -1099,6 +1159,12 @@ class YeehawGame extends FlameGame {
     }
     canvas.save();
     canvas.translate(r.center.dx, r.bottom);
+    final shrink = _lindaUfoScale;
+    if (shrink < 1) {
+      canvas.translate(0, -r.height / 2);
+      canvas.scale(shrink);
+      canvas.translate(0, r.height / 2);
+    }
     var sx = linda.dir < 0 ? -1.0 : 1.0; // art faces right
     // Walking: the bob and roll come from the distance she's covered, so
     // they slow down with her and stop when she stops.
@@ -2712,6 +2778,7 @@ class YeehawGame extends FlameGame {
     _rareAge = 0;
     _rareWait = 150 + _rng.nextDouble() * 300;
     linda.reset();
+    _lindaUfoThisRun = false;
     targets.clear();
     for (final d in debris) {
       _recycleDebris(d);
@@ -2871,6 +2938,8 @@ class YeehawGame extends FlameGame {
           : 0;
       _enter(GameState.playing);
       _beginWave(1);
+      // Every shift opens with Linda in the corner.
+      if (hasLayout) linda.cameo(size.x);
     }
   }
 
@@ -3056,7 +3125,7 @@ class YeehawGame extends FlameGame {
     final line = storyLines[n];
     if (line != null) {
       intercom.value = line;
-      _intercomTimer = 2.5;
+      _intercomTimer = 3.5; // long enough to read the whole line
       sound.play(Sfx.radioClick);
       sound.play(Sfx.speakerCrackle, volume: 0.6);
     }
@@ -4220,7 +4289,10 @@ class YeehawGame extends FlameGame {
                   (fromLeft ? 1 : -1) *
                   pace *
                   (0.9 + 0.1 * _speed)
-              ..baseY = math.max(_hudTop + 72 + width * 0.5, h * rand(0.24, 0.38))
+              ..baseY = math.max(
+                _hudTop + 72 + width * 0.5,
+                h * rand(0.24, 0.38),
+              )
               ..amplitude = 22
               ..frequency = 9
               ..z = 14;
@@ -5380,6 +5452,11 @@ class YeehawGame extends FlameGame {
         if (g.opacity <= 0.1 && !g.wiped) {
           g.wiped = true;
           data.bump(Stat.ranchWiped);
+          if (!data.save.handbookDiscoveries.contains(
+            LindaDocument.missingRanch.key,
+          )) {
+            _ranchLead = true;
+          }
           haptics.tap();
         }
       }

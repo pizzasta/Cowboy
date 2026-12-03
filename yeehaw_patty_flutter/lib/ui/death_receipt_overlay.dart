@@ -395,15 +395,23 @@ class _ReceiptPaper extends StatelessWidget {
                     child: Transform.rotate(
                       angle: -0.08,
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
                         decoration: BoxDecoration(
-                          border: Border.all(color: _fatal.withValues(alpha: 0.85), width: 3),
+                          border: Border.all(
+                            color: _fatal.withValues(alpha: 0.85),
+                            width: 3,
+                          ),
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
                           'TRAITOR TO THE\nDRIVE-THRU',
                           textAlign: TextAlign.center,
-                          style: YP.title(20, color: _fatal).copyWith(shadows: []),
+                          style: YP
+                              .title(20, color: _fatal)
+                              .copyWith(shadows: []),
                         ),
                       ),
                     ),
@@ -412,7 +420,6 @@ class _ReceiptPaper extends StatelessWidget {
                 ],
               ],
             ),
-
           ],
         ),
       ),
