@@ -944,7 +944,8 @@ class YeehawGame extends FlameGame {
   /// Run one: burgers, one salad and a death receipt. Nothing else yet.
   bool get _firstShift =>
       _demoFirstShift ||
-      (!data.firstShiftDone && const String.fromEnvironment('YP_DEMO').isEmpty);
+      (!data.firstShiftDone && const String.fromEnvironment('YP_DEMO').isEmpty &&
+          !(const bool.fromEnvironment('YP_LINDA_PLAYTEST') && Uri.base.queryParameters.containsKey('encounter')));
   bool _demoFirstShift = false;
 
   /// Run one gets exactly one salad, delivered on purpose.
@@ -1984,7 +1985,10 @@ class YeehawGame extends FlameGame {
     if (hour >= 0) {
       clockHour = () => hour; // demo screenshots of the title flavor
     }
-    const demo = String.fromEnvironment('YP_DEMO');
+    const compiledDemo = String.fromEnvironment('YP_DEMO');
+    final demo = compiledDemo.isNotEmpty ? compiledDemo :
+        (const bool.fromEnvironment('YP_LINDA_PLAYTEST') ?
+          (Uri.base.queryParameters['encounter'] ?? '') : '');
     if (demo.isNotEmpty) _runDemo(demo);
   }
 
