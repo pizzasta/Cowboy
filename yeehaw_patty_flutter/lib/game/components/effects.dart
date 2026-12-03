@@ -630,3 +630,63 @@ class Dust {
     if (x > screen.width + 40) reset(screen);
   }
 }
+
+/// What a broken prop leaves on the ground: splinters, glass, rusty metal or
+/// cactus chunks. It stays a while (the damage is still there when you look
+/// back), then fades. Glass catches the light with a small, slow glint.
+class Rubble {
+  Rubble(this.image, this.x, this.y, this.size, {this.tint, this.glint = false})
+    : rotation = rand(0, math.pi * 2),
+      phase = rand(0, 6.28);
+  final ui.Image image;
+  final double x, y, size, rotation, phase;
+  final Color? tint;
+  final bool glint;
+  double age = 0;
+  static const lifetime = 12.0;
+
+  bool update(double dt) => (age += dt) < lifetime;
+
+  double get alpha {
+    final left = lifetime - age;
+    return (left < 2 ? left / 2 : 1.0).clamp(0.0, 1.0) *
+        (age < 0.25 ? age / 0.25 : 1.0);
+  }
+
+  void render(Canvas canvas, {bool reducedFlashing = false}) {
+    final a = alpha;
+    if (a <= 0) return;
+    canvas.save();
+    canvas.translate(x, y);
+    canvas.rotate(rotation);
+    canvas.scale(1, 0.6); // lying flat on the ground
+    canvas.drawImageRect(
+      image,
+      Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+      Rect.fromCenter(
+        center: Offset.zero,
+        width: size,
+        height: size * image.height / image.width,
+      ),
+      Paint()
+        ..color = Color.fromRGBO(255, 255, 255, 0.9 * a)
+        ..colorFilter = tint == null
+            ? null
+            : ColorFilter.mode(tint!, BlendMode.modulate),
+    );
+    canvas.restore();
+    if (!glint) return;
+    // A slow glint now and then; a faint steady one with Reduced Flashing.
+    final g = reducedFlashing
+        ? 0.25
+        : math.max(0.0, math.sin(age * 1.1 + phase) - 0.9) * 10;
+    if (g <= 0.01) return;
+    final r = size * 0.22;
+    final p = Paint()
+      ..color = Color.fromRGBO(255, 255, 255, 0.8 * g * a)
+      ..strokeWidth = 1.2
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(Offset(x - r, y), Offset(x + r, y), p);
+    canvas.drawLine(Offset(x, y - r), Offset(x, y + r), p);
+  }
+}

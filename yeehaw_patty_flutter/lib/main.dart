@@ -22,6 +22,7 @@ import 'ui/title_overlay.dart';
 import 'ui/stats_overlay.dart';
 import 'ui/victory_ending_overlay.dart';
 import 'ui/weapon_shop_overlay.dart';
+import 'ui/loading_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -125,30 +126,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
             Positioned.fill(
               child: GameWidget<YeehawGame>(
                 game: game,
-                loadingBuilder: (_) => Container(
-                  color: Colors.black,
-                  alignment: Alignment.center,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Text(
-                        'YEEHAW PATTY',
-                        style: TextStyle(
-                          fontSize: 26,
-                          fontWeight: FontWeight.bold,
-                          color: YP.gold,
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-                      const SizedBox(
-                        width: 120,
-                        child: LinearProgressIndicator(color: YP.gold),
-                      ),
-                      const SizedBox(height: 16),
-                      Text('Unloadin\' the wagon...', style: YP.body(16)),
-                    ],
-                  ),
-                ),
+                loadingBuilder: (_) => const LoadingScreen(),
                 overlayBuilderMap: {
                   YeehawGame.ovIntro: (_, g) => IntroOverlay(game: g),
                   YeehawGame.ovTitle: (_, g) =>

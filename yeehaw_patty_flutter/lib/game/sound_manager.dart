@@ -210,11 +210,14 @@ class SoundManager implements VoiceOutput {
     try {
       await AudioCache.instance.loadAll([
         for (final e in _paths.entries)
-          if (!e.key.startsWith('vo_')) e.value,
+          if (!e.key.startsWith('vo_') && !e.key.startsWith('amb_')) e.value,
       ]);
     } catch (_) {}
     try {
       _voicePlayer = AudioPlayer()..setReleaseMode(ReleaseMode.stop);
+    } catch (_) {}
+    try {
+      _ambience = AudioPlayer()..setReleaseMode(ReleaseMode.loop);
     } catch (_) {}
     try {
       for (var i = 0; i < 8; i++) {
@@ -359,7 +362,8 @@ class SoundManager implements VoiceOutput {
     return bytes.buffer.asUint8List();
   }
 
-  void play(Sfx sfx, {double volume = 1.0, double rate = 1.0}) {
+  /// [pan]: -1 (left) .. 1 (right), so a sound comes from where it happened.
+  void play(Sfx sfx, {double volume = 1.0, double rate = 1.0, double pan = 0}) {
     if (_suspended) return;
     // Throttle: at most one of each sound every 60ms, so rapid thumb-tapping
     // can't distort or overrun Android's audio buffer.
@@ -406,6 +410,12 @@ class SoundManager implements VoiceOutput {
         await player.setPlaybackRate(
           (rate * variation).clamp(0.5, 2.0).toDouble(),
         );
+        if (_suspended) return;
+        try {
+          await player.setBalance(pan.clamp(-1.0, 1.0).toDouble());
+        } catch (_) {
+          // Some platforms can't pan: the sound plays centred.
+        }
         if (_suspended) return;
         await player.play(
           path,
@@ -551,6 +561,7 @@ class SoundManager implements VoiceOutput {
         await v.stop();
       }
       await _voicePlayer?.stop();
+      await _ambience?.pause();
     });
   }
 
@@ -558,6 +569,7 @@ class SoundManager implements VoiceOutput {
   void unsuspend() {
     if (!_suspended) return;
     _suspended = false;
+    _resumeAmbience();
     if (!_musicWanted || _musicHeld) return;
     _safely(() async {
       if (_feverOn && _fever != null) {
@@ -576,6 +588,62 @@ class SoundManager implements VoiceOutput {
       } else {
         startMusic();
       }
+    });
+  }
+
+  // ---- Location ambience: a quiet bed under everything ----
+
+  AudioPlayer? _ambience;
+  String? _ambienceFile;
+  int _ambienceGen = 0;
+  double _ambienceLevel = 0;
+
+  /// How loud the bed sits, relative to the SFX volume.
+  static const ambienceGain = 0.45;
+
+  double get _ambienceTarget =>
+      (_data.sfxVolume * ambienceGain).clamp(0.0, 1.0).toDouble();
+
+  /// Fades to the bed for [file] (amb_desert, amb_gas, amb_fair, amb_night),
+  /// or to silence for null. Missing files just mean no bed.
+  void setAmbience(String? file) {
+    if (file == _ambienceFile) return;
+    _ambienceFile = file;
+    final player = _ambience;
+    if (player == null || !enabled) return;
+    final gen = ++_ambienceGen;
+    _safely(() async {
+      // Out with the old (a short fade, never a cut)...
+      final from = _ambienceLevel;
+      for (var i = 1; i <= 8 && from > 0; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 60));
+        if (gen != _ambienceGen) return;
+        _ambienceLevel = from * (1 - i / 8);
+        await player.setVolume(_ambienceLevel);
+      }
+      await player.stop();
+      final source = file == null ? null : _source(file);
+      if (source == null || gen != _ambienceGen || _suspended) return;
+      // ...and in with the new, slowly.
+      _ambienceLevel = 0;
+      await player.play(source, volume: 0);
+      for (var i = 1; i <= 20; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 80));
+        if (gen != _ambienceGen) return;
+        _ambienceLevel = _ambienceTarget * i / 20;
+        await player.setVolume(_ambienceLevel);
+      }
+    });
+  }
+
+  void _resumeAmbience() {
+    final player = _ambience;
+    if (player == null || _ambienceFile == null) return;
+    _safely(() async {
+      if (_suspended) return;
+      _ambienceLevel = _ambienceTarget;
+      await player.setVolume(_ambienceLevel);
+      await player.resume();
     });
   }
 
@@ -639,7 +707,13 @@ class SoundManager implements VoiceOutput {
     });
   }
 
-  void _applyVolumes() => _rampGains();
+  void _applyVolumes() {
+    _rampGains();
+    final bed = _ambience;
+    if (bed == null || _ambienceFile == null || _suspended || !enabled) return;
+    _ambienceLevel = _ambienceTarget;
+    _safely(() => bed.setVolume(_ambienceLevel));
+  }
 
   // Short gain ramps avoid abrupt volume jumps under dialogue or settings changes.
   void _rampGains() {

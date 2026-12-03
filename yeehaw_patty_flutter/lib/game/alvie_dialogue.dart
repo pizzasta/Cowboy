@@ -19,6 +19,7 @@ enum AlvieMoment {
   ufo,
   vending,
   customerShot,
+  sighting,
 }
 
 /// Alvie the Cat's deadpan running commentary.
@@ -132,6 +133,12 @@ class AlvieDialogue {
       'They can keep that one.',
       "I'm not filing that report.",
       'Even the aliens want a refund.',
+    ],
+    AlvieMoment.sighting: [
+      'Did you see that? Because I did not.',
+      "I'm not putting that in the report either.",
+      'Nope. Not today.',
+      'Eyes on the burgers, cowgirl.',
     ],
     AlvieMoment.customerShot: [
       'Really? A customer?',

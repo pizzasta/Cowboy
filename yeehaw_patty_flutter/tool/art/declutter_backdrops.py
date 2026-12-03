@@ -1,0 +1,88 @@
+"""Backdrop readability pass: quieter play area, same painting.
+
+Reads the original paintings from tool/art/src/backdrops/ and writes the
+in-game versions to assets/images/. Inside the band where burgers and salads
+travel it softens fine detail (crowds, booth clutter), lowers saturation and
+contrast, and adds a little atmospheric haze toward the horizon. The edges,
+the sky and landmarks (the Ferris wheel) stay crisp, so each place keeps its
+personality while the targets stand out.
+
+    python3 tool/art/declutter_backdrops.py
+Free tools only: Pillow + numpy.
+"""
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageFilter
+
+ROOT = Path(__file__).resolve().parents[2]
+SRC = ROOT / 'tool' / 'art' / 'src' / 'backdrops'
+OUT = ROOT / 'assets' / 'images'
+
+# name: settings. band: (left/right half-width full, fade-out), (top, bottom)
+# of the play area in painting fractions; horizon: where the haze is densest;
+# keep: ellipses (x, y, rx, ry) that stay untouched.
+LOOKS = {
+    'bg_desert_sunset': dict(sigma=1.2, soften=.45, desat=.12, flatten=.10,
+                             haze=.05, horizon=.70, band=(.30, .47, .30, .90)),
+    'bg_gas_station': dict(sigma=2.0, soften=.70, desat=.26, flatten=.18,
+                           haze=.10, horizon=.47, band=(.30, .48, .32, .90)),
+    'bg_county_fair': dict(sigma=3.0, soften=.85, desat=.34, flatten=.26,
+                           haze=.10, horizon=.42, band=(.32, .49, .30, .92),
+                           keep=[(.82, .215, .22, .13)]),  # the Ferris wheel
+    'bg_fair_night': dict(sigma=3.0, soften=.85, desat=.24, flatten=.26,
+                          haze=.06, horizon=.45, band=(.32, .49, .30, .92),
+                          keep=[(.82, .20, .22, .12)]),
+    'bg_fever': dict(sigma=1.6, soften=.55, desat=.22, flatten=.16,
+                     haze=.0, horizon=.5, band=(.36, .50, .10, .95)),
+}
+
+
+def smooth(e0, e1, x):
+    t = np.clip((x - e0) / (e1 - e0), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def mask(w, h, look):
+    full, fade, top, bottom = look['band']
+    u = (np.arange(w) + .5) / w
+    v = (np.arange(h) + .5) / h
+    U, V = np.meshgrid(u, v)
+    across = 1 - smooth(full, fade, np.abs(U - .5))
+    down = smooth(top - .08, top + .04, V) * (1 - smooth(bottom - .06, bottom + .04, V))
+    m = across * down
+    for (x, y, rx, ry) in look.get('keep', []):
+        d = np.sqrt(((U - x) / rx) ** 2 + ((V - y) / ry) ** 2)
+        m *= smooth(.8, 1.25, d)
+    return m[..., None]
+
+
+def process(name, look):
+    src = Image.open(SRC / f'{name}.jpg').convert('RGB')
+    w, h = src.size
+    a = np.asarray(src, np.float32) / 255
+    soft = np.asarray(src.filter(ImageFilter.GaussianBlur(look['sigma'] * w / 1039)),
+                      np.float32) / 255
+    m = mask(w, h, look)
+    out = a * (1 - m * look['soften']) + soft * (m * look['soften'])
+    gray = (out @ np.array([.299, .587, .114], np.float32))[..., None]
+    out = out * (1 - m * look['desat']) + gray * (m * look['desat'])
+    mean = (out * m).sum((0, 1)) / max(m.sum(), 1)
+    out = mean + (out - mean) * (1 - m * look['flatten'])
+    if look['haze']:
+        hy = int(look['horizon'] * h)
+        sky = a[max(0, hy - h // 20):hy, w // 4:3 * w // 4].reshape(-1, 3).mean(0)
+        v = ((np.arange(h) + .5) / h)[:, None, None]
+        # On the ground only: densest at the horizon, gone by the foreground.
+        near = (smooth(look['horizon'] - .03, look['horizon'] + .02, v)
+                * (1 - smooth(look['horizon'], .95, v)))
+        hz = m * look['haze'] * near
+        out = out * (1 - hz) + sky * hz
+    img = Image.fromarray((np.clip(out, 0, 1) * 255 + .5).astype(np.uint8))
+    img.save(OUT / f'{name}.jpg', quality=88, optimize=True, progressive=True)
+    print(name, f'{(OUT / f"{name}.jpg").stat().st_size // 1024} KB')
+
+
+if __name__ == '__main__':
+    for n, l in LOOKS.items():
+        process(n, l)

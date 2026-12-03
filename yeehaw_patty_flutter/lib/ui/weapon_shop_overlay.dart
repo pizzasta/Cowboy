@@ -5,6 +5,7 @@ import '../game/motion.dart';
 import '../game/sound_manager.dart';
 import '../game/yeehaw_game.dart';
 import 'theme.dart';
+import 'unlock_reveal.dart';
 
 /// The Greasy Gold Weapon Shop.
 class WeaponShopOverlay extends StatefulWidget {
@@ -17,6 +18,9 @@ class WeaponShopOverlay extends StatefulWidget {
 
 class _WeaponShopOverlayState extends State<WeaponShopOverlay> {
   Weapon? _broke;
+
+  /// The weapon just bought, shown off before you go back to the shop.
+  Weapon? _reveal;
   Duration get _motionDuration =>
       MotionPrefs.reduced || MediaQuery.of(context).disableAnimations
       ? Duration.zero
@@ -33,6 +37,7 @@ class _WeaponShopOverlayState extends State<WeaponShopOverlay> {
       if (wasLocked) {
         widget.game.sound.play(Sfx.alvieMeow); // Alvie approves of the purchase
         widget.game.onPurchase(weapon);
+        setState(() => _reveal = weapon);
       }
       widget.game.sound.play(
         weapon == Weapon.goldenSpatula ? Sfx.spatulaClang : Sfx.revolver,
@@ -47,6 +52,22 @@ class _WeaponShopOverlayState extends State<WeaponShopOverlay> {
   @override
   Widget build(BuildContext context) {
     final data = widget.game.data;
+    final reveal = _reveal;
+    return Stack(
+      children: [
+        _shop(data),
+        if (reveal != null)
+          Positioned.fill(
+            child: WeaponReveal(
+              weapon: reveal,
+              onClose: () => setState(() => _reveal = null),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _shop(GameData data) {
     return OverlayScaffold(
       dim: 0.8,
       child: WoodPanel(
