@@ -1,7 +1,16 @@
 allprojects {
     repositories {
-        google()
-        mavenCentral()
+        // Flutter's engine artifacts (io.flutter:*) live only in Flutter's
+        // own repository, which the Flutter Gradle plugin adds. Without these
+        // filters Gradle asks Google and Maven Central for them first, and a
+        // 429 Too Many Requests from Maven Central fails the whole build even
+        // though the artifact was never going to be there.
+        google {
+            content { excludeGroup("io.flutter") }
+        }
+        mavenCentral {
+            content { excludeGroup("io.flutter") }
+        }
     }
 }
 

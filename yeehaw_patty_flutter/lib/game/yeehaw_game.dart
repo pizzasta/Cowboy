@@ -198,7 +198,7 @@ class YeehawGame extends FlameGame {
     }
     if (wavePart == WavePart.regular &&
         !_firstShift &&
-        wave >= 2 &&
+        wave >= Tuning.vendingFromWave &&
         wave != _vendingWave &&
         _vendingTokens > 0 &&
         waveClock >= 8 &&
@@ -504,12 +504,24 @@ class YeehawGame extends FlameGame {
   /// The story's first chapter (the UFO takes Linda at the Drive-Thru) is
   /// a sure thing the first time, from the second shift on: after that it's
   /// back to a rare surprise.
+  ///
+  /// "Rare" used to mean never in practice: the rare-event timer starts at
+  /// 150 s or more, and the Drive-Thru is over before then. So once the
+  /// story has been told, each later shift rolls once (on the scenery
+  /// stream, not the gameplay one) for an encore: about one shift in six.
   bool get _storyUfoDue =>
-      !aliensKnown &&
+      (!aliensKnown || _lindaUfoEncore) &&
       !_firstShift &&
       data.runsCompleted >= 1 &&
       art.hasCustom('encounter_ufo');
   double? _storyUfoIn;
+
+  /// This shift gets the abduction again (see [_storyUfoDue]).
+  bool _lindaUfoEncore = false;
+
+  /// Linda is only ever taken in Wave 1, at the Drive-Thru.
+  bool get _lindaUfoWave =>
+      wave == 1 && propField.location == Location.fastFoodRestaurant;
 
   /// The UFO only ever visits the first level: the Drive-Thru, Waves 1-3.
   bool get _ufoCountry =>
@@ -1022,7 +1034,7 @@ class YeehawGame extends FlameGame {
     if (linda.visible) {
       if (_demoRareKind == null &&
           !_lindaUfoThisRun &&
-          _ufoCountry &&
+          _lindaUfoWave &&
           art.hasCustom('encounter_ufo') &&
           _rng.nextDouble() < 0.08 &&
           _startUfo(lindaOnly: true)) {
@@ -1318,7 +1330,10 @@ class YeehawGame extends FlameGame {
       // The ranch lead brings her back sooner than usual.
       if (_ranchLead && linda.wait > 25) linda.wait = 25;
       // So does the story, while there's still time at the Drive-Thru.
-      if (_storyUfoDue && _ufoCountry && !_lindaUfoThisRun && linda.wait > 4) {
+      if (_storyUfoDue &&
+          _lindaUfoWave &&
+          !_lindaUfoThisRun &&
+          linda.wait > 4) {
         linda.wait = 4;
       }
       return;
@@ -1329,7 +1344,7 @@ class YeehawGame extends FlameGame {
     if (_storyUfoIn == null &&
         (!linda.isCameo || linda.age > 6) &&
         _storyUfoDue &&
-        _ufoCountry &&
+        _lindaUfoWave &&
         !_lindaUfoThisRun &&
         alienScene == null) {
       _storyUfoIn = 2.5 + _rng.nextDouble() * 1.5;
@@ -2448,6 +2463,10 @@ class YeehawGame extends FlameGame {
   final ValueNotifier<String?> intercom = ValueNotifier<String?>(null);
   double _intercomTimer = 0;
 
+  /// The intercom panel's bottom edge on screen, reported by IntercomBanner
+  /// while a line is up (null when hidden or not yet laid out).
+  double? intercomBottom;
+
   /// The 10-wave story: one escalating afternoon standoff over pickles.
   static const storyLines = {
     1: "Ma'am, you're holding up the line. Just pick 'em off.",
@@ -3313,6 +3332,8 @@ class YeehawGame extends FlameGame {
     _scenesThisRun.clear();
     _lindaTakenThisRun = false;
     _storyUfoIn = null;
+    // Rolled on the scenery stream so the gameplay stream is untouched.
+    _lindaUfoEncore = aliensKnown && rand(0, 1) < Tuning.lindaUfoEncoreChance;
     _outroEnding = null;
     banter.clear();
     pattySays = null;
@@ -4688,6 +4709,11 @@ class YeehawGame extends FlameGame {
     t.asset = isFever ? (_feverAsset(t.kind) ?? t.lookAsset) : t.lookAsset;
   }
 
+  /// While clogged, and for [Tuning.clearRecovery] after.
+  bool get _clearingClog =>
+      clogged || realTime - _unclogAt < Tuning.clearRecovery;
+  double _unclogAt = -100;
+
   bool get _hazardActive =>
       clogged ||
       machineActive ||
@@ -4727,6 +4753,11 @@ class YeehawGame extends FlameGame {
         wavePart == WavePart.cleared) {
       return;
     }
+    // Clearing a clog is mandatory, so nothing new arrives while you do
+    // it, nor for a moment after (the spawn clock holds; no burst later).
+    if (_clearingClog) return;
+    // Nor while the intercom reads its line: it covers the upper road.
+    if (intercom.value != null) return;
     // Linda's abduction plays on a quiet road, so it can be seen.
     spawnTimer -= dt * (lindaShow ? Tuning.lindaShowSpawn : 1);
     if (spawnTimer > 0) return;
@@ -5088,6 +5119,56 @@ class YeehawGame extends FlameGame {
   // ------------------------------------------------------------------
 
   void _updateTargets(double dt) {
+    _moveTargets(dt);
+    _keepBelowHud();
+  }
+
+  /// Bottom edge of the top HUD panel (score, hats, pause): the panel is
+  /// drawn from [_hudTop] - 8 to [_hudTop] + 100, across the full width,
+  /// below the notch / status bar ([safeArea]). Sizes are fixed canvas
+  /// pixels, so the system text scale doesn't move it.
+  double get _hudBottom {
+    var bottom = _hudTop + 104;
+    // The intercom panel is opaque too: while it's up, it's HUD.
+    if (intercom.value != null) {
+      bottom = math.max(bottom, (intercomBottom ?? safeArea.top + 240) + 6);
+    }
+    return bottom;
+  }
+
+  @visibleForTesting
+  double get debugHudBottom => _hudBottom;
+
+  /// The highest a target's centre may go and keep its whole sprite (with
+  /// its glow and squash) below the HUD.
+  double _ceilingFor(Target t) => _hudBottom + t.baseHeight * t.scale * 0.6 + 6;
+
+  /// Nothing is ever played behind the HUD: every live target is held below
+  /// it, whatever its motion (a lob peaks there instead, a zip or a walker
+  /// rides lower). Exceptions: debris and the UFO's held victim, which
+  /// aren't targets you need to shoot, and a machine still dropping in.
+  void _keepBelowHud() {
+    for (final t in targets) {
+      if (t.dead || t.kind == TargetKind.debris) continue;
+      if (identical(t, _ufoVictim)) continue;
+      if (t.motion == Motion.fixed && t.dropHeight > 0) continue;
+      final top = _ceilingFor(t);
+      switch (t.motion) {
+        case Motion.zip:
+          t.baseY = math.max(t.baseY, top + t.amplitude);
+        case Motion.patrol:
+        case Motion.fixed:
+          t.baseY = math.max(t.baseY, top + 8);
+        case Motion.lob:
+          if (t.y < top && t.vy < 0) t.vy = 0; // peaks here instead
+        case Motion.road:
+          break;
+      }
+      if (t.y < top) t.y = top;
+    }
+  }
+
+  void _moveTargets(double dt) {
     final w = size.x;
     for (final t in targets) {
       if (t.dead) {
@@ -5916,6 +5997,7 @@ class YeehawGame extends FlameGame {
     required double apexY,
     required double flight,
   }) {
+    apexY = math.max(apexY, _ceilingFor(t)); // never behind the HUD
     final rise = math.max(20.0, y0 - apexY);
     final fall = math.max(20.0, groundY - apexY);
     final g = math
@@ -6120,6 +6202,13 @@ class YeehawGame extends FlameGame {
       _splat('splat_ketchup', Offset(t.x, groundY), 0.6);
       return;
     }
+    // She can't shoot while clogged: whatever reaches her then (or just
+    // after she clears it) splats on the counter instead of costing a hat.
+    if (clogged || realTime - _unclogAt < Tuning.clogGrace) {
+      t.kill();
+      _splat('splat_ketchup', Offset(t.x, groundY), 0.8);
+      return;
+    }
     switch (t.kind) {
       case TargetKind.debris:
         return _debrisHitPatty(t);
@@ -6186,7 +6275,10 @@ class YeehawGame extends FlameGame {
       _pendingTapTravel = 0;
       return;
     }
-    if (!_tapVending(p) && !_tapLinda(p) && !_tapRareWitness(p)) {
+    // A tap on a target always shoots it, even in front of Linda or the
+    // vending machine; only a tap on empty space talks to them.
+    if (_targetAt(p) != null ||
+        (!_tapVending(p) && !_tapLinda(p) && !_tapRareWitness(p))) {
       _fire(p, allowBuffer: true);
     }
   }
@@ -6203,9 +6295,8 @@ class YeehawGame extends FlameGame {
     final onRanch = ranchGlobs.any((g) => g.opacity > 0.1 && g.contains(tap));
     if (quick &&
         !onRanch &&
-        !_tapVending(tap) &&
-        !_tapLinda(tap) &&
-        !_tapRareWitness(tap)) {
+        (_targetAt(tap) != null ||
+            (!_tapVending(tap) && !_tapLinda(tap) && !_tapRareWitness(tap)))) {
       _fire(tap, allowBuffer: true);
     }
   }
@@ -6460,7 +6551,8 @@ class YeehawGame extends FlameGame {
     if (weapon.canClog) {
       heat += weapon.heatPerShot;
       if (heat >= 1 && _inAction) {
-        if (_hazardBusy) {
+        // One idea at a time: the gun doesn't clog in Waves 1-2.
+        if (_hazardBusy || wave < Tuning.clogFromWave) {
           heat = 0.97; // chaos cooldown: the clog waits its turn
         } else {
           _clog();
@@ -7351,7 +7443,7 @@ class YeehawGame extends FlameGame {
   void _updateStoryUfo(double dt) {
     final due = _storyUfoIn;
     if (due == null) return;
-    if (!linda.visible || !_ufoCountry || _lindaUfoThisRun) {
+    if (!linda.visible || !_lindaUfoWave || _lindaUfoThisRun) {
       _storyUfoIn = null;
       return;
     }
@@ -9338,6 +9430,7 @@ class YeehawGame extends FlameGame {
   void _unclog() {
     alvieSay(AlvieMoment.unclog);
     clogged = false;
+    _unclogAt = realTime;
     _lastHazard = realTime;
     heat = 0;
     unclogs += 1;

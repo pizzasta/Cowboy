@@ -1,0 +1,127 @@
+// Wave 2 sequencing and clog fairness (consolidated audit, item 5).
+// Gameplay audit: drives a real game (real art, real input path) through
+// the situations most likely to feel unfair or break: rapid taps, targets
+// overlapping, the customer rule, pause, game over and restart.
+import 'package:flame/game.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show SizedBox;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:yeehaw_patty/game/game_data.dart';
+import 'package:yeehaw_patty/game/sound_manager.dart';
+import 'package:yeehaw_patty/game/targets.dart';
+import 'package:yeehaw_patty/game/tuning.dart';
+import 'package:yeehaw_patty/game/yeehaw_game.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  /// Steps real frames (updates are clamped to 1/20 s) so the gun cools down.
+  void cool(YeehawGame game, [double seconds = 1.5]) {
+    for (var t = 0.0; t < seconds; t += 1 / 20) {
+      game.update(1 / 20);
+    }
+  }
+
+  /// A started run on a 390 x 844 phone with the screen cleared, so each
+  /// test controls exactly what's on it.
+  Future<YeehawGame> playing(WidgetTester tester) async {
+    SoundManager.enabled = false;
+    SharedPreferences.setMockInitialValues({
+      'yp.hasSeenIntro': true,
+      'yp.hasCompletedTutorial': true,
+      'yp.runsCompleted': 3, // past the first shift
+    });
+    late YeehawGame game;
+    await tester.runAsync(() async {
+      game = YeehawGame(data: await GameData.load());
+      for (final name in const [
+        YeehawGame.ovIntro,
+        YeehawGame.ovTitle,
+        YeehawGame.ovPause,
+        YeehawGame.ovGamble,
+        YeehawGame.ovReceipt,
+        YeehawGame.ovVictory,
+        YeehawGame.ovShop,
+        YeehawGame.ovSettings,
+        YeehawGame.ovBadges,
+        YeehawGame.ovStats,
+        YeehawGame.ovRate,
+      ]) {
+        game.overlays.addEntry(name, (_, _) => const SizedBox());
+      }
+      final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
+      await game.art.load(game.images, manifest.listAssets());
+    });
+    game.onGameResize(Vector2(390, 844));
+    game.startRun();
+    cool(game);
+    game.targets.clear();
+    return game;
+  }
+
+  void tap(YeehawGame game, Offset p) {
+    game.pointerDown(p, pointer: 1);
+    game.pointerUp(p, pointer: 1);
+  }
+
+  void run(YeehawGame game, double seconds) {
+    for (var t = 0.0; t < seconds; t += 1 / 30) {
+      game.update(1 / 30);
+    }
+  }
+
+  testWidgets('Wave 2 adds no clog: a hot gun stays usable until Wave 3', (
+    tester,
+  ) async {
+    final game = await playing(tester);
+    game.debugStartAtWave(2);
+    run(game, 4);
+    game.heat = 0.999;
+    tap(game, const Offset(200, 300));
+    expect(game.clogged, isFalse);
+    expect(Tuning.clogFromWave, 3);
+    expect(Tuning.vendingFromWave, 3);
+
+    game.debugStartAtWave(3);
+    run(game, 4);
+    game.heat = 0.999;
+    tap(game, const Offset(200, 300));
+    expect(game.clogged, isTrue);
+  });
+
+  testWidgets('nothing new arrives while the gun is clogged', (tester) async {
+    final game = await playing(tester);
+    game.debugStartAtWave(3);
+    run(game, 4);
+    game.targets.clear();
+    game.clogged = true;
+    run(game, 6);
+    expect(game.targets, isEmpty);
+
+    game.clogged = false; // control: the same wave does spawn
+    run(game, 6);
+    expect(game.targets, isNotEmpty);
+  });
+
+  testWidgets('a burger reaching Patty while she is clogged costs no hat', (
+    tester,
+  ) async {
+    final game = await playing(tester);
+    game.debugStartAtWave(3);
+    run(game, 4);
+    game.targets.clear();
+    final lives = game.lives;
+    final t = game.debugPlace(
+      TargetKind.classic,
+      const Offset(195, 600),
+      motion: Motion.road,
+    )..progress = 0.95;
+    game.clogged = true;
+    for (var i = 0; i < 30 * 20 && !t.dead; i++) {
+      game.update(1 / 30);
+    }
+    expect(t.dead, isTrue);
+    expect(game.lives, lives);
+  });
+}

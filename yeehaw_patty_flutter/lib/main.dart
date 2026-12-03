@@ -115,8 +115,11 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
     return Builder(
       builder: (context) => Listener(
         behavior: HitTestBehavior.translucent,
-        onPointerDown: (e) =>
-            game.pointerDown(e.localPosition, pointer: e.pointer),
+        onPointerDown: (e) {
+          // Web: wake the audio channels the game clock starts (voices).
+          game.sound.primeAudio();
+          game.pointerDown(e.localPosition, pointer: e.pointer);
+        },
         onPointerMove: (e) =>
             game.pointerMove(e.localPosition, e.localDelta, pointer: e.pointer),
         onPointerUp: (e) => game.pointerUp(e.localPosition, pointer: e.pointer),
@@ -158,6 +161,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
             IntercomBanner(
               line: game.intercom,
               reducedFlashing: () => game.data.reducedFlashing,
+              onBottom: (y) => game.intercomBottom = y,
             ),
           ],
         ),
