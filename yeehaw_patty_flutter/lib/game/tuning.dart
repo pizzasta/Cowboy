@@ -64,6 +64,9 @@ class Tuning {
   static const double alvieUnimpressedSeconds = 2.2;
   static const double alvieSlowBlinkSeconds = 1.6;
 
+  /// Most pieces of rubble on the ground at once.
+  static const int rubbleMax = 40;
+
   /// How far (px) the painting leans toward your aim.
   static const double parallaxPx = 6;
   static const int sightsForBadge = 4;

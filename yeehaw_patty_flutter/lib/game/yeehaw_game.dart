@@ -2367,6 +2367,9 @@ class YeehawGame extends FlameGame {
 
   // Living scenery
   final List<Stain> stains = [];
+
+  /// What broken props leave on the ground for a while.
+  final List<Rubble> rubble = [];
   final List<Scrap> scraps = [];
   final List<HatFlight> hatFlights = [];
   final List<Offset> _dustQueue = [];
@@ -3053,6 +3056,7 @@ class YeehawGame extends FlameGame {
       _prevBackdrop = _backdropFor(propField.location);
       _bgFade = 1;
     }
+    if (l != propField.location) rubble.clear();
     propField.setLocation(
       l,
       osha: _mod(ShiftModifier.oshaNightmare),
@@ -3379,6 +3383,7 @@ class YeehawGame extends FlameGame {
     lowBatteryOutlaw = false;
     _ratePromptIn = null;
     stains.clear();
+    rubble.clear();
     scraps.clear();
     _spawnQueue.clear();
     _stampedesThatHit.clear();
@@ -4189,6 +4194,7 @@ class YeehawGame extends FlameGame {
       );
     }
     stains.removeWhere((st) => !st.update(dt));
+    rubble.removeWhere((r) => !r.update(dt));
     propField.update(dt);
     if (_bgFade > 0) _bgFade = math.max(0, _bgFade - dt / 1.2);
     _updateChain(dt);
@@ -5389,6 +5395,7 @@ class YeehawGame extends FlameGame {
         sound.play(Sfx.twigSnap);
         fly('fx_twig', 10, w * 0.05);
     }
+    if (!chain) _weaponMark(prop, p);
     haptics.tap();
     if (!hit.broke) {
       if (prop.kind == PropKind.cactus && !chain) {
@@ -5511,9 +5518,90 @@ class YeehawGame extends FlameGame {
     data.save.discover(
       'scenery.${prop.kind.name}',
     ); // Handbook: property damage
+    _leaveRubble(prop);
     _propDestroyed(prop);
     if (!chain) _propReaction();
     if (prop.kind.explodes) _propBlast(prop);
+  }
+
+  /// Each weapon marks the scenery its own way: the six-shooter leaves a
+  /// hole (see PropField.hit), the cannon a fat ketchup splat, the repeater
+  /// a mustard drip, and the spatula strikes sparks.
+  void _weaponMark(Prop prop, Offset p) {
+    if (prop.kind == PropKind.tumbleweed) return;
+    final w = size.x;
+    void stain(String asset, double scale, Color c) {
+      stains.add(Stain(art[asset], p.dx, p.dy, w * scale, c));
+      if (stains.length > 30) stains.removeAt(0);
+    }
+
+    switch (weapon) {
+      case Weapon.ketchupCannon:
+        stain('splat_ketchup', 0.09, const Color(0xFFA80D0A));
+      case Weapon.mustardRepeater:
+        stain('splat_mustard', 0.05, const Color(0xFFE6B40D));
+      case Weapon.goldenSpatula:
+        _spray(
+          'soft_dot',
+          p,
+          6,
+          w * 0.012,
+          220,
+          520,
+          tint: const Color(0xFFFFD86B),
+        );
+        if (prop.kind != PropKind.vehicle) {
+          sound.play(Sfx.metalHit, volume: 0.35, rate: rand(1.5, 1.7));
+        }
+      case Weapon.rustySixShooter:
+        break;
+    }
+  }
+
+  /// A broken prop's leftovers settle at its base for a while.
+  void _leaveRubble(Prop prop) {
+    if (_effectsTier == 0) return;
+    final r = prop.rect;
+    final w = size.x;
+    void leave(
+      String asset,
+      int n,
+      double sz, {
+      Color? tint,
+      bool glint = false,
+    }) {
+      for (var i = 0; i < n; i++) {
+        if (rubble.length >= Tuning.rubbleMax) rubble.removeAt(0);
+        rubble.add(
+          Rubble(
+            art[asset],
+            r.left + r.width * rand(0.05, 0.95),
+            r.bottom - rand(0, r.height * 0.06),
+            sz * rand(0.7, 1.2),
+            tint: tint,
+            glint: glint,
+          ),
+        );
+      }
+    }
+
+    const glass = Color(0xFFD6ECF5);
+    switch (prop.kind) {
+      case PropKind.vehicle:
+        leave('fx_foil', 4, w * 0.04, tint: const Color(0xFF8C5A3A));
+        leave('soft_dot', 4, w * 0.014, tint: glass, glint: true);
+      case PropKind.window:
+        leave('fx_twig', 4, w * 0.05);
+        leave('soft_dot', 5, w * 0.014, tint: glass, glint: true);
+      case PropKind.sign:
+        leave('fx_twig', 5, w * 0.055);
+      case PropKind.cactus:
+        leave('soft_dot', 4, w * 0.03, tint: const Color(0xFF6F9A45));
+      case PropKind.barrel:
+        leave('fx_twig', 3, w * 0.045, tint: const Color(0xFF8A4A2A));
+      case PropKind.tumbleweed:
+        break;
+    }
   }
 
   /// Lifetime property-damage tally and its achievements.
@@ -10008,6 +10096,9 @@ class YeehawGame extends FlameGame {
     );
     if (nightProps) canvas.restore();
     _drawVending(canvas); // in front of the scenery
+    for (final r in rubble) {
+      r.render(canvas, reducedFlashing: data.reducedFlashing);
+    }
 
     final dot = art['soft_dot'];
     for (final d in dust) {
