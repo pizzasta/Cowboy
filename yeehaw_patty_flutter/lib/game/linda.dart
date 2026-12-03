@@ -49,6 +49,9 @@ class LindaEncounter {
   /// She was taken by the UFO. Her next appearance opens with a word on it.
   bool abducted = false;
 
+  /// Back from the saucer with a tiny alien antenna. Nobody mentions it.
+  bool antenna = false;
+
   /// This appearance is the Wave 1 corner cameo.
   bool isCameo = false;
   double x = 0;
@@ -194,6 +197,7 @@ class LindaEncounter {
     line = null;
     lineT = 0;
     mutterIn = _range(5, 9);
+    antenna = abducted;
     if (abducted) {
       abducted = false;
       line = afterUfo[_rng.nextInt(afterUfo.length)];
@@ -248,6 +252,9 @@ class LindaEncounter {
     "I DON'T WANT TO TALK ABOUT IT.",
     'THEY HAD QUESTIONS ABOUT THE PICKLES.',
     'I HAVE BEEN PROBED BY BETTER AUDITORS.',
+    'WHAT ANTENNA.',
+    'NOTHING HAPPENED. MOO.',
+    'I WAS AT A CONFERENCE.',
   ];
 
   // ---- Dialogue: politely unbothered at first, then increasingly fed up ----

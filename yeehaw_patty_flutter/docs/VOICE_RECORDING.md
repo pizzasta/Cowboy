@@ -55,6 +55,7 @@ chest warmth without changing the pitch.
 | `vo_alvie_salad` | "A salad. Really." | You shot a salad | Deeply disappointed dad. |
 | `vo_alvie_petted` | "...Mrrrow. Don't tell anyone." | You petted him | Purring, a little embarrassed. |
 | `vo_alvie_ufo` | "I'm not seeing this." | The UFO shows up | Deadpan, eyes closed. |
+| `vo_alvie_accounting` | "Well, there goes accounting." | The UFO leaves with Linda | Unbothered, like he's noting the weather. |
 
 ## Tips
 

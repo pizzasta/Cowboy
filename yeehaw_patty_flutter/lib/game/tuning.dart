@@ -184,4 +184,11 @@ class Tuning {
   /// Where Alvie's secret-ending crown sits on his hat, as fractions of his sprite.
   static const double alvieCrownX = 0.33;
   static const double alvieCrownY = 0.05;
+
+  /// Spawn rate while the UFO takes Linda and the tiny aliens walk off
+  /// (fraction of normal): quiet enough to notice the joke.
+  static const lindaShowSpawn = 0.25;
+
+  /// Seconds into sfx_ufo_suck where its gulp lands (when Linda goes in).
+  static const ufoSuckGulpAt = 1.48;
 }

@@ -44,13 +44,23 @@ class UfoEncounter {
   static const beamTime = 2.6;
 
   /// Linda is heavier, and objects: her beam takes longer.
-  static const lindaBeamTime = 4.4;
+  static const lindaBeamTime = 5.6;
   double get _beamTime =>
       variant == UfoVariant.linda ? lindaBeamTime : beamTime;
   static const leaveTime = 1.4;
 
-  /// Fraction of Linda's beam at which she is all the way inside.
-  static const lindaTuckedFrom = 0.85;
+  /// Fraction of Linda's beam at which she is all the way inside. The rest
+  /// is the saucer shaking (something went wrong in there) and three tiny
+  /// aliens falling out.
+  static const lindaTuckedFrom = 0.66;
+
+  /// After Linda is in: seconds of shaking, then the aliens drop.
+  static const lindaTroubleTime = 0.9;
+
+  /// Seconds until Linda is all the way in (only while her beam is on).
+  double get lindaUntilTucked => variant == UfoVariant.linda && beamOn
+      ? _beamTime * lindaTuckedFrom - t
+      : double.infinity;
 
   /// Seconds since Linda went all the way in (0 until then).
   double get lindaTucked => variant == UfoVariant.linda && beamOn
