@@ -174,6 +174,14 @@ class Target {
   }
 
   static final _rng = math.Random();
+
+  /// Readability halo behind every live target (0 = off, 1 = full), set by
+  /// the game per backdrop so burgers pop off busy art like the County Fair.
+  static double halo = 0;
+  static Color haloColor = const Color(0xFF1A0E06);
+
+  /// Soft (blurred) halo; off on low-power devices, where it's a crisp rim.
+  static bool haloSoft = true;
   double z = 0;
 
   // Unplug switch
@@ -286,6 +294,26 @@ class Target {
       paint.colorFilter = ColorFilter.mode(
         tint!.withValues(alpha: tintAmount),
         BlendMode.srcATop,
+      );
+    }
+    if (halo > 0 && !dead && kind != TargetKind.iceCreamMachine) {
+      final rim = Paint()
+        ..filterQuality = FilterQuality.low
+        ..colorFilter = ColorFilter.mode(
+          haloColor.withValues(alpha: (0.55 * halo * drawAlpha).clamp(0, 1)),
+          BlendMode.srcIn,
+        );
+      if (haloSoft) {
+        rim.maskFilter = MaskFilter.blur(
+          BlurStyle.normal,
+          math.max(2.0, w * 0.035),
+        );
+      }
+      canvas.drawImageRect(
+        image,
+        Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+        Rect.fromCenter(center: Offset.zero, width: w * 1.08, height: h * 1.08),
+        rim,
       );
     }
     if (deathStyle == DeathStyle.boxOpen) {

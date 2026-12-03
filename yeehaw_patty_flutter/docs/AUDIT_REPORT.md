@@ -378,3 +378,118 @@ progress.
 
 In the simulation it switched on for 84 % of beginner runs, 15 % of average
 runs and **0 %** of skilled runs.
+
+## 10. Difficulty curve pass
+
+Goal: every wave a little harder than the last, with no walls. Waves 1–2
+learn, 3–4 build, 5–6 aim, 7–8 intensity, 9–10 mastery. Wave 1 is
+unchanged.
+
+Every number below comes from the headless bot, using the free Rusty
+Six-Shooter with the rough-patch assist **off** (`SIM_ASSIST=0`), so it
+measures the raw curve. There were 60 runs per skill before and 150 after.
+Each cell shows hats lost per run on that wave / the share of runs that
+ended there.
+
+| Wave | Beginner before | Beginner after | Average before | Average after | Skilled before | Skilled after |
+|---|---|---|---|---|---|---|
+| 1 | 0.20 / 0% | 0.23 / 0% | 0.05 / 0% | 0.03 / 0% | 0.02 / 0% | 0.01 / 0% |
+| 2 | 0.30 / 2% | 0.31 / 1% | 0.08 / 0% | 0.08 / 0% | 0.00 / 0% | 0.03 / 0% |
+| 3 | 0.92 / 8% | 0.71 / 7% | 0.25 / 0% | 0.23 / 1% | 0.03 / 0% | 0.03 / 0% |
+| 4 | **1.33 / 59%** | 0.82 / 25% | 0.73 / 13% | 0.30 / 1% | 0.10 / 0% | 0.07 / 0% |
+| 5 | 1.91 / 86% | 1.23 / 59% | 0.81 / 12% | 0.42 / 5% | 0.15 / 0% | 0.14 / 0% |
+| 6 | 1.33 / 100% | 1.44 / 70% | **1.26 / 61%** | 0.79 / 17% | 0.28 / 2% | 0.12 / 0% |
+| 7 | – | 1.31 / 69% | **1.28 / 72%** | 0.63 / 27% | 0.14 / 0% | 0.12 / 2% |
+| 8 | – | 1.00 / 100% | 0.80 / 20% | 0.81 / 36% | 0.53 / 14% | 0.19 / 2% |
+| 9 | – | – | **1.25 / 100%** | 1.17 / 63% | 0.88 / 27% | 0.22 / 2% |
+| 10 | – | – | – | 1.05 / 65% | **1.43 / 59%** | 0.22 / 1% |
+
+Summary, before → after:
+
+| Skill | Mean wave reached | Reach Wave 7 | Clear Wave 10 |
+|---|---|---|---|
+| Beginner | 4.30 → 5.01 | 0% → 9% | 0% → 0% |
+| Average | 6.08 → 7.77 | 30% → 77% | 0% → 5% |
+| Skilled | 9.85 → 14.61 | 98% → 100% | 25% → 93% |
+
+With the assist on, which is what a struggling beginner actually gets, the
+beginner's mean wave is 5.32 and 17% reach Wave 7.
+
+**Weapon upgrades still pay off** (average skill, 150 runs each, mean wave /
+Wave 10 clears):
+
+| Weapon | Mean wave | Wave 10 clears |
+|---|---|---|
+| Rusty | 7.77 | 5% |
+| Ketchup | 8.03 | 6% |
+| Mustard | 8.11 | 9% |
+| Spatula | 8.10 | 5% |
+
+Every gun is worth having, but none of them turns the game easy. Every
+wave can be won with the free gun.
+
+### What changed and why
+
+- **Even steps:** each wave spawns about 7% faster than the last
+  (1.65 s on Wave 1 down to 0.85 s on Wave 10). Speed rises by the same 5.5%
+  every wave, to 1.5x on Wave 10.
+  - Before, the steps were uneven, and Wave 10 was 0.65 s.
+  - Night Shift opens at Wave 9 density.
+- **One new idea per wave:**
+  - Wave 4: ranch packets.
+  - Wave 5: ghost peppers (the Fever Dream) and the Angry Customer.
+  - Wave 6: slider boxes, two sliders per box (three from Wave 10), with
+    slower hops.
+  - Wave 7: faster salads.
+  - Before, Wave 4 brought the Gas Station, the Lunch Rush, ranch and ghost
+    peppers all at once, and Wave 5 brought sliders and the customer.
+- **Rhythm peaks capped:** no rhythm wave's busiest moment is denser than
+  the wave two later (tested). The Lunch Rush's rush was 0.65x the wave's
+  interval, denser than Wave 8; it is now 0.85x.
+- **Wave 7 Stampede:** only 15% of the paired burgers are Double Bacons
+  (was 30%).
+- **The Fever Dream (the pink/purple mode)** is a reward again:
+  - It spawns 0.9x the normal interval (was 0.6x: 1.7x the burgers).
+  - Burgers move at 0.85x speed.
+  - The swirl is a slow 26 px drift instead of a fast 46 px circle.
+  - Burgers get a light halo against the purple.
+  - Before, it caused the most hats lost on Wave 10 for skilled players.
+- **Backdrops never change the rules:** the location sets only the art,
+  the road and how much the painting is dimmed (County Fair 20%, Gas
+  Station 8%, Fever 15%). Every target gets a halo: dark on the desert
+  paintings, light on the Fever Dream's purple.
+- **Recovery beats:**
+  - Each wave after the first opens at 1.6x the spawn interval and eases
+    to full pace over 4 s.
+  - There is no new spawn for 1.4 s after a lost hat.
+  - The break after a boss or the customer lasts 2.8 s.
+  - Spawns slow to 1/1.35 of the usual rate while a hazard is in play
+    (frozen gun, ranch on the lens, a clog, the ice cream machine).
+- **No pile-ups:** only one special (ranch, ghost pepper or slider box) is
+  on screen at a time, never during a hazard, its cooldown or the Fever
+  Dream. The ice cream machine waits for the road to clear (tested).
+- **The Angry Customer:**
+  - Her second visit (Wave 9) was the wall: 18 throws at 0.6–0.9 s, with a
+    hat lost per 4 complaints. It is now 12 throws at 0.9–1.2 s, a hat per
+    5 complaints.
+  - Her first visit is 10 throws, a hat per 6 complaints.
+- **The Supersize gamble** stays the player's choice, at 3x gold, but it is
+  1.3x the burgers at 1.1x speed (was 1.4x at 1.15x). Revenge salads after a
+  "no" are down from 6 to 4.
+- **The Wave 10 boss** has 28 HP (was 25). It is a longer final fight, not a
+  harder one.
+- **Linda, the UFO and the tiny aliens** stay outside difficulty scaling.
+  They don't change speed or the spawn curve, and they cost nothing (tested).
+  The road only goes quiet while the UFO takes Linda, so the joke can be
+  seen.
+- **Web and desktop:**
+  - A browser wider than a phone now shows the same portrait playfield,
+    centered. Full width, a desktop window made burgers 360 px wide and
+    sent curly fries across 1,400 px in a second.
+  - The game simulates at most 1/20 s per frame, so a slow browser frame
+    slows the game down instead of skipping it ahead.
+
+The skilled bot taps 5–7 times a second at 6% misses, faster than most
+people. It clears 93% now, so treat its numbers as a ceiling. A good human
+player should find Waves 9–10 a real fight; only device playtests can
+confirm that.
