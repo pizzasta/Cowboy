@@ -22,59 +22,123 @@ After that is selected, the workflow can publish the game at `https://pizzasta.g
 
 ## Run it locally
 
-You need the [Flutter SDK](https://docs.flutter.dev/get-started/install) (3.50 or newer). For iOS you also need a Mac with Xcode 26; for Android, Android Studio.
+You need the [Flutter SDK](https://docs.flutter.dev/get-started/install) (3.50 or newer). For iOS you also need a Mac with Xcode 26; for Android, Android Studio. Store builds are produced by CI (see below), so neither is required to ship.
 
 ```bash
 cd yeehaw_patty_flutter
 flutter pub get
 flutter run            # pick an iPhone simulator, Android emulator or a plugged-in phone
-flutter test           # 94 tests: endings (Healthy Choices played through), saves, economy, taps, sounds, animation
+flutter test           # the full suite: waves, bosses, endings, saves, economy, Linda/UFO, audio, 30-FPS stability
 ```
 
 **Tip:** shaking only works on a real phone. Simulators, emulators and the web build automatically fall back to "TAP THE GUN 4 TIMES".
 
-## Export for the stores
+## Release builds and store submission
 
-### iOS: `.ipa` for the App Store
-1. Open `ios/Runner.xcworkspace` in Xcode 26.
-2. Go to **Runner ▸ Signing & Capabilities**. Choose your **Team** and change the bundle ID `com.yeehawpatty.game` to your own.
-3. Build it:
+Store builds come from GitHub Actions (`.github/workflows/release-builds.yml`), so they're built from exactly the source on GitHub. It runs on every push to `main` and on pull requests. You can also start it by hand from **Actions → Release builds → Run workflow**.
+
+| Job | Runner | Produces (Actions → run → *Artifacts*) |
+|---|---|---|
+| `guard` | Ubuntu | Fails if a store build passes any `--dart-define`, so demo, QA and playtest switches can't ship. |
+| `android` | Ubuntu, JDK 17 | `yeehaw-patty-release-aab`: a signed release App Bundle. Without the signing secrets it's named `…-DEBUG-SIGNED-not-for-upload` instead. |
+| `ios` | macOS 26, Xcode 26 / iOS 26 SDK | `yeehaw-patty-ios-xcarchive-unsigned`: a release `.xcarchive`, which you sign in Xcode. |
+
+### Fixed identifiers (decide before the first upload; they can never change afterwards)
+
+| | Value | Where |
+|---|---|---|
+| iOS bundle ID | `com.yeehawpatty.game` | `ios/Runner.xcodeproj` (PRODUCT_BUNDLE_IDENTIFIER) |
+| Android application ID | `com.yeehawpatty.game` | `android/app/build.gradle.kts` |
+| Version | `1.0.0+1` (name+build) | `pubspec.yaml` `version:`. Bump the `+N` build number for every upload. |
+
+If `com.yeehawpatty.game` is already taken in either store, change both files before uploading, plus the `RunnerTests` bundle ID in the Xcode project.
+
+### Android: Google Play
+
+1. **Create the upload key once**, on your own computer, and back it up somewhere safe. If you lose it, you have to ask Google to reset the key.
    ```bash
-   flutter build ipa --release
+   keytool -genkey -v -keystore yeehaw-upload.jks -keyalg RSA -keysize 2048 \
+     -validity 10000 -alias upload
+   base64 -i yeehaw-upload.jks | tr -d '\n' > yeehaw-upload.b64   # macOS; on Linux: base64 -w0
    ```
-4. The archive lands in `build/ios/archive/` and the `.ipa` in `build/ios/ipa/`. Upload it with **Xcode ▸ Organizer ▸ Distribute App**, or with the Transporter app.
+2. **Add four repository secrets** under **GitHub → Settings → Secrets and variables → Actions**:
 
-Already configured for you:
-- minimum iOS 15;
-- portrait only and full screen;
-- `ITSAppUsesNonExemptEncryption = NO`, so there's no encryption question on each upload;
-- a Photos usage message, so "Save Image" from the share sheet works.
+   | Secret | Value |
+   |---|---|
+   | `ANDROID_UPLOAD_KEYSTORE_BASE64` | the contents of `yeehaw-upload.b64` |
+   | `ANDROID_UPLOAD_STORE_PASSWORD` | the keystore password |
+   | `ANDROID_UPLOAD_KEY_ALIAS` | `upload` |
+   | `ANDROID_UPLOAD_KEY_PASSWORD` | the key password (the same as the store password unless you chose otherwise) |
 
-### Android: `.aab` for Google Play
-1. Create an upload key once:
-   ```bash
-   keytool -genkey -v -keystore ~/yeehaw-upload.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload
-   ```
-2. Create `android/key.properties`. Don't commit this file.
-   ```properties
-   storePassword=YOUR_STORE_PASSWORD
-   keyPassword=YOUR_KEY_PASSWORD
-   keyAlias=upload
-   storeFile=/Users/you/yeehaw-upload.jks
-   ```
-3. Change `applicationId` in `android/app/build.gradle.kts` (`com.yeehawpatty.game`) to your own.
-4. Build it:
-   ```bash
-   flutter build appbundle --release
-   ```
-5. Upload `build/app/outputs/bundle/release/app-release.aab` in the Play Console.
+   The workflow writes the key only for the length of the build, then deletes it. With the secrets set, `build.gradle.kts` refuses to fall back to debug keys (`YP_REQUIRE_RELEASE_SIGNING`).
+3. **Run the release-builds workflow.** Download the `yeehaw-patty-release-aab` artifact and unzip it to get `app-release.aab`.
+4. **In the Play Console:**
+   1. Create the app: name **Yeehaw Patty**, type Game, Free.
+   2. Fill in **Store listing**, **Data safety**, **Content rating**, **Target audience**, **Ads** and **App access** from `store/listing.md`.
+   3. Add the privacy-policy URL.
+   4. Use **Play App Signing** (the default).
+   5. Upload `app-release.aab` to **Testing → Internal testing**, add yourself as a tester and install it from the Play Store link.
+   6. Once you're happy with it, promote the build to **Production**.
+   7. New personal developer accounts must first run a closed test with at least 12 testers for 14 days before Production unlocks.
 
-Already configured for you:
-- `targetSdk 36` (Android 16) and `minSdk 24`;
+To build locally instead, put the same values in `android/key.properties` (never commit it; `.gitignore` already excludes it), then run `flutter build appbundle --release`.
+
+Already configured:
+- `minSdk 24`, `targetSdk 36` (Android 16);
+- an adaptive icon and an Android 12+ splash screen;
 - portrait lock;
-- the **Back** button opens the Pause menu during play instead of closing the app (`PopScope`).
+- the Back button pauses the game instead of quitting;
+- no `INTERNET` permission in the release manifest.
 
-Without `key.properties`, release builds fall back to debug keys so `flutter run --release` still works, but the Play Console won't accept them.
+### iOS: App Store
+
+1. **In App Store Connect**, under **Apps → +**, create the app: name **Yeehaw Patty**, bundle ID `com.yeehawpatty.game`, SKU of your choice. Register the bundle ID first at developer.apple.com → Identifiers if it isn't listed.
+2. **Get the archive:** run the release-builds workflow, download `yeehaw-patty-ios-xcarchive-unsigned`, unzip it and double-click `Runner.xcarchive`. It opens in **Xcode → Organizer**.
+   - Or, on your own Mac with Xcode 26:
+     ```bash
+     cd yeehaw_patty_flutter && flutter pub get && flutter build ipa --release
+     ```
+     First open `ios/Runner.xcworkspace`, go to **Runner ▸ Signing & Capabilities** and pick your **Team**. That one setting is all the project needs (signing is Automatic).
+3. **In Organizer:**
+   1. Select the archive and click **Distribute App → App Store Connect → Upload**.
+   2. Let Xcode manage signing with your team.
+   3. Uploading the CI archive re-signs it with your distribution certificate.
+4. **In App Store Connect:**
+   1. The build appears under **TestFlight** after processing, which takes about 15–30 minutes.
+   2. Install it with the TestFlight app and play it on a real iPhone.
+   3. Then fill in the version page (text, keywords and screenshots from `store/`), **App Privacy** ("Data Not Collected"), **Age Rating** and the privacy-policy URL.
+   4. Choose the build and **Submit for Review**.
+
+Already configured:
+- built with the iOS 26 SDK (Xcode 26), which App Store uploads require;
+- minimum iOS 16.0;
+- iPhone only;
+- portrait, full screen;
+- `PrivacyInfo.xcprivacy` (no tracking, no data collected, UserDefaults reason CA92.1);
+- `ITSAppUsesNonExemptEncryption = NO`;
+- a branded launch screen;
+- a Photos *add-only* usage string, used only when the player saves the shared Death Receipt image;
+- the audio session is set to "ambient", so the game mixes with the player's music and respects the silent switch.
+
+### Keeping store builds clean
+
+The compile-time switches `YP_DEMO` (screenshots), `YP_PERF` (performance HUD), `YP_HOUR` (clock override) and `YP_LINDA_PLAYTEST` (web playtest only) are all off unless passed with `--dart-define`. The release workflow never passes them, and its `guard` job fails if anyone adds one.
+
+## Web playtest (browser only, not a store build)
+
+The `web-playtest` branch deploys to the Vercel project **yeehaw-patty-playtest** for quick testing on any phone browser. It's the same game as `main`, plus a few browser-only extras:
+
+| Web-only file | Purpose |
+|---|---|
+| `web/playtest.html` | A menu of jump-to scenes (Linda, the UFO, endings, shop and more) at `/playtest.html`. |
+| `vercel.json` (both copies) | Builds with `--dart-define=YP_LINDA_PLAYTEST=true`. That define is what lets `?encounter=<scene>` open a scene. |
+| `lib/game/yeehaw_game.dart` | A single six-line hook reading `?encounter=`. It's inert without the define. |
+| `.github/workflows/web-playtest.yml` | Analyze, the full test suite and the web build for that branch. |
+
+How the two branches stay in step:
+- **main → web-playtest is automatic.** `sync-web-playtest.yml` merges every push to `main` into `web-playtest`, and Vercel redeploys. If the merge conflicts, the workflow fails and says so. Then merge by hand: `git checkout web-playtest && git merge origin/main`.
+- **web-playtest → main never happens.** `web-playtest-guard.yml` fails any pull request from `web-playtest` into `main`. Make that check required in **Settings → Branches → main** so it can't be bypassed.
+- **Saves:** browser saves live in that browser's local storage, separate from phone saves. Clear site data or use a private tab to start fresh.
 
 ## Project layout
 
@@ -91,7 +155,7 @@ Without `key.properties`, release builds fall back to debug keys so `flutter run
 - `app_icon_1024.png`: Patty's app icon.
 - `feature_graphic_1024x500.png`: the Google Play banner.
 - `screenshots/ios/` and `screenshots/android/`: ready-to-review in-game screenshots.
-- `listing.md`: app name, subtitle, short and full description.
+- `listing.md`: name, subtitle, descriptions, keywords, release notes, privacy label, Data safety and age-rating answers.
 - `privacy-policy.html`: public privacy-policy page source.
 
 ## App Store / Google Play notes

@@ -89,7 +89,7 @@ void main() {
       SharedPreferences.setMockInitialValues({
         'yp.hasSeenIntro': true,
         'yp.hasCompletedTutorial': true,
-        'yp.greasyGold': 500,
+        'yp.greasyGold': 1000,
       });
       final data = await GameData.load();
       data.purchase(Weapon.mustardRepeater);

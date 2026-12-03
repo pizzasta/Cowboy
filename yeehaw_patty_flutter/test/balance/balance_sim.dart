@@ -72,11 +72,16 @@ void main() {
     for (var r = 0; r < runs; r++) {
       game.debugLifeLog.clear();
       game.debugClears.clear();
+      // SIM_ASSIST=0 measures the game without the rough-patch assist.
+      if (Platform.environment['SIM_ASSIST'] == '0') {
+        game.data.save.setInt('yp.roughShifts', 0);
+      }
       game.startRun();
       if (startWave != null) game.debugStartAtWave(startWave);
       var t = 0.0;
       final burgers0 = game.data.stat(Stat.burgersBlasted);
       var maxWave = game.wave;
+      var maxHeat = 0.0;
       bool ended() =>
           game.state == GameState.gameOver ||
           (game.state == GameState.victory && game.traitor); // Healthy Choices
@@ -84,6 +89,7 @@ void main() {
         game.update(dt);
         t += dt;
         maxWave = math.max(maxWave, game.wave);
+        maxHeat = math.max(maxHeat, game.heat);
       }
       results.add({
         'run': r,
@@ -99,10 +105,15 @@ void main() {
         'timedOut': !ended(),
         'seconds': t.round(),
         'gold': game.goldEarned,
+        'killGold': game.debugKillGold.round(),
         'burgers': game.data.stat(Stat.burgersBlasted) - burgers0,
         'score': game.score,
         'lives': List.of(game.debugLifeLog),
         'hits': game.debugBotHits,
+        'assist': game.roughPatch,
+        'unclogs': game.unclogs,
+        'maxHeat': maxHeat,
+        'salads': game.saladsShot,
       });
     }
     File(out).writeAsStringSync(jsonEncode(results));

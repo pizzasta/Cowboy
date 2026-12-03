@@ -135,6 +135,42 @@ void main() {
     expect(Tuning.tauntWindow, greaterThanOrEqualTo(0.8));
   });
 
+  test('the UFO takes Linda all the way up, then flies off', () {
+    final u = UfoEncounter(
+      variant: UfoVariant.linda,
+      fromLeft: true,
+      stopX: 200,
+      hoverY: 120,
+      screenW: 400,
+    );
+    var maxBeforeSag = 0.0, tuckedFor = 0.0;
+    var sagged = false;
+    while (u.phase != UfoPhase.leave) {
+      u.update(1 / 60);
+      if (u.beamOn) {
+        if (u.lindaTucked > 0) {
+          expect(u.lift, 1, reason: 'once inside, she stays inside');
+          tuckedFor = u.lindaTucked;
+        }
+        if (u.lift < maxBeforeSag - 0.05) sagged = true;
+        maxBeforeSag = math.max(maxBeforeSag, u.lift);
+      }
+    }
+    expect(sagged, isTrue, reason: 'she resists for a moment');
+    expect(maxBeforeSag, closeTo(1, 0.02), reason: 'completely inside');
+    expect(
+      tuckedFor,
+      greaterThan(0.5),
+      reason: 'the saucer holds her inside (and gulps) before it leaves',
+    );
+    expect(u.takesVictim, isTrue);
+    final x0 = u.x;
+    while (!u.done) {
+      u.update(1 / 60);
+    }
+    expect(u.x, greaterThan(x0 + 200), reason: 'it flies away');
+  });
+
   test('Linda and the UFO move the same at 30, 60 and 120 FPS', () {
     // Linda stops to chew at random, so compare the average over many
     // walks: the same seed rolls differently at different frame rates.

@@ -8,6 +8,7 @@ import 'employee_career.dart';
 import 'motion.dart';
 import 'save_manager.dart';
 import 'shift_modifiers.dart';
+import 'tuning.dart';
 
 /// What kind of condiment decal a weapon leaves on a hit.
 enum SplatStyle { ketchup, mustard, none }
@@ -28,15 +29,15 @@ enum Weapon {
     shake: 3,
     soundRate: 1.0,
     heatPerShot: 0.03,
-    iconAsset: null,
+    iconAsset: 'weapon_rusty_six_shooter',
     fireRating: 3,
     messRating: 2,
   ),
   ketchupCannon(
     title: 'The Ketchup Cannon',
-    tagline: 'Heavy hits deal double boss damage. Big splatters. Shake it if it clogs.',
+    tagline: 'Boss destroyer. Every shot does double damage to bosses. Big splatters.',
     emoji: '🍅',
-    cost: 50,
+    cost: 120,
     cooldown: 0.15,
     flashColor: Color(0xFFFF331F),
     splat: SplatStyle.ketchup,
@@ -45,17 +46,16 @@ enum Weapon {
     knockback: 0.07,
     shake: 7,
     soundRate: 0.72,
-    heatPerShot: 0.035,
+    heatPerShot: 0.03,
     iconAsset: 'weapon_ketchup_cannon',
     fireRating: 2,
     messRating: 5,
   ),
   mustardRepeater(
     title: 'Mustard Repeater',
-    tagline:
-        'Bright yellow. Fast, precise shots with extra burger aim forgiveness.',
+    tagline: 'Crowd control. Every kill splashes mustard that slows the burgers around it. Precise, too.',
     emoji: '🌭',
-    cost: 180,
+    cost: 550,
     cooldown: 0.05,
     flashColor: Color(0xFFFFE01A),
     splat: SplatStyle.mustard,
@@ -71,9 +71,9 @@ enum Weapon {
   ),
   goldenSpatula(
     title: 'The Golden Spatula',
-    tagline: 'Heavy knockback, forgiving burger aim. CLANG. Never clogs.',
+    tagline: 'Heavy knockback. Every kill CLANGs the burgers closing in on you back down the road. Never clogs.',
     emoji: '🍳',
-    cost: 400,
+    cost: 1500,
     cooldown: 0.11,
     flashColor: Color(0xFFE6EBFF),
     splat: SplatStyle.none,
@@ -129,13 +129,17 @@ enum Weapon {
   bool get canClog => heatPerShot > 0;
 
   /// Heavy shots trade firing speed for damage against bosses.
-  int get bossDamage => this == Weapon.ketchupCannon ? 2 : 1;
+  int get bossDamage => heavy ? 2 : 1;
+
+  /// The Ketchup Cannon: double boss damage, and its heavy shot staggers
+  /// a Double Bacon when it rips the foil.
+  bool get heavy => this == Weapon.ketchupCannon;
 
   /// Extra aim forgiveness applies only to burgers, never hazards.
   double get burgerAimBonus => switch (this) {
     Weapon.rustySixShooter => 0,
     Weapon.ketchupCannon => 4,
-    Weapon.mustardRepeater => 6,
+    Weapon.mustardRepeater => 14,
     Weapon.goldenSpatula => 10,
   };
 }
@@ -305,6 +309,7 @@ class GameData extends ChangeNotifier {
     badges = Badge.values.where((b) => badgeNames.contains(b.name)).toSet();
     _musicVolume = save.banjoVolume;
     _sfxVolume = save.splatVolume;
+    _voiceVolume = save.getDouble(_kVoice, fallback: 1).clamp(0.0, 1.0);
     _haptics = save.phoneJiggle;
     _noShakeMode = save.noShakeMode;
     hasSeenIntro = save.hasSeenIntro;
@@ -333,8 +338,20 @@ class GameData extends ChangeNotifier {
       orElse: () => Outfit.classic,
     );
     _shakeScale = save.screenShakeScale;
-    _reducedFlashing = save.reducedFlashing;
-    MotionPrefs.reduced = save.reducedMotion;
+    // Until the player chooses, follow the phone's own Reduce Motion /
+    // Remove Animations setting for both.
+    final os = WidgetsBinding.instance.platformDispatcher.accessibilityFeatures;
+    final osCalm = os.reduceMotion || os.disableAnimations;
+    _reducedFlashing = save.prefs.containsKey(SaveManager.kReducedFlashing)
+        ? save.reducedFlashing
+        : osCalm;
+    // High Visibility follows the phone's High Contrast setting until set.
+    _highVisibility = save.prefs.containsKey(SaveManager.kHighVisibility)
+        ? save.highVisibility
+        : os.highContrast;
+    MotionPrefs.reduced = save.prefs.containsKey(SaveManager.kReducedMotion)
+        ? save.reducedMotion
+        : osCalm;
     _stats.clear();
     for (final s in Stat.values) {
       _stats[s] = save.getInt(_statKey(s));
@@ -549,6 +566,7 @@ class GameData extends ChangeNotifier {
   static const _kBadges = 'yp.badges';
   static const _kMusic = 'yp.musicVolume';
   static const _kSfx = 'yp.sfxVolume';
+  static const _kVoice = 'yp.voiceVolume';
   static const _kHaptics = 'yp.haptics';
   static const _kNoShake = 'yp.noShakeMode';
   static const _kSeenIntro = 'yp.hasSeenIntro';
@@ -657,11 +675,15 @@ class GameData extends ChangeNotifier {
 
   late double _musicVolume;
   late double _sfxVolume;
+  late double _voiceVolume;
   late bool _haptics;
   late bool _noShakeMode;
 
   double get musicVolume => _musicVolume;
   double get sfxVolume => _sfxVolume;
+
+  /// Spoken lines (Patty, Alvie, Karen, Linda), separate from effects.
+  double get voiceVolume => _voiceVolume;
   bool get haptics => _haptics;
   bool get noShakeMode => _noShakeMode;
 
@@ -674,6 +696,12 @@ class GameData extends ChangeNotifier {
   set sfxVolume(double value) {
     _sfxVolume = value.clamp(0.0, 1.0);
     _prefs.setDouble(_kSfx, _sfxVolume);
+    notifyListeners();
+  }
+
+  set voiceVolume(double value) {
+    _voiceVolume = value.clamp(0.0, 1.0);
+    _prefs.setDouble(_kVoice, _voiceVolume);
     notifyListeners();
   }
 
@@ -691,6 +719,16 @@ class GameData extends ChangeNotifier {
 
   late double _shakeScale;
   late bool _reducedFlashing;
+  late bool _highVisibility;
+
+  /// Bold outlines on burgers (warm) and salads (green), and the scenery
+  /// sits further back. Looks only: the game plays exactly the same.
+  bool get highVisibility => _highVisibility;
+  set highVisibility(bool value) {
+    _highVisibility = value;
+    save.highVisibility = value;
+    notifyListeners();
+  }
 
   /// Screen shake strength, 0 (off) to 1 (full).
   double get screenShakeScale => _shakeScale;
@@ -789,7 +827,23 @@ class GameData extends ChangeNotifier {
   String get lastEmployeeReview =>
       save.getString('yp.lastEmployeeReview') ?? 'NO REVIEW YET';
 
+  static const _kRoughShifts = 'yp.roughShifts';
+
+  /// Runs in a row that ended before Wave 7.
+  int get roughShifts => save.getInt(_kRoughShifts);
+
+  /// 0..1: how much the rough-patch assist eases Waves 1-6 next run. It
+  /// starts after [Tuning.roughPatchAfter] rough runs in a row and is off
+  /// again as soon as a run reaches [Tuning.roughPatchClearWave].
+  double get roughPatchAssist =>
+      ((roughShifts - Tuning.roughPatchAfter + 1) / Tuning.roughPatchRamp)
+          .clamp(0.0, 1.0);
+
   bool recordRun({required int score, required int gold, int wave = 0}) {
+    save.setInt(
+      _kRoughShifts,
+      wave >= Tuning.roughPatchClearWave ? 0 : roughShifts + 1,
+    );
     save.setString('yp.lastEmployeeReview', EmployeeCareer.review(score, wave));
     _advanceDaily(4, score, best: true);
     save.recordShiftScore(wave > 10 ? 'night' : 'day', score);

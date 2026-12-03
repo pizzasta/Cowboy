@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flame/game.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -20,6 +22,7 @@ import 'ui/title_overlay.dart';
 import 'ui/stats_overlay.dart';
 import 'ui/victory_ending_overlay.dart';
 import 'ui/weapon_shop_overlay.dart';
+import 'ui/loading_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -89,82 +92,78 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
       },
       child: Scaffold(
         backgroundColor: Colors.black,
-        body: Listener(
-          behavior: HitTestBehavior.translucent,
-          onPointerDown: (e) =>
-              game.pointerDown(e.localPosition, pointer: e.pointer),
-          onPointerMove: (e) => game.pointerMove(
-            e.localPosition,
-            e.localDelta,
-            pointer: e.pointer,
+        // A desktop browser or a landscape tablet gets the same portrait
+        // playfield as a phone, centered: full-width it stretched burgers to
+        // 360 px and sent curly fries across 1,400 px in a second.
+        body: LayoutBuilder(
+          builder: (context, box) => Center(
+            child: SizedBox(
+              width: math.min(box.maxWidth, box.maxHeight * maxPlayAspect),
+              height: box.maxHeight,
+              child: _playfield(),
+            ),
           ),
-          onPointerUp: (e) =>
-              game.pointerUp(e.localPosition, pointer: e.pointer),
-          onPointerCancel: (e) => game.pointerCancel(pointer: e.pointer),
-          child: Stack(
-            children: [
-              Positioned.fill(
-                child: GameWidget<YeehawGame>(
-                  game: game,
-                  loadingBuilder: (_) => Container(
-                    color: Colors.black,
-                    alignment: Alignment.center,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Text(
-                          'YEEHAW PATTY',
-                          style: TextStyle(
-                            fontSize: 26,
-                            fontWeight: FontWeight.bold,
-                            color: YP.gold,
-                          ),
-                        ),
-                        const SizedBox(height: 24),
-                        const SizedBox(
-                          width: 120,
-                          child: LinearProgressIndicator(color: YP.gold),
-                        ),
-                        const SizedBox(height: 16),
-                        Text('Unloadin\' the wagon...', style: YP.body(16)),
-                      ],
-                    ),
-                  ),
-                  overlayBuilderMap: {
-                    YeehawGame.ovIntro: (_, g) => IntroOverlay(game: g),
-                    YeehawGame.ovTitle: (_, g) =>
-                        _MenuEntrance(child: TitleOverlay(game: g)),
-                    YeehawGame.ovPause: (_, g) =>
-                        _MenuEntrance(child: PauseOverlay(game: g)),
-                    YeehawGame.ovGamble: (_, g) =>
-                        _MenuEntrance(child: DriveThruGambleOverlay(game: g)),
-                    YeehawGame.ovReceipt: (_, g) =>
-                        _MenuEntrance(child: DeathReceiptOverlay(game: g)),
-                    YeehawGame.ovShop: (_, g) =>
-                        _MenuEntrance(child: WeaponShopOverlay(game: g)),
-                    YeehawGame.ovBadges: (_, g) =>
-                        _MenuEntrance(child: BadgesOverlay(game: g)),
-                    YeehawGame.ovSettings: (_, g) =>
-                        _MenuEntrance(child: SettingsOverlay(game: g)),
-                    YeehawGame.ovVictory: (_, g) =>
-                        VictoryEndingOverlay(game: g),
-                    YeehawGame.ovStats: (_, g) =>
-                        _MenuEntrance(child: StatsOverlay(game: g)),
-                    YeehawGame.ovDaily: (_, g) =>
-                        _MenuEntrance(child: DailySpecialOverlay(game: g)),
-                    YeehawGame.ovSecret: (_, g) =>
-                        _MenuEntrance(child: SecretMenuOverlay(game: g)),
-                    YeehawGame.ovShiftModifiers: (_, g) =>
-                        _MenuEntrance(child: ShiftModifiersOverlay(game: g)),
-                  },
-                ),
+        ),
+      ),
+    );
+  }
+
+  /// Widest playfield, as width / height (a tall phone is about 0.46).
+  static const maxPlayAspect = 0.62;
+
+  Widget _playfield() {
+    return Builder(
+      builder: (context) => Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: (e) {
+          // Web: wake the audio channels the game clock starts (voices).
+          game.sound.primeAudio();
+          game.pointerDown(e.localPosition, pointer: e.pointer);
+        },
+        onPointerMove: (e) =>
+            game.pointerMove(e.localPosition, e.localDelta, pointer: e.pointer),
+        onPointerUp: (e) => game.pointerUp(e.localPosition, pointer: e.pointer),
+        onPointerCancel: (e) => game.pointerCancel(pointer: e.pointer),
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: GameWidget<YeehawGame>(
+                game: game,
+                loadingBuilder: (_) => const LoadingScreen(),
+                overlayBuilderMap: {
+                  YeehawGame.ovIntro: (_, g) => IntroOverlay(game: g),
+                  YeehawGame.ovTitle: (_, g) =>
+                      _MenuEntrance(child: TitleOverlay(game: g)),
+                  YeehawGame.ovPause: (_, g) =>
+                      _MenuEntrance(child: PauseOverlay(game: g)),
+                  YeehawGame.ovGamble: (_, g) =>
+                      _MenuEntrance(child: DriveThruGambleOverlay(game: g)),
+                  YeehawGame.ovReceipt: (_, g) =>
+                      _MenuEntrance(child: DeathReceiptOverlay(game: g)),
+                  YeehawGame.ovShop: (_, g) =>
+                      _MenuEntrance(child: WeaponShopOverlay(game: g)),
+                  YeehawGame.ovBadges: (_, g) =>
+                      _MenuEntrance(child: BadgesOverlay(game: g)),
+                  YeehawGame.ovSettings: (_, g) =>
+                      _MenuEntrance(child: SettingsOverlay(game: g)),
+                  YeehawGame.ovVictory: (_, g) => VictoryEndingOverlay(game: g),
+                  YeehawGame.ovStats: (_, g) =>
+                      _MenuEntrance(child: StatsOverlay(game: g)),
+                  YeehawGame.ovDaily: (_, g) =>
+                      _MenuEntrance(child: DailySpecialOverlay(game: g)),
+                  YeehawGame.ovSecret: (_, g) =>
+                      _MenuEntrance(child: SecretMenuOverlay(game: g)),
+                  YeehawGame.ovShiftModifiers: (_, g) =>
+                      _MenuEntrance(child: ShiftModifiersOverlay(game: g)),
+                },
               ),
-              IntercomBanner(
-                line: game.intercom,
-                reducedFlashing: () => game.data.reducedFlashing,
-              ),
-            ],
-          ),
+            ),
+            IntercomBanner(
+              line: game.intercom,
+              reducedFlashing: () => game.data.reducedFlashing,
+              onBottom: (y) => game.intercomBottom = y,
+            ),
+          ],
         ),
       ),
     );

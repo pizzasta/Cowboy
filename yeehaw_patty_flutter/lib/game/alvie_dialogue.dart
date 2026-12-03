@@ -19,6 +19,7 @@ enum AlvieMoment {
   ufo,
   vending,
   customerShot,
+  sighting,
 }
 
 /// Alvie the Cat's deadpan running commentary.
@@ -50,6 +51,7 @@ class AlvieDialogue {
       'I saw that.',
     ],
     AlvieMoment.streak: [
+      '...Not bad, cowgirl.',
       'Okay. Okay, cowgirl.',
       'Somebody call the health inspector.',
       'I am, briefly, impressed.',
@@ -70,6 +72,7 @@ class AlvieDialogue {
       'No refunds. I checked.',
     ],
     AlvieMoment.nearDeath: [
+      "You're down to one hat. Just saying.",
       'One hat left. No pressure.',
       'This is fine. Mostly.',
       "I'm not saying I'd miss you.",
@@ -81,12 +84,14 @@ class AlvieDialogue {
       'Spare hat. You owe me a tuna.',
     ],
     AlvieMoment.petted: [
+      "...Mrrrow. Don't tell anyone.",
       '*purrs in Western*',
       'Ears only. We discussed this.',
       'Acceptable.',
       'Mrrrow. Yeehaw.',
     ],
     AlvieMoment.saladShot: [
+      'A salad. Really.',
       'Really? A salad?',
       'That was the healthy option.',
       'Corporate will hear about this.',
@@ -123,10 +128,17 @@ class AlvieDialogue {
       'That cactus had a family.',
     ],
     AlvieMoment.ufo: [
+      "I'm not seeing this.",
       "That's not our delivery driver.",
       'They can keep that one.',
       "I'm not filing that report.",
       'Even the aliens want a refund.',
+    ],
+    AlvieMoment.sighting: [
+      'Did you see that? Because I did not.',
+      "I'm not putting that in the report either.",
+      'Nope. Not today.',
+      'Eyes on the burgers, cowgirl.',
     ],
     AlvieMoment.customerShot: [
       'Really? A customer?',
@@ -140,6 +152,7 @@ class AlvieDialogue {
       "Don't ask for a refund.",
     ],
     AlvieMoment.bossFight: [
+      'Here comes management.',
       "I'll be under the porch.",
       'That one has a manager.',
       'Big order incoming.',

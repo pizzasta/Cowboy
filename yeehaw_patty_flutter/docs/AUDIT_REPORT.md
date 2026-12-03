@@ -252,3 +252,244 @@ Measured with the balance bot: 80 runs per weapon per profile, after the weapon-
   - Paid forgiveness lands and is counted.
   - A dead-centre hit is not counted.
   - The free gun misses at the same distance.
+
+## 9. Weapon identity, economy and pacing pass
+
+Every number below comes from the headless human-like bot
+(`test/balance/balance_sim.dart`, 150 runs per skill and weapon, 30 FPS).
+Bot profiles: beginner taps every 0.30–0.45 s with 25 % flat misses;
+average every 0.20–0.34 s with 15 %; skilled every 0.14–0.22 s with 6 %.
+None of them taps faster than 7 per second, so every advantage below shows
+up at **realistic human tapping speeds**, not at the guns' cooldown limits.
+The bot's misses land 40–90 px away, so it does **not** measure aim
+forgiveness: the aim bonuses are a real-player benefit on top of these
+numbers. Skilled Wave 10 clear rates carry about ±6 % noise; mean wave is
+the steadier figure.
+
+### Weapon identities
+
+| Weapon | Price | Identity (what it does) |
+|---|---|---|
+| Rusty Six-Shooter | Free | Reliable starter. No perks, no tricks. |
+| Ketchup Cannon | 120 | **Boss destroyer**: double damage to every boss. Its heavy shot also staggers a Double Bacon (slowed for 2 s) when it rips the foil. |
+| Mustard Repeater | 550 | **Precision and crowd control**: the widest aim forgiveness (+14 px), and every kill splashes mustard that slows the burgers around it to 40 % speed for 2.5 s. |
+| Golden Spatula | 1,500 | **Heavy knockback, never clogs**: every kill bats the patty into the nearest burger and knocks it down too (one per kill, no chain reactions). |
+
+Design notes from the iterations:
+
+* Pushing burgers *back down the road* (the first Spatula design) made it
+  **worse than the free gun** (average 6.04 vs 6.22 waves): a shoved burger
+  jumps away from the player's thumb and stays on screen longer. Clogs turned
+  out to be rare (at most one per run, only for fast tappers), so "never
+  clogs" alone is worth almost nothing. Knocking the next burger *down* is
+  what makes it the top weapon.
+* Letting the Ketchup Cannon one-shot Double Bacons made the cheapest
+  weapon as strong as the 550-gold Mustard (skilled 12.35 waves), so it
+  staggers instead.
+* A stronger Mustard slow stopped helping average players past 0.45×; their
+  deaths are crowding plus accidental salad shots, so its second trait is
+  precision (a near miss on a burger beats a salad).
+
+### Before and after, per weapon and skill
+
+Mean wave reached / share reaching Wave 7 / share clearing Wave 10.
+
+| Skill | Weapon | Before | After |
+|---|---|---|---|
+| Beginner | Rusty | 4.36 / 0 % / 0 % | 4.96 / 5 % / 0 % |
+| Beginner | Ketchup | 4.35 / 0 % / 0 % | 4.91 / 5 % / 0 % |
+| Beginner | Mustard | 4.34 / 0 % / 0 % | 5.10 / 7 % / 0 % |
+| Beginner | Spatula | 4.44 / 0 % / 0 % | 5.10 / 9 % / 0 % |
+| Average | Rusty | 6.30 / 38 % / 0 % | 6.24 / 40 % / 0 % |
+| Average | Ketchup | 6.61 / 56 % / 0 % | 6.48 / 47 % / 0 % |
+| Average | Mustard | 6.25 / 36 % / 0 % | 6.86 / 59 % / 0 % |
+| Average | Spatula | 6.31 / 46 % / 0 % | 7.21 / 70 % / 0 % |
+| Skilled | Rusty | 10.90 / 100 % / 38 % | 10.68 / 99 % / 44 % |
+| Skilled | Ketchup | 11.13 / 98 % / 50 % | 11.57 / 100 % / 58 % |
+| Skilled | Mustard | 11.77 / 100 % / 60 % | 12.91 / 100 % / 75 % |
+| Skilled | Spatula | 11.38 / 98 % / 58 % | 12.45 / 100 % / 73 % |
+
+Before, the 180-gold Mustard was no better than the free gun for average
+players (6.25 vs 6.30) and the Spatula was a sidegrade. After, value rises
+with price at every skill level (within noise for the top two at skilled),
+and the free gun is unchanged for average and skilled players. Beginner gains
+come mostly from the rough-patch assist below.
+
+### Economy and progression
+
+Weapons are the only thing gold buys, and the old income (≈330 gold per
+average run) bought the whole shop in about ten minutes. All gold earned in
+a run is now multiplied by `Tuning.goldRate` (0.2); one-off rewards (daily
+challenges, endings, the cat) are unchanged. Event texts show the amount
+actually paid. Progression simulation: 400 careers per skill replaying
+sampled runs in order, buying the cheapest locked weapon as soon as it's
+affordable and switching to it, plus 30 s of menus per run.
+
+| Skill | Before (50 / 180 / 400, full income) | Suggested 100 / 450 / 1,200, full income | **Shipped 120 / 550 / 1,500, gold × 0.2** |
+|---|---|---|---|
+| Beginner | all three by run 5 (0.2 h) | all by run 14 (0.5 h) | Ketchup run 5 (0.2 h), Mustard run 24 (1.1 h), Spatula run 69 (**3.3 h**) |
+| Average | all by run 3 (0.2 h) | all by run 6 (0.3 h) | Ketchup run 2 (0.15 h), Mustard run 11 (0.7 h), Spatula run 32 (**2.2 h**) |
+| Skilled | all by run 1 (0.1 h) | all by run 2 (0.3 h) | Ketchup run 1, Mustard run 3 (0.4 h), Spatula run 8 (**1.1 h**) |
+
+The suggested prices alone still unlocked everything in under 30 minutes,
+so income had to drop. A rate of 0.2 keeps every event amount a whole number
+(5 → 1, 60 → 12, 100 → 20). At that rate 120 / 550 / 1,500 gives a
+first unlock within about ten minutes and a full shop after one to three
+hours of play depending on skill, before daily challenge rewards, which
+shorten it for returning players. No timers, ads or purchases are involved.
+Existing saves keep their gold, unlocked weapons and equipped weapon
+(weapons are stored by name; tested).
+
+A float-drift bug surfaced here and is fixed: ten 0.2-gold kills summed to
+1.999…, which floored to 1.
+
+### Waves 3–7: distinct rhythms
+
+Same enemies, different beats. Each pattern keeps about the same number of
+burgers per wave as the flat pace it replaced, and is named on the wave
+banner.
+
+| Wave | Name | Rhythm |
+|---|---|---|
+| 3 | DOUBLE TROUBLE | Mostly Double Bacons, at a gentler pace (a first version sent them in pairs and nearly doubled Wave 3 deaths; reverted). |
+| 4 | LUNCH RUSH | 5 s lull, 3 s rush, repeating. |
+| 5 | SIDE ORDERS | Fewer burgers, more salads and curly fries to read. |
+| 6 | CALM BEFORE THE CONE | Quiet first half, then the dessert crowd (and the ice cream machine). |
+| 7 | STAMPEDE | Burgers arrive two at a time with gaps between. |
+
+Hats lost per run reaching the wave (starter gun, average player): W4
+0.55 → 0.73, W5 0.86 → 0.62, W6 1.42 → 1.13, W7 1.00 → 1.30. Run length is
+unchanged (3.2 min median).
+
+### Rough-patch assist for Waves 4–6
+
+After three runs in a row that end before Wave 7, the next run's Waves 1–6
+spawn up to 30 % slower with burgers up to 12 % slower, ramping in over
+three more rough runs. Reaching Wave 7 switches it off. It is announced on
+the Wave 1 banner ("SLOW LUNCH"), never applies to Wave 7 onward, Night
+Shift or runs with chosen challenge modifiers, and is saved with the
+progress.
+
+| Beginner (starter gun) | Without assist | With assist |
+|---|---|---|
+| Mean wave | 4.48 | 4.83 |
+| Reached Wave 7 | 0 % | 5 % |
+| Hats lost on Wave 4 | 1.26 | 1.08 |
+
+In the simulation it switched on for 84 % of beginner runs, 15 % of average
+runs and **0 %** of skilled runs.
+
+## 10. Difficulty curve pass
+
+Goal: every wave a little harder than the last, with no walls. Waves 1–2
+learn, 3–4 build, 5–6 aim, 7–8 intensity, 9–10 mastery. Wave 1 is
+unchanged.
+
+Every number below comes from the headless bot, using the free Rusty
+Six-Shooter with the rough-patch assist **off** (`SIM_ASSIST=0`), so it
+measures the raw curve. There were 60 runs per skill before and 150 after.
+Each cell shows hats lost per run on that wave / the share of runs that
+ended there.
+
+| Wave | Beginner before | Beginner after | Average before | Average after | Skilled before | Skilled after |
+|---|---|---|---|---|---|---|
+| 1 | 0.20 / 0% | 0.23 / 0% | 0.05 / 0% | 0.03 / 0% | 0.02 / 0% | 0.01 / 0% |
+| 2 | 0.30 / 2% | 0.31 / 1% | 0.08 / 0% | 0.08 / 0% | 0.00 / 0% | 0.03 / 0% |
+| 3 | 0.92 / 8% | 0.71 / 7% | 0.25 / 0% | 0.23 / 1% | 0.03 / 0% | 0.03 / 0% |
+| 4 | **1.33 / 59%** | 0.82 / 25% | 0.73 / 13% | 0.30 / 1% | 0.10 / 0% | 0.07 / 0% |
+| 5 | 1.91 / 86% | 1.23 / 59% | 0.81 / 12% | 0.42 / 5% | 0.15 / 0% | 0.14 / 0% |
+| 6 | 1.33 / 100% | 1.44 / 70% | **1.26 / 61%** | 0.79 / 17% | 0.28 / 2% | 0.12 / 0% |
+| 7 | – | 1.31 / 69% | **1.28 / 72%** | 0.63 / 27% | 0.14 / 0% | 0.12 / 2% |
+| 8 | – | 1.00 / 100% | 0.80 / 20% | 0.81 / 36% | 0.53 / 14% | 0.19 / 2% |
+| 9 | – | – | **1.25 / 100%** | 1.17 / 63% | 0.88 / 27% | 0.22 / 2% |
+| 10 | – | – | – | 1.05 / 65% | **1.43 / 59%** | 0.22 / 1% |
+
+Summary, before → after:
+
+| Skill | Mean wave reached | Reach Wave 7 | Clear Wave 10 |
+|---|---|---|---|
+| Beginner | 4.30 → 5.01 | 0% → 9% | 0% → 0% |
+| Average | 6.08 → 7.77 | 30% → 77% | 0% → 5% |
+| Skilled | 9.85 → 14.61 | 98% → 100% | 25% → 93% |
+
+With the assist on, which is what a struggling beginner actually gets, the
+beginner's mean wave is 5.32 and 17% reach Wave 7.
+
+**Weapon upgrades still pay off** (average skill, 150 runs each, mean wave /
+Wave 10 clears):
+
+| Weapon | Mean wave | Wave 10 clears |
+|---|---|---|
+| Rusty | 7.77 | 5% |
+| Ketchup | 8.03 | 6% |
+| Mustard | 8.11 | 9% |
+| Spatula | 8.10 | 5% |
+
+Every gun is worth having, but none of them turns the game easy. Every
+wave can be won with the free gun.
+
+### What changed and why
+
+- **Even steps:** each wave spawns about 7% faster than the last
+  (1.65 s on Wave 1 down to 0.85 s on Wave 10). Speed rises by the same 5.5%
+  every wave, to 1.5x on Wave 10.
+  - Before, the steps were uneven, and Wave 10 was 0.65 s.
+  - Night Shift opens at Wave 9 density.
+- **One new idea per wave:**
+  - Wave 4: ranch packets.
+  - Wave 5: ghost peppers (the Fever Dream) and the Angry Customer.
+  - Wave 6: slider boxes, two sliders per box (three from Wave 10), with
+    slower hops.
+  - Wave 7: faster salads.
+  - Before, Wave 4 brought the Gas Station, the Lunch Rush, ranch and ghost
+    peppers all at once, and Wave 5 brought sliders and the customer.
+- **Rhythm peaks capped:** no rhythm wave's busiest moment is denser than
+  the wave two later (tested). The Lunch Rush's rush was 0.65x the wave's
+  interval, denser than Wave 8; it is now 0.85x.
+- **Wave 7 Stampede:** only 15% of the paired burgers are Double Bacons
+  (was 30%).
+- **The Fever Dream (the pink/purple mode)** is a reward again:
+  - It spawns 0.9x the normal interval (was 0.6x: 1.7x the burgers).
+  - Burgers move at 0.85x speed.
+  - The swirl is a slow 26 px drift instead of a fast 46 px circle.
+  - Burgers get a light halo against the purple.
+  - Before, it caused the most hats lost on Wave 10 for skilled players.
+- **Backdrops never change the rules:** the location sets only the art,
+  the road and how much the painting is dimmed (County Fair 20%, Gas
+  Station 8%, Fever 15%). Every target gets a halo: dark on the desert
+  paintings, light on the Fever Dream's purple.
+- **Recovery beats:**
+  - Each wave after the first opens at 1.6x the spawn interval and eases
+    to full pace over 4 s.
+  - There is no new spawn for 1.4 s after a lost hat.
+  - The break after a boss or the customer lasts 2.8 s.
+  - Spawns slow to 1/1.35 of the usual rate while a hazard is in play
+    (frozen gun, ranch on the lens, a clog, the ice cream machine).
+- **No pile-ups:** only one special (ranch, ghost pepper or slider box) is
+  on screen at a time, never during a hazard, its cooldown or the Fever
+  Dream. The ice cream machine waits for the road to clear (tested).
+- **The Angry Customer:**
+  - Her second visit (Wave 9) was the wall: 18 throws at 0.6–0.9 s, with a
+    hat lost per 4 complaints. It is now 12 throws at 0.9–1.2 s, a hat per
+    5 complaints.
+  - Her first visit is 10 throws, a hat per 6 complaints.
+- **The Supersize gamble** stays the player's choice, at 3x gold, but it is
+  1.3x the burgers at 1.1x speed (was 1.4x at 1.15x). Revenge salads after a
+  "no" are down from 6 to 4.
+- **The Wave 10 boss** has 28 HP (was 25). It is a longer final fight, not a
+  harder one.
+- **Linda, the UFO and the tiny aliens** stay outside difficulty scaling.
+  They don't change speed or the spawn curve, and they cost nothing (tested).
+  The road only goes quiet while the UFO takes Linda, so the joke can be
+  seen.
+- **Web and desktop:**
+  - A browser wider than a phone now shows the same portrait playfield,
+    centered. Full width, a desktop window made burgers 360 px wide and
+    sent curly fries across 1,400 px in a second.
+  - The game simulates at most 1/20 s per frame, so a slow browser frame
+    slows the game down instead of skipping it ahead.
+
+The skilled bot taps 5–7 times a second at 6% misses, faster than most
+people. It clears 93% now, so treat its numbers as a ceiling. A good human
+player should find Waves 9–10 a real fight; only device playtests can
+confirm that.

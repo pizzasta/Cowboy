@@ -129,7 +129,11 @@ class Target {
   // Look
   Color? tint;
   double tintAmount = 0;
+
+  /// Seconds left under a Mustard Repeater splash (moves slower).
+  double mustard = 0;
   double flash = 0; // white hit-flash, decays
+  double lastFlashAt = -100; // game time of the last hit-flash
   double freeze = 0; // hit-stop: motion pauses for a few frames
   double squash = 1; // vertical squash (Double Bacon stomp)
 
@@ -171,6 +175,25 @@ class Target {
   }
 
   static final _rng = math.Random();
+
+  /// Readability halo behind every live target (0 = off, 1 = full), set by
+  /// the game per backdrop so burgers pop off busy art like the County Fair.
+  static double halo = 0;
+  static Color haloColor = const Color(0xFF1A0E06);
+
+  /// Soft (blurred) halo; off on low-power devices, where it's a crisp rim.
+  static bool haloSoft = true;
+
+  /// A thin light "sticker" outline (0 = off, 1 = full), set by the game as
+  /// the light drops, so a brown burger never sinks into a dusk painting.
+  /// Salads get their own colour, so the two never read alike.
+  static double rim = 0;
+  static double rimWidth = 1.4;
+  static Color rimColor = const Color(0xFFFFF1CF);
+  static Color rimSaladColor = const Color(0xFF8DFF7A);
+
+  /// What it is at a glance: the thing you must NOT shoot.
+  bool get isSaladLike => kind == TargetKind.salad;
   double z = 0;
 
   // Unplug switch
@@ -284,6 +307,57 @@ class Target {
         tint!.withValues(alpha: tintAmount),
         BlendMode.srcATop,
       );
+    }
+    if (halo > 0 && !dead && kind != TargetKind.iceCreamMachine) {
+      final rim = Paint()
+        ..filterQuality = FilterQuality.low
+        ..colorFilter = ColorFilter.mode(
+          haloColor.withValues(alpha: (0.55 * halo * drawAlpha).clamp(0, 1)),
+          BlendMode.srcIn,
+        );
+      if (haloSoft) {
+        rim.maskFilter = MaskFilter.blur(
+          BlurStyle.normal,
+          math.max(2.0, w * 0.035),
+        );
+      }
+      canvas.drawImageRect(
+        image,
+        Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+        Rect.fromCenter(center: Offset.zero, width: w * 1.08, height: h * 1.08),
+        rim,
+      );
+    }
+    if (rim > 0 && !dead && kind != TargetKind.iceCreamMachine) {
+      final colour = isSaladLike ? rimSaladColor : rimColor;
+      final edge = Paint()
+        ..filterQuality = FilterQuality.low
+        ..colorFilter = ColorFilter.mode(
+          colour.withValues(alpha: (rim * drawAlpha).clamp(0.0, 1.0)),
+          BlendMode.srcIn,
+        );
+      final src = Rect.fromLTWH(
+        0,
+        0,
+        image.width.toDouble(),
+        image.height.toDouble(),
+      );
+      final r = rimWidth;
+      // Four nudged silhouettes make an even outline; eight when it's thick.
+      final steps = r > 2 ? 8 : 4;
+      for (var i = 0; i < steps; i++) {
+        final a = i * 2 * math.pi / steps;
+        canvas.drawImageRect(
+          image,
+          src,
+          Rect.fromCenter(
+            center: Offset(math.cos(a) * r, math.sin(a) * r),
+            width: w,
+            height: h,
+          ),
+          edge,
+        );
+      }
     }
     if (deathStyle == DeathStyle.boxOpen) {
       _drawOpeningBox(canvas, image, w, h, paint);

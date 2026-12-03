@@ -222,7 +222,8 @@ class _NeonButtonState extends State<NeonButton>
             builder: (context, child) {
               final t = _flicker.value * 2 * math.pi;
               // Mostly steady glow with the occasional dying-neon stutter.
-              final stutter = (math.sin(t * 7) > 0.96 || (t > 4.0 && t < 4.15))
+              // (Rare enough to stay well under 3 flickers a second.)
+              final stutter = (math.sin(t * 3) > 0.97 || (t > 4.0 && t < 4.15))
                   ? 0.35
                   : 1.0;
               final glow = (0.75 + 0.25 * math.sin(t * 2)) * stutter;

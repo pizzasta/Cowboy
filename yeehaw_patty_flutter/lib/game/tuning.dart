@@ -1,3 +1,5 @@
+import 'interactive_props.dart';
+
 // Every gameplay number in one place, so the game can be re-tuned without
 // hunting through the code.
 
@@ -21,7 +23,99 @@ class Tuning {
   // Hot Sauce Hallucination (FEVER-DREAM)
   static const double feverDuration = 7;
   static const int feverMultiplier = 5;
-  static const double feverSwirl = 46;
+
+  /// A slow drift (it was 46 px at twice the speed: nearly untappable).
+  static const double feverSwirl = 26;
+
+  /// Spawn-interval multiplier during the Fever Dream (was 0.6: 1.7x the
+  /// burgers on a purple sky). It's a reward: a few more, not a flood.
+  static const double feverSpawn = 0.9;
+
+  /// Fever Dream burgers move in slow motion.
+  static const double feverPace = 0.85;
+
+  // Difficulty curve (see docs/AUDIT_REPORT.md §10)
+  /// Burger speed added per wave (Wave 10 = 1.5x Wave 1).
+  static const double speedPerWave = 0.055;
+
+  /// Each wave after the first opens this much sparser and ramps to its
+  /// full pace over [waveWarmUp] seconds: a recovery beat between waves.
+  static const double warmUpStart = 1.6;
+  static const double waveWarmUp = 4;
+
+  /// How much each backdrop is dimmed behind the action, so burgers stay
+  /// readable (the County Fair is the busiest painting).
+  static double backdropDim(Location l) => switch (l) {
+    Location.fastFoodRestaurant => 0.0,
+    // The paintings themselves are quieter in the play area now
+    // (tool/art/declutter_backdrops.py), so less dimming keeps them bright.
+    Location.gasStation => 0.05,
+    Location.countyFair => 0.13,
+  };
+  static const double feverBackdropDim = 0.12;
+
+  /// Background story scenes wait for a lull: at most this many burgers on
+  /// screen, unless the wave is already this many seconds in.
+  /// Once the story has been told, the chance a shift gets the UFO
+  /// abduction again (Wave 1 only): about one shift in six.
+  static const double lindaUfoEncoreChance = 0.17;
+
+  static const int sceneQuietBurgers = 3;
+  static const double sceneQuietWait = 10;
+
+  /// Where the broken ice cream machine lands (fraction of the screen from
+  /// the left; mirrored for the right): to the side, out of the lane.
+  static const double machineEdgeX = 0.22;
+
+  /// The After-Hours Special: the last fair wave, after closing time. A new
+  /// look (the fair by its own neon, glowing burgers) and nothing else.
+  static const int afterHoursWave = 9;
+
+  /// The living background: the chance a wave gets a rare sight, and how
+  /// many different sights earn BACKGROUND CHECK.
+  static const double sightChancePerWave = 0.35;
+
+  /// Alvie's faces: how long the unimpressed look and the slow blink last.
+  static const double alvieUnimpressedSeconds = 2.2;
+  static const double alvieSlowBlinkSeconds = 1.6;
+
+  /// How far left/right sounds pan with where they happen (0..1).
+  static const double panWidth = 0.55;
+
+  /// Most pieces of rubble on the ground at once.
+  static const int rubbleMax = 40;
+
+  /// How far (px) the painting leans toward your aim.
+  static const double parallaxPx = 6;
+  static const int sightsForBadge = 4;
+  static const double afterHoursDim = 0.2;
+
+  /// High Visibility: how much further the scenery sits back.
+  static const double highVisibilityDim = 0.2;
+
+  /// The light "sticker" rim on targets, by how dark the scene is.
+  static double targetRim({
+    required int wave,
+    required bool afterHours,
+    required bool night,
+  }) => afterHours
+      ? 0.75
+      : night
+      ? 0.6
+      : wave >= 7
+      ? 0.55
+      : wave >= 4
+      ? 0.35
+      : 0.2;
+
+  /// Spawn-interval multiplier while a hazard is in play.
+  static const double hazardSpawnEase = 1.35;
+
+  /// Seconds with no new spawn after losing a hat.
+  static const double hitBreather = 1.4;
+
+  /// Seconds between clearing a boss wave and the next wave.
+  static const double afterBossRest = 2.8;
 
   // Background art alignment (fractions of bg_desert_sunset)
   static const double placeholderHorizonFromTop = 0.42;
@@ -36,6 +130,18 @@ class Tuning {
   static const double heatCoolDelay = 0.6;
   static const int shakesToUnclog = 5;
   static const int tapsToUnclog = 4; // No-Shake Mode
+
+  /// The gun can't clog before this wave: Wave 2 adds one idea, not three.
+  static const int clogFromWave = 3;
+
+  /// The vending machine's first visit (it was Wave 2).
+  static const int vendingFromWave = 3;
+
+  /// After a clog clears: seconds before new burgers arrive...
+  static const double clearRecovery = 1.5;
+
+  /// ...and seconds in which a burger reaching Patty still splats harmlessly.
+  static const double clogGrace = 1.0;
   static const double shakeThreshold =
       14; // m/s² of user acceleration: firm, not violent
   static const double shakeTapValue =
@@ -53,24 +159,30 @@ class Tuning {
   static const double machineMaxLife = 15;
 
   // The Angry Customer
-  static const int customerThrows = 14;
-  static const int complaintsPerHat = 4;
+  /// Her return on Wave 9 is one step up from Wave 5, not a wall: it was 12
+  /// throws, 3-fry volleys and a hat per 5 complaints, and 72% of average
+  /// players died there (docs/AUDIT_REPORT.md §11).
+  static const int customerThrows = 10;
+  static const int complaintsPerHat = 6;
+
+  /// Seconds she winds up (arm back, a "!") before each throw.
+  static const double customerWindUp = 0.45;
 
   /// Her first visit (Wave 5) was the wall in the bot runs (5 of 7 average
   /// players died there): fewer throws, more patience per hat.
-  static const int customerFirstThrows = 11;
-  static const int complaintsPerHatFirst = 5;
+  static const int customerFirstThrows = 10;
+  static const int complaintsPerHatFirst = 6;
   static const int customerBaseGold = 20;
   static const int customerCalmBonusGold = 30;
 
   // Drive-thru speaker gamble
   static const int supersizeGold = 3;
-  static const double supersizePace = 1.15;
+  static const double supersizePace = 1.1;
 
-  /// Spawn-interval multiplier while supersized (0.7 = ~1.4x the burgers).
+  /// Spawn-interval multiplier while supersized (0.78 = ~1.3x the burgers).
   /// Tuned with the human-like bot: 0.5 + 1.35x pace made YES nearly fatal.
-  static const double supersizeSpawn = 0.7;
-  static const int revengeSalads = 6;
+  static const double supersizeSpawn = 0.78;
+  static const int revengeSalads = 4;
 
   // Chaos guardrails
   static const double hazardCooldown =
@@ -103,8 +215,8 @@ class Tuning {
   static const int pettyCritGold = 3;
 
   /// Slider Stampede box: first wave, base spawn chance, sliders inside.
-  static const int sliderBoxFromWave = 5;
-  static const double sliderBoxChance = 0.04;
+  static const int sliderBoxFromWave = 6;
+  static const double sliderBoxChance = 0.035;
 
   /// Mini sliders hang by the box for this long, then launch one at a time.
   static const double sliderHang = 0.7;
@@ -114,6 +226,45 @@ class Tuning {
   /// The 99¢ Special: spawn chance (Wave 2+) and bonus Greasy Gold.
   static const double ninetyNineChance = 0.05;
   static const int ninetyNineGold = 4;
+
+  // Weapon identities (each works at normal human tapping speed).
+  /// Mustard Repeater: a kill splashes mustard; burgers within this share
+  /// of the screen width move at [mustardSpeed] for [mustardTime] seconds.
+  static const double mustardRadius = 0.35;
+  static const double mustardSpeed = 0.3;
+  static const double mustardTime = 3.0;
+
+  /// Ketchup Cannon: seconds a Double Bacon stays slowed (at [mustardSpeed])
+  /// after the cannon rips its foil.
+  static const double ketchupStagger = 2.0;
+
+  /// Golden Spatula: a kill bats the patty into the burgers within this
+  /// share of the screen width.
+  static const double spatulaRadius = 0.38;
+
+  /// How many nearby burgers a Golden Spatula kill knocks down with it.
+  static const int spatulaBowl = 1;
+
+  // Rough-patch assist (beginners stuck on Waves 4-6)
+  /// Runs in a row ending before [roughPatchClearWave] before the assist starts.
+  static const int roughPatchAfter = 3;
+
+  /// Further rough runs until it reaches full strength.
+  static const int roughPatchRamp = 3;
+
+  /// Reaching this wave switches the assist off again.
+  static const int roughPatchClearWave = 7;
+
+  /// At full strength: Waves 1-6 spawn this much slower and their burgers
+  /// walk this much slower. Wave 7 onward is untouched.
+  static const double roughPatchSpawn = 0.3;
+  static const double roughPatchSpeed = 0.12;
+
+  /// Every Greasy Gold amount earned in a run is multiplied by this. The
+  /// weapon shop is the only place gold is spent: at 0.2 the simulated
+  /// average player unlocks the Golden Spatula in a little over two hours
+  /// of play (docs/AUDIT_REPORT.md §9) instead of twenty minutes.
+  static const double goldRate = 0.2;
 
   /// Cap on every gold multiplier combined (sustainable economy).
   static const double maxGoldMultiplier = 5;
@@ -142,7 +293,27 @@ class Tuning {
   static const double alvieRightEyeX = 0.45;
   static const double alvieEyesY = 0.16;
 
+  /// A full-screen flash (red hurt vignette, white boss-kill flash) rises
+  /// at most once in this many seconds: never more than 3 flashes a second.
+  static const double minScreenFlashGap = 0.34;
+
+  /// Where Alvie's tail and ears hinge, in sidekick_alvie pixels (438 x 534;
+  /// the layers are cut by tool/art/alvie_layers.py).
+  static const alvieTailPivot = (252.0, 366.0);
+  static const alvieEarLeftPivot = (122.0, 104.0);
+  static const alvieEarRightPivot = (218.0, 76.0);
+
   /// Where Alvie's secret-ending crown sits on his hat, as fractions of his sprite.
   static const double alvieCrownX = 0.33;
   static const double alvieCrownY = 0.05;
+
+  /// Spawn rate while the UFO takes Linda and the tiny aliens walk off
+  /// (fraction of normal): quiet enough to notice the joke.
+  static const lindaShowSpawn = 0.25;
+
+  /// Seconds into sfx_ufo_suck where its gulp lands (when Linda goes in).
+  static const ufoSuckGulpAt = 1.48;
+
+  /// Seconds a "Meanwhile..." postcard stays up between places.
+  static const double postcardTime = 3.2;
 }

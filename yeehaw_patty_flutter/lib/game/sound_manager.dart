@@ -2,8 +2,10 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 
 import 'game_data.dart';
+import 'voice_director.dart';
 
 /// Every sound the game knows about. Drop a file with this name
 /// (.wav, .mp3, .m4a, .ogg or .aac) into assets/audio/ and it plays.
@@ -69,22 +71,47 @@ enum Sfx {
   tractorBeam('sfx_tractor_beam'),
   vendRattle('sfx_vend_rattle'),
   spark('sfx_spark'),
+  // The saucer takes Linda; three tiny aliens fall out.
+  ufoSuck('sfx_ufo_suck'),
+  ufoSputter('sfx_ufo_sputter'),
+  alienPop('sfx_alien_pop'),
+  alienChatter('sfx_alien_chatter'),
+  alienEep('sfx_alien_eep'),
   // Low-budget voice acting
   pattyYeehaw('vo_patty_yeehaw'),
   pattyEatMustard('vo_patty_eat_mustard'),
   karenManager('vo_karen_manager'),
   karenUnacceptable('vo_karen_unacceptable'),
-  // Optional extra voice moments (silent until recorded)
+  // Optional extra voice moments (voiced by tool/audio/make_voices.py)
   pattyBossKill('vo_patty_boss_kill'),
   pattyGameOver('vo_patty_game_over'),
   pattySalad('vo_patty_salad'),
-  lindaClassified('vo_linda_classified');
+  lindaClassified('vo_linda_classified'),
+  // Alvie (male: a low, dry, unimpressed tomcat). Voiced offline with Piper;
+  // a line with no voice gets a meow. See docs/VOICE_CREDITS.md.
+  alvieStreak('vo_alvie_streak'),
+  alvieNearDeath('vo_alvie_near_death'),
+  alvieBoss('vo_alvie_boss'),
+  alvieSalad('vo_alvie_salad'),
+  alviePetted('vo_alvie_petted'),
+  alvieUfo('vo_alvie_ufo'),
+  alvieAccounting('vo_alvie_accounting');
 
   const Sfx(this.file);
   final String file;
 }
 
-class SoundManager {
+/// How the game's audio sits with the rest of the phone (see [SoundManager.init]).
+final AudioContext gameAudioContext = AudioContext(
+  iOS: AudioContextIOS(category: AVAudioSessionCategory.ambient),
+  android: const AudioContextAndroid(
+    usageType: AndroidUsageType.game,
+    contentType: AndroidContentType.sonification,
+    audioFocus: AndroidAudioFocus.none,
+  ),
+);
+
+class SoundManager implements VoiceOutput {
   SoundManager._();
   static final SoundManager instance = SoundManager._();
 
@@ -122,6 +149,10 @@ class SoundManager {
 
   /// Music dips under a spoken punchline so the line always lands.
   bool _voiceDuck = false;
+
+  /// How loud effects play while someone is speaking.
+  static const sfxUnderVoiceGain = 0.6;
+  double get _sfxUnderVoice => _voiceDuck ? sfxUnderVoiceGain : 1.0;
   int _voiceDuckGen = 0;
   double get _musicGain =>
       _data.musicVolume * (_ducked || _voiceDuck ? 0.2 : 0.6);
@@ -171,9 +202,27 @@ class SoundManager {
       if (!_paths.containsKey(name)) _generated[name] = _synthesize(name);
     }
     if (!enabled) return; // tests: no audio plugin
-    // Preload every sound at boot so the first splat never stutters.
+    // A game, not a music app: on iOS, respect the Ring/Silent switch and
+    // mix with whatever the player is listening to (Apple's guidance for
+    // games); on Android, play as game audio without grabbing audio focus
+    // on every splat. Calls and backgrounding pause us via the app
+    // lifecycle (see YeehawGame.appLifecycleChanged).
     try {
-      await AudioCache.instance.loadAll(_paths.values.toList());
+      await AudioPlayer.global.setAudioContext(gameAudioContext);
+    } catch (_) {}
+    // Preload every sound at boot so the first splat never stutters. (Not
+    // the hundreds of voice lines: each loads the first time it's said.)
+    try {
+      await AudioCache.instance.loadAll([
+        for (final e in _paths.entries)
+          if (!e.key.startsWith('vo_') && !e.key.startsWith('amb_')) e.value,
+      ]);
+    } catch (_) {}
+    try {
+      _voicePlayer = AudioPlayer()..setReleaseMode(ReleaseMode.stop);
+    } catch (_) {}
+    try {
+      _ambience = AudioPlayer()..setReleaseMode(ReleaseMode.loop);
     } catch (_) {}
     try {
       for (var i = 0; i < 8; i++) {
@@ -318,7 +367,8 @@ class SoundManager {
     return bytes.buffer.asUint8List();
   }
 
-  void play(Sfx sfx, {double volume = 1.0, double rate = 1.0}) {
+  /// [pan]: -1 (left) .. 1 (right), so a sound comes from where it happened.
+  void play(Sfx sfx, {double volume = 1.0, double rate = 1.0, double pan = 0}) {
     if (_suspended) return;
     // Throttle: at most one of each sound every 60ms, so rapid thumb-tapping
     // can't distort or overrun Android's audio buffer.
@@ -326,9 +376,12 @@ class SoundManager {
     if (now - (_lastPlayed[sfx] ?? -1000) < 60) return;
     _lastPlayed[sfx] = now;
     final path = _source(sfx.file);
-    if (path == null || _voices.isEmpty || _data.sfxVolume <= 0) return;
+    if (path == null || _voices.isEmpty) return;
+    final isVoice = sfx.file.startsWith('vo_');
+    final channel = isVoice ? _data.voiceVolume : _data.sfxVolume;
+    if (channel <= 0) return;
     if (!enabled) return;
-    if (sfx.file.startsWith('vo_')) _duckForVoice();
+    if (isVoice) _duckForVoice();
     AudioPlayer? selected;
     for (var i = 0; i < _voices.length; i++) {
       final candidate = _voices[_nextVoice++ % _voices.length];
@@ -351,6 +404,8 @@ class SoundManager {
       Sfx.burgerSplat ||
       Sfx.propHit ||
       Sfx.casingTink => 0.96 + _pitchRandom.nextDouble() * 0.08,
+      // Alvie is a big, unimpressed tomcat: his meow sits low.
+      Sfx.alvieMeow => 0.82,
       _ => 1.0,
     };
     _safely(() async {
@@ -361,9 +416,17 @@ class SoundManager {
           (rate * variation).clamp(0.5, 2.0).toDouble(),
         );
         if (_suspended) return;
+        try {
+          await player.setBalance(pan.clamp(-1.0, 1.0).toDouble());
+        } catch (_) {
+          // Some platforms can't pan: the sound plays centred.
+        }
+        if (_suspended) return;
         await player.play(
           path,
-          volume: (volume * _data.sfxVolume * gain).clamp(0.0, 1.0),
+          // Effects step back under a character's line (music dips more).
+          volume: (volume * channel * gain * (isVoice ? 1 : _sfxUnderVoice))
+              .clamp(0.0, 1.0),
         );
       } finally {
         _startingVoices.remove(player);
@@ -504,13 +567,64 @@ class SoundManager {
       for (final v in _voices) {
         await v.stop();
       }
+      await _voicePlayer?.stop();
+      await _ambience?.pause();
     });
   }
+
+  /// Web only: on the browser, each player gets its own Web Audio context
+  /// the first time it is given a sound. Music and taps start theirs inside
+  /// a tap, but the voice channel, the ambience bed and some effects are
+  /// first started by the game clock, and iOS Safari leaves a context
+  /// started outside a tap suspended: the line "plays" in silence, with no
+  /// error. So the first few taps (and the first taps after coming back
+  /// from the background) play a sliver of silence on each of those
+  /// players, inside the tap, which starts their contexts for good.
+  int _primeTaps = 0;
+  static const _primeTapsWanted = 3;
+  void primeAudio() {
+    if (!kIsWeb || !enabled || _primeTaps >= _primeTapsWanted) return;
+    _primeTaps++;
+    final silence = BytesSource(_silence, mimeType: 'audio/wav');
+    for (final p in [?_voicePlayer, ?_ambience, ..._voices]) {
+      _safely(() async {
+        if (p.state == PlayerState.playing) return; // already running
+        await p.play(silence, volume: 0);
+      });
+    }
+  }
+
+  /// 50 ms of silence, 8 kHz mono 16-bit WAV.
+  static final Uint8List _silence = () {
+    const sr = 8000, n = 400;
+    final b = ByteData(44 + n * 2);
+    void str(int at, String t) {
+      for (var i = 0; i < t.length; i++) {
+        b.setUint8(at + i, t.codeUnitAt(i));
+      }
+    }
+
+    str(0, 'RIFF');
+    b.setUint32(4, 36 + n * 2, Endian.little);
+    str(8, 'WAVEfmt ');
+    b.setUint32(16, 16, Endian.little);
+    b.setUint16(20, 1, Endian.little);
+    b.setUint16(22, 1, Endian.little);
+    b.setUint32(24, sr, Endian.little);
+    b.setUint32(28, sr * 2, Endian.little);
+    b.setUint16(32, 2, Endian.little);
+    b.setUint16(34, 16, Endian.little);
+    str(36, 'data');
+    b.setUint32(40, n * 2, Endian.little);
+    return b.buffer.asUint8List();
+  }();
 
   /// App foregrounded: bring back whichever loop was playing (if any).
   void unsuspend() {
     if (!_suspended) return;
     _suspended = false;
+    _primeTaps = 0; // the browser may have suspended them again
+    _resumeAmbience();
     if (!_musicWanted || _musicHeld) return;
     _safely(() async {
       if (_feverOn && _fever != null) {
@@ -532,6 +646,62 @@ class SoundManager {
     });
   }
 
+  // ---- Location ambience: a quiet bed under everything ----
+
+  AudioPlayer? _ambience;
+  String? _ambienceFile;
+  int _ambienceGen = 0;
+  double _ambienceLevel = 0;
+
+  /// How loud the bed sits, relative to the SFX volume.
+  static const ambienceGain = 0.45;
+
+  double get _ambienceTarget =>
+      (_data.sfxVolume * ambienceGain).clamp(0.0, 1.0).toDouble();
+
+  /// Fades to the bed for [file] (amb_desert, amb_gas, amb_fair, amb_night),
+  /// or to silence for null. Missing files just mean no bed.
+  void setAmbience(String? file) {
+    if (file == _ambienceFile) return;
+    _ambienceFile = file;
+    final player = _ambience;
+    if (player == null || !enabled) return;
+    final gen = ++_ambienceGen;
+    _safely(() async {
+      // Out with the old (a short fade, never a cut)...
+      final from = _ambienceLevel;
+      for (var i = 1; i <= 8 && from > 0; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 60));
+        if (gen != _ambienceGen) return;
+        _ambienceLevel = from * (1 - i / 8);
+        await player.setVolume(_ambienceLevel);
+      }
+      await player.stop();
+      final source = file == null ? null : _source(file);
+      if (source == null || gen != _ambienceGen || _suspended) return;
+      // ...and in with the new, slowly.
+      _ambienceLevel = 0;
+      await player.play(source, volume: 0);
+      for (var i = 1; i <= 20; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 80));
+        if (gen != _ambienceGen) return;
+        _ambienceLevel = _ambienceTarget * i / 20;
+        await player.setVolume(_ambienceLevel);
+      }
+    });
+  }
+
+  void _resumeAmbience() {
+    final player = _ambience;
+    if (player == null || _ambienceFile == null) return;
+    _safely(() async {
+      if (_suspended) return;
+      _ambienceLevel = _ambienceTarget;
+      await player.setVolume(_ambienceLevel);
+      await player.resume();
+    });
+  }
+
   void stopMusic() {
     _musicHeld = true;
     _safely(() async {
@@ -546,19 +716,59 @@ class SoundManager {
     _rampGains();
   }
 
-  /// Dips the music for ~1.8 s under a voice line, then brings it back.
-  void _duckForVoice() {
+  /// The one channel every character speaks on (see VoiceDirector): a new
+  /// line always replaces the last, so voices can't overlap.
+  AudioPlayer? _voicePlayer;
+  int _voiceGen = 0;
+
+  @override
+  void playVoice(String file, Duration length) {
+    final source = _source(file);
+    final player = _voicePlayer;
+    final gen = ++_voiceGen;
+    if (source == null || player == null || !enabled || _suspended) return;
+    if (_data.voiceVolume <= 0) return;
+    _duckForVoice(length + const Duration(milliseconds: 300));
+    _safely(() async {
+      await player.stop();
+      if (gen != _voiceGen || _suspended) return;
+      await player.setPlaybackRate(1.0);
+      await player.play(source, volume: _data.voiceVolume.clamp(0.0, 1.0));
+    });
+  }
+
+  @override
+  void stopVoice() {
+    final gen = ++_voiceGen;
+    final player = _voicePlayer;
+    if (player == null || !enabled) return;
+    _safely(() async {
+      if (gen == _voiceGen) await player.stop();
+    });
+    // The music comes back up shortly after the voice is cut off.
+    _duckForVoice(const Duration(milliseconds: 250));
+  }
+
+  /// Dips the music under a voice line for [length] (about 1.8 s for a
+  /// one-shot), then brings it back.
+  void _duckForVoice([Duration length = const Duration(milliseconds: 1800)]) {
     final gen = ++_voiceDuckGen;
     _voiceDuck = true;
     _rampGains();
-    Future<void>.delayed(const Duration(milliseconds: 1800), () {
+    Future<void>.delayed(length, () {
       if (gen != _voiceDuckGen) return;
       _voiceDuck = false;
       _rampGains();
     });
   }
 
-  void _applyVolumes() => _rampGains();
+  void _applyVolumes() {
+    _rampGains();
+    final bed = _ambience;
+    if (bed == null || _ambienceFile == null || _suspended || !enabled) return;
+    _ambienceLevel = _ambienceTarget;
+    _safely(() => bed.setVolume(_ambienceLevel));
+  }
 
   // Short gain ramps avoid abrupt volume jumps under dialogue or settings changes.
   void _rampGains() {

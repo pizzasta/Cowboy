@@ -32,6 +32,13 @@ class GameArt {
     'boss_angry_customer',
     'event_ice_cream_machine',
     'unplug_switch',
+    'alien_walk',
+    'alien_tumble',
+    'alien_trip',
+    'alien_getup',
+    'alien_think',
+    'encounter_linda_antenna',
+    'weapon_rusty_six_shooter',
     'weapon_ketchup_cannon',
     'weapon_mustard_repeater',
     'weapon_golden_spatula',
@@ -96,14 +103,38 @@ class GameArt {
     'encounter_linda_fever',
     'encounter_ufo',
     'encounter_vending',
+    // "Meanwhile..." postcards between places, once the aliens have landed.
+    'story_gas_station',
+    'story_fair_judging',
+    'story_fair_ride',
+    // The After-Hours Special: the fair by night, glow-in-the-dark food.
+    'bg_fair_night',
+    'glow_burger',
+    'glow_salad',
+    // The living background: soft cloud sprites (see Ambience).
+    'amb_cloud_1',
+    'amb_cloud_2',
+    'amb_cloud_3',
     // Optional animation frames (used automatically when present)
     'patty_idle_blink',
     'sidekick_alvie_blink',
+    'sidekick_alvie_unimpressed',
+    'sidekick_alvie_body',
+    'sidekick_alvie_body_blink',
+    'sidekick_alvie_body_unimpressed',
+    'sidekick_alvie_tail',
+    'sidekick_alvie_ear_left',
+    'sidekick_alvie_ear_right',
+    'sidekick_alvie_brim',
     'encounter_linda_blink',
     'encounter_linda_walk_1',
     'encounter_linda_walk_2',
     'encounter_linda_walk_3',
     'encounter_linda_walk_4',
+    'encounter_linda_sunglasses_walk_1',
+    'encounter_linda_sunglasses_walk_2',
+    'encounter_linda_sunglasses_walk_3',
+    'encounter_linda_sunglasses_walk_4',
     'encounter_linda_graze',
     // Optional outfit art (falls back to a color treatment)
     'patty_idle_ranch',
@@ -157,6 +188,8 @@ class GameArt {
   }
 
   Future<void> _loadOne(Images images, Set<String> bundled, String name) async {
+    // A reload starts fresh: nothing is "custom" until it loads again.
+    _custom.remove(name);
     String? found;
     for (final ext in const ['png', 'jpg', 'jpeg', 'webp']) {
       if (bundled.contains('assets/images/$name.$ext')) {
@@ -176,10 +209,15 @@ class GameArt {
     if (name.startsWith('patty_idle_') ||
         name.startsWith('patty_shoot_') ||
         name.startsWith('prop_') ||
-        name == 'sidekick_alvie_blink' ||
+        name.startsWith('sidekick_alvie_') ||
         name == 'bg_gas_station' ||
         name.startsWith('encounter_') ||
+        name.startsWith('story_') ||
+        name.startsWith('glow_') ||
+        name.startsWith('amb_') ||
+        name == 'bg_fair_night' ||
         name == 'bg_county_fair') {
+      _images.remove(name);
       return; // optional art has no placeholder
     }
     _images[name] = await Placeholders.draw(name);
@@ -486,6 +524,13 @@ class Placeholders {
     'powerup_ghost_pepper': ('🌶️', Color(0xFFD23A10)),
     'boss_triple_decker': ('🍔', Color(0xFF7A3A12)),
     'boss_angry_customer': ('😡', Color(0xFFB8486A)),
+    'alien_walk': ('👽', Color(0xFF7DB86A)),
+    'alien_tumble': ('👽', Color(0xFF7DB86A)),
+    'alien_trip': ('👽', Color(0xFF7DB86A)),
+    'alien_getup': ('👽', Color(0xFF7DB86A)),
+    'alien_think': ('👽', Color(0xFF7DB86A)),
+    'encounter_linda_antenna': ('🐄', Color(0xFFEDE6D6)),
+    'weapon_rusty_six_shooter': ('🤠', Color(0xFF7A4A2E)),
     'weapon_ketchup_cannon': ('🍅', Color(0xFFB81E14)),
     'weapon_mustard_repeater': ('🌭', Color(0xFFD9B21E)),
     'flying_pickle': ('🥒', Color(0xFF5A7A1E)),

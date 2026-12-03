@@ -114,7 +114,17 @@ void main() {
         expect(game.saladsShot, i + 1, reason: 'salad ${i + 1} was shot');
       }
 
+      // A short lead-in (the road clears, Patty and Alvie have a word),
+      // then the ending screen.
       expect(game.ending, Ending.healthy);
+      expect(game.inOutro, isTrue);
+      for (
+        var t = 0.0;
+        t < 15 && game.state != GameState.victory;
+        t += 1 / 20
+      ) {
+        game.update(1 / 20);
+      }
       expect(game.traitor, isTrue);
       expect(game.state, GameState.victory);
       expect(game.data.endingsSeen, contains(Ending.healthy.name));

@@ -1,32 +1,59 @@
-# Yeehaw Patty — store listing
+# Yeehaw Patty: store listing
 
-Everything you need to paste into App Store Connect and the Google Play Console.
+Everything to paste into App Store Connect and the Google Play Console. Character limits are noted. Counts were checked against the text below.
 
 ## Names
 
 | Field | Text | Limit |
 |---|---|---|
-| App name | Yeehaw Patty | 30 |
-| iOS subtitle | Cowgirl vs. Cheeseburger | 30 (24 used) |
-| Google Play short description | She asked for no pickles. Now the Drive-Thru pays. Shake, wipe, and blast. | 80 (74 used) |
+| App name (both stores) | `Yeehaw Patty` | 30 |
+| iOS subtitle | `Cowgirl vs. Cheeseburger` | 30 (24 used) |
+| Google Play short description | `She asked for no pickles. Now the Drive-Thru pays. Shake, wipe, and blast.` | 80 (74 used) |
+| iOS keywords | `western,cowboy,burger,shooter,arcade,quickdraw,gunslinger,tap,reflex,food,funny,offline,cat,fries` | 100 (97 used) |
+| Category | Games ▸ Arcade (secondary on iOS: Games ▸ Casual) | |
 
-## Full description
+The keywords are separated by commas with no spaces. They don't repeat words from the name or subtitle, because Apple indexes those already.
+
+## iOS promotional text (170, editable without a new build)
+
+> Ten waves, four endings and a Night Shift that never ends. Shake to unclog, wipe the ranch, and whatever you do, do not shoot the salad.
+
+## Full description (both stores; under 4,000)
 
 > She asked for NO pickles. They gave her extra. Now the Drive-Thru pays.
 >
-> Welcome to Yeehaw Patty, a deadpan Wild West arcade shooter where you dual-wield condiments against waves of rogue fast food, angry customers, and a permanently broken ice cream machine.
+> Yeehaw Patty is a deadpan Wild West arcade shooter. One stone-faced cowgirl. A row of condiment-loaded weapons. Ten waves of rogue fast food coming down a dusty desert road.
 >
-> WHAT YOU'RE UP AGAINST:
-> * Shake to Reload: Your Ketchup Cannon clogged? Physically shake your phone like a stubborn Heinz bottle to get back in the fight (or turn on No-Shake Mode for playing in public).
-> * Wipe the Ranch: Pop a Dreaded Ranch Packet and scrub your screen like a windshield wiper before the burgers trample you.
-> * Do NOT Shoot the Salad: One tap on a Soggy Side Salad ruins your combo and your Tuesday.
-> * Hot Sauce Hallucinations: Shoot a Ghost Pepper for 5x points, psychedelic neon skies, and unhinged banjo solos.
-> * Zero Pay-to-Win: Unlock the Mustard Repeater, Golden Spatula, and ridiculous hats purely with Greasy Gold earned in-game.
-> * The Death Receipt: Every run ends with a freshly printed fast-food receipt roasting your performance.
+> TAP TO DRAW
+> Tap a burger to blast it into lettuce, pickles and cheese. One thumb is all you need.
 >
-> Served by Alvie the Cat. 100% offline. No accounts required.
+> WHAT YOU'RE UP AGAINST
+> • Shake to Unclog: when your weapon clogs, shake your phone like a stubborn ketchup bottle. Playing in public? Turn on No-Shake Mode.
+> • Wipe the Ranch: a Dreaded Ranch Packet bursts across the screen. Scrub it off like a windshield wiper.
+> • Do NOT Shoot the Salad: one tap on a Soggy Side Salad ruins your combo and your Tuesday.
+> • Drive-Thru Bosses: the Manager's Special and friends don't go down quietly.
+> • Hot Sauce Hallucinations: neon skies, unhinged banjo solos, and 5× points.
+>
+> THE GREASY GOLD SHOP
+> Earn gold in play and spend it on the Ketchup Cannon, the Mustard Repeater, or the legendary Golden Spatula. Each one plays differently. Unlock hats and outfits by pulling off ridiculous feats.
+>
+> SECRETS ON THE ROAD
+> Four endings to find. Linda from Accounting is looking for 400 gallons of missing ranch. Something in the sky has noticed. Alvie the Cat runs the register, and he has opinions.
+>
+> THE DEATH RECEIPT
+> Every shift ends with a freshly printed fast-food receipt roasting your performance.
+>
+> FAIR AND OFFLINE
+> • No ads. No in-app purchases. No accounts. No tracking.
+> • Plays fully offline.
+> • Separate music, sound effects and voice volumes, plus haptics, reduced motion and reduced flashing options.
+> • Built for one-handed portrait play.
 
-## Graphics
+## Release notes: version 1.0.0
+
+> First release. Saddle up.
+
+## Screenshots and graphics
 
 | Asset | File | Size |
 |---|---|---|
@@ -37,18 +64,72 @@ Everything you need to paste into App Store Connect and the Google Play Console.
 
 Screenshot order and captions:
 
-1. **SHE ASKED FOR NO PICKLES.** (the hook: burgers flying, splats everywhere)
+1. **SHE ASKED FOR NO PICKLES.** Burgers flying, splats everywhere.
 2. **SHAKE YOUR PHONE TO UNCLOG.**
 3. **WIPE THE RANCH. DODGE THE SALAD.**
 4. **SURVIVE THE DRIVE-THRU BOSSES.**
 5. **EARN YOUR DEATH RECEIPT.**
 
-The screenshots are real captures of the game (demo mode, web build), so they match what players get. To re-shoot after art changes: `flutter run --dart-define=YP_DEMO=action` (also `clog`, `ranch`, `customer`, `receipt`).
+These are real captures of the game, taken in demo mode from the web build. To re-shoot them after art changes, run `flutter run --dart-define=YP_DEMO=action`. The other scenes are `clog`, `ranch`, `customer` and `receipt`. The `YP_DEMO` define is only for screenshots: CI fails if a store build passes it.
 
-## Privacy
+## App Store privacy ("App Privacy" in App Store Connect)
 
-- **Privacy policy URL:** host `privacy-policy.html` anywhere public and paste its link (see the README for hosting options).
-- **App Store privacy label:** Data Not Collected.
-- **Google Play Data safety:** No data collected, no data shared.
-- **Content rating:** cartoon violence against food. No ads, no in-app purchases, no accounts.
-- **Contact email:** both stores require a support email on the listing. Add yours in the store consoles (it is not written into the app or this page).
+- **Data collection:** answer **No, we do not collect data from this app**. The label then reads **Data Not Collected**.
+- **Why that's accurate:**
+  - Progress and settings stay in on-device storage (`UserDefaults` / `SharedPreferences`).
+  - There's no networking code, no analytics, no ads and no crash-reporting SDK.
+  - The accelerometer and battery level are read on the device and never stored or sent.
+- **Privacy manifest:** `ios/Runner/PrivacyInfo.xcprivacy` declares no tracking and no collected data. Its one required-reason API is UserDefaults (CA92.1, the app's own data).
+- **Encryption:** `ITSAppUsesNonExemptEncryption = NO` is already in Info.plist, so there's no export-compliance question per upload.
+- **Privacy policy URL:** required by both stores. Host `privacy-policy.html` at any public URL. GitHub Pages works (see the README).
+
+## Google Play Data safety form
+
+| Question | Answer |
+|---|---|
+| Does your app collect or share any of the required user data types? | **No** |
+| Is all of the user data collected by your app encrypted in transit? | Not applicable (nothing is collected) |
+| Do you provide a way for users to request that their data be deleted? | Not applicable. Saves are local; uninstalling deletes them, as does Settings → Reset All Progress. |
+
+Other Play Console declarations:
+
+| Declaration | Answer |
+|---|---|
+| Ads | **No, my app does not contain ads** |
+| App access | **All functionality is available without special access** |
+| Target audience | **13 and older** (recommended). Choosing under-13 groups opts into the Families policy and extra review. The game itself has nothing that fails it, but the cartoon revolver is better rated for 13+ unless you specifically want the kids' category. |
+| News app | No |
+| Government app | No |
+| Financial features | None |
+| Health | None |
+
+## Age rating guidance
+
+The owner answers these questionnaires. The answers below describe what is actually in the build.
+
+**What's in the game:**
+- The player fires cartoon condiment weapons (a revolver, a ketchup cannon, a mustard repeater and a spatula) at anthropomorphic food. Defeated burgers get X-eyes and fade away.
+- No humans or animals can be harmed. Shooting the customer or the salad only costs the player.
+- There's no blood or gore. The splats are ketchup and mustard.
+- There's no sexual content, profanity, drugs, alcohol, tobacco or gambling with real money.
+  - The "gamble" screen only bets in-game gold, which can't be bought.
+- There's no user-generated content, chat or web access.
+
+**Apple (App Store Connect → Age Rating):**
+- **Cartoon or Fantasy Violence:** answer **Infrequent/Mild**, or **Frequent/Intense** if you'd rather be conservative. Shooting cartoon food is constant, but it's mild.
+- **Every other content category:** None.
+- **Expected rating:** 9+ (mild) or 13+ (frequent).
+- **Simulated gambling:** answer **None**. The in-game gold wager isn't designed to mimic casino gambling. If you're unsure, answering "Infrequent/Mild" is the safe option.
+- **Unrestricted web access:** No.
+- **Messaging and chat, and user-generated content:** No.
+- **Advertising and in-app purchases:** No.
+
+**Google Play (IARC questionnaire):**
+- **Category:** Game.
+- **Violence:** yes, cartoon or fantasy violence against non-human, non-realistic characters, with no blood.
+- **Expected results:** PEGI 7, ESRB Everyone 10+, USK 6.
+- **Everything else:** No.
+
+## Contact details
+
+Both stores require a support email, and Apple also wants a support URL. Add yours in the store consoles. They are not written into the app or this page.

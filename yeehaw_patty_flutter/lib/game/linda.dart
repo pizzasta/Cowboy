@@ -19,11 +19,17 @@ class LindaEncounter {
   final math.Random _rng;
 
   // ---- Timing (seconds of active gameplay) ----
-  static const firstMin = 30.0, firstMax = 60.0;
-  static const nextMin = 30.0, nextMax = 60.0;
+  // Every run opens with her cameo in a corner of Wave 1 (see [cameo]);
+  // after that she wanders back every few minutes, never constantly.
+  static const firstMin = 120.0, firstMax = 300.0;
+  static const nextMin = 150.0, nextMax = 360.0;
 
-  /// Walking speed in px/s.
-  static const walkSpeed = 34.0;
+  /// Walking speed in px/s: an unhurried, slightly reluctant amble.
+  static const walkSpeed = 24.0;
+
+  /// How often (per second of walking) she stops dead and stares at the
+  /// player for a beat, as if she's forgotten why she came.
+  static const hitchRate = 0.18;
 
   // ---- Variants ----
   static const sunglassesChance = 0.12;
@@ -36,6 +42,18 @@ class LindaEncounter {
 
   /// True once the accounting folder has been handed over this appearance.
   bool folderTaken = false;
+
+  /// She's carrying the Missing Ranch Investigation (see YeehawGame).
+  bool ranchFolder = false;
+
+  /// She was taken by the UFO. Her next appearance opens with a word on it.
+  bool abducted = false;
+
+  /// Back from the saucer with a tiny alien antenna. Nobody mentions it.
+  bool antenna = false;
+
+  /// This appearance is the Wave 1 corner cameo.
+  bool isCameo = false;
   double x = 0;
 
   /// +1 walking right, -1 walking left.
@@ -59,6 +77,10 @@ class LindaEncounter {
   double graze = 0;
   int taps = 0; // taps this appearance
   int _lastLine = -1;
+  int _lastMutter = -1;
+
+  /// Seconds until she might mutter something to nobody in particular.
+  double mutterIn = 6;
 
   /// Speech bubble text and time left.
   String? line;
@@ -99,6 +121,18 @@ class LindaEncounter {
     }
     age += dt;
     // Ease her pace: ~0.6 s to get going, ~0.4 s to settle to a stop.
+    // Muttering: an occasional line to nobody, never over a tap reply.
+    mutterIn -= dt;
+    if (mutterIn <= 0) {
+      mutterIn = _range(7, 12);
+      if (line == null && taps == 0 && _rng.nextDouble() < 0.55) {
+        var i = _rng.nextInt(mutters.length);
+        if (i == _lastMutter) i = (i + 1) % mutters.length;
+        _lastMutter = i;
+        line = mutters[i];
+        lineT = 2.6;
+      }
+    }
     final want = mode == LindaMode.walk ? 1.0 : 0.0;
     final rate = want > speed ? dt / 0.6 : dt / 0.4;
     speed = want > speed
@@ -116,10 +150,15 @@ class LindaEncounter {
     graze = approach(graze, mode == LindaMode.chew ? 1 : 0, dt, 0.35);
     switch (mode) {
       case LindaMode.walk:
-        // Now and then she stops to chew grass.
-        if (_rng.nextDouble() < dt * 0.12) {
+        // Now and then she stops to chew grass, or stops dead and stares
+        // at the player for an awkward beat before carrying on.
+        final roll = _rng.nextDouble();
+        if (roll < dt * 0.12) {
           mode = LindaMode.chew;
           modeT = _range(2.5, 4.5);
+        } else if (roll < dt * (0.12 + hitchRate)) {
+          mode = LindaMode.look;
+          modeT = _range(0.7, 1.3);
         }
       case LindaMode.chew:
       case LindaMode.look:
@@ -127,19 +166,27 @@ class LindaEncounter {
         if (modeT <= 0) mode = LindaMode.walk;
     }
     if ((dir > 0 && x > screenWidth + 60) || (dir < 0 && x < -60)) {
-      visible = false;
-      wait = _range(nextMin, nextMax);
+      leave();
     }
     return false;
   }
 
-  void _enter(double screenWidth) {
+  /// Off screen; she'll wander back in a few minutes.
+  void leave() {
+    visible = false;
+    isCameo = false;
+    wait = _range(nextMin, nextMax);
+  }
+
+  void _enter(double screenWidth, {bool fromLeft = false, bool? random}) {
     visible = true;
-    dir = _rng.nextBool() ? 1 : -1;
+    dir = (random ?? true) ? (_rng.nextBool() ? 1 : -1) : (fromLeft ? 1 : -1);
     x = dir > 0 ? -50 : screenWidth + 50;
     sunglasses = _rng.nextDouble() < sunglassesChance;
     accounting = !sunglasses && _rng.nextDouble() < accountingChance;
     folderTaken = false;
+    ranchFolder = false;
+    isCameo = false;
     mode = LindaMode.walk;
     age = 0;
     speed = 1; // she enters already walking
@@ -148,7 +195,67 @@ class LindaEncounter {
     graze = 0;
     taps = 0;
     line = null;
+    lineT = 0;
+    mutterIn = _range(5, 9);
+    antenna = abducted;
+    if (abducted) {
+      abducted = false;
+      line = afterUfo[_rng.nextInt(afterUfo.length)];
+      lineT = 3.2;
+    }
   }
+
+  /// Wave 1 opening: she's already standing in a corner of the field,
+  /// chewing, says her piece, then ambles across and off.
+  void cameo(double screenWidth) {
+    _enter(screenWidth, random: false, fromLeft: _rng.nextBool());
+    isCameo = true;
+    x = dir > 0 ? screenWidth * 0.1 : screenWidth * 0.9;
+    speed = 0;
+    mode = LindaMode.chew;
+    modeT = _range(3.5, 4.5);
+    accounting = false; // documents are for the wandering visits
+    if (line == null) {
+      line = openers[_rng.nextInt(openers.length)];
+      lineT = 3.2;
+    }
+    mutterIn = _range(8, 11);
+  }
+
+  /// The UFO took her: gone until her next (shaken) visit.
+  void abduct() {
+    abducted = true;
+    leave();
+    line = null;
+  }
+
+  // ---- Lines nobody asked for ----
+  static const openers = [
+    "DON'T MIND ME. I'M AUDITING.",
+    "I'M NOT HERE. THIS IS A COW.",
+    'MOO. I MEAN, GOOD AFTERNOON.',
+    'I WAS TOLD THERE WOULD BE A BUFFET.',
+    'CORPORATE SENT ME TO OBSERVE. MOO.',
+  ];
+
+  static const mutters = [
+    'THIS GRASS TASTES LIKE FRYER OIL.',
+    'DO NOT MAKE EYE CONTACT.',
+    "I'LL NEED THAT IN WRITING.",
+    'THIS IS NOT IN MY JOB DESCRIPTION.',
+    'IS THAT BURGER WALKING? NOT MY DEPARTMENT.',
+    'MOO. (PROFESSIONALLY.)',
+    'I AM ON A VERY LONG LUNCH.',
+  ];
+
+  static const afterUfo = [
+    "I DON'T WANT TO TALK ABOUT IT.",
+    'THEY HAD QUESTIONS ABOUT THE PICKLES.',
+    'I HAVE BEEN PROBED BY BETTER AUDITORS.',
+    'WHAT ANTENNA.',
+    'NOTHING HAPPENED. MOO.',
+    'I WAS AT A CONFERENCE.',
+  ];
 
   // ---- Dialogue: politely unbothered at first, then increasingly fed up ----
   static const lines = [

@@ -1,9 +1,17 @@
 name: Yeehaw Patty validation
 on:
   push:
-    branches: [main, linda-easter-egg, integrated-game, stability-polish, ccr-41822538-qi9ysb, presentation-polish]
+    branches: [main, linda-easter-egg, integrated-game, stability-polish, presentation-polish]
+  # PRs into main only; a branch with an open PR is checked by the PR run
+  # (a push trigger too would build every commit twice).
   pull_request:
+    branches: [main]
   workflow_dispatch:
+concurrency:
+  # One run per PR (or branch): a newer push to a PR cancels the superseded
+  # run, so stale commits don't hold the scarce macOS runners.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
@@ -32,7 +40,7 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - run: flutter test
-      - run: flutter build apk --debug
+      - run: bash tool/ci/with_retry.sh flutter build apk --debug
       - uses: actions/upload-artifact@v4
         with:
           name: yeehaw-patty-debug

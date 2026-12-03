@@ -1,0 +1,130 @@
+name: Release builds (App Store / Google Play)
+# Builds the store binaries from the exact source that would ship:
+#   * Android: a release App Bundle (.aab). Signed with the upload key when the
+#     ANDROID_* secrets are set (see README "Android release"); otherwise it is
+#     debug-signed and named so, for verification only.
+#   * iOS: a release .xcarchive built with Xcode 26 / the iOS 26 SDK, unsigned.
+#     Sign and upload it from Xcode Organizer (README "iOS release").
+on:
+  push:
+    branches: [main]
+  # PRs into main only (the dev branch is covered by its PR into main).
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  # One run per PR (or branch): a newer push to a PR cancels the superseded
+  # run, so stale commits don't hold the scarce macOS runners.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions:
+  contents: read
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: No test or demo overrides in store builds
+        run: |
+          # The YP_DEMO / YP_PERF / YP_HOUR / YP_LINDA_PLAYTEST defines are for
+          # screenshots, QA and the web playtest only: store builds take none.
+          if grep -nE "run: +(bash tool/ci/with_retry.sh +)?flutter build" .github/workflows/release-builds.yml | grep -- "--dart-define"; then
+            echo "::error::A --dart-define is passed to a store build"; exit 1
+          fi
+  android:
+    needs: guard
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: yeehaw_patty_flutter
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+          cache-dependency-path: |
+            yeehaw_patty_flutter/android/*.gradle*
+            yeehaw_patty_flutter/android/app/*.gradle*
+            yeehaw_patty_flutter/android/gradle/wrapper/gradle-wrapper.properties
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter pub get
+      - name: Upload key (only when the secrets exist)
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "No upload key configured: this AAB will be debug-signed (not uploadable)."
+            exit 0
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > android/app/upload-keystore.jks
+          printf 'storeFile=upload-keystore.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+            "$STORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > android/key.properties
+          echo "YP_REQUIRE_RELEASE_SIGNING=true" >> "$GITHUB_ENV"
+      - run: bash tool/ci/with_retry.sh flutter build appbundle --release
+      - name: Inspect the bundle
+        id: inspect
+        run: |
+          AAB=build/app/outputs/bundle/release/app-release.aab
+          ls -l "$AAB"
+          echo "Permissions in the shipped manifest:"
+          unzip -p "$AAB" base/manifest/AndroidManifest.xml | strings | grep -o 'android\.permission\.[A-Z_]*' | sort -u || echo "(none)"
+          if unzip -p "$AAB" base/manifest/AndroidManifest.xml | strings | grep -q 'android.permission.INTERNET'; then
+            echo "::warning::The release manifest requests INTERNET; the privacy answers assume an offline app"
+          fi
+          SIGNER=$(keytool -printcert -jarfile "$AAB" | grep -m1 "Owner:" || true)
+          echo "Signer: $SIGNER"
+          if echo "$SIGNER" | grep -q "Android Debug"; then
+            echo "name=yeehaw-patty-release-aab-DEBUG-SIGNED-not-for-upload" >> "$GITHUB_OUTPUT"
+          else
+            echo "name=yeehaw-patty-release-aab" >> "$GITHUB_OUTPUT"
+          fi
+          rm -f android/key.properties android/app/upload-keystore.jks
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.inspect.outputs.name }}
+          path: yeehaw_patty_flutter/build/app/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+  ios:
+    needs: guard
+    runs-on: macos-26
+    defaults:
+      run:
+        working-directory: yeehaw_patty_flutter
+    steps:
+      - uses: actions/checkout@v4
+      - name: Use Xcode 26 (iOS 26 SDK)
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$XCODE" ]; then sudo xcode-select -s "$XCODE"; fi
+          xcodebuild -version
+          SDK=$(xcrun --sdk iphoneos --show-sdk-version)
+          echo "iOS SDK $SDK"
+          case "$SDK" in 2[6-9]*|[3-9][0-9]*) ;; *) echo "::error::Need the iOS 26 SDK or newer, got $SDK"; exit 1;; esac
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter pub get
+      - name: Release archive (unsigned)
+        run: flutter build ipa --release --no-codesign
+      - name: Check the archive
+        run: |
+          APP=build/ios/archive/Runner.xcarchive/Products/Applications/Runner.app
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :MinimumOSVersion" "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :DTSDKName" "$APP/Info.plist"
+          test -f "$APP/PrivacyInfo.xcprivacy"
+          cd build/ios/archive && ditto -c -k --keepParent Runner.xcarchive Runner.xcarchive.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yeehaw-patty-ios-xcarchive-unsigned
+          path: yeehaw_patty_flutter/build/ios/archive/Runner.xcarchive.zip
+          if-no-files-found: error

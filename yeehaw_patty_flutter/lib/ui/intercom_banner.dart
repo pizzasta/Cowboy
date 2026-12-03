@@ -7,9 +7,19 @@ import 'theme.dart';
 /// The drive-thru intercom: a crackling speaker banner that slides in at the
 /// top for each story wave. Purely decorative — it never blocks taps.
 class IntercomBanner extends StatefulWidget {
-  const IntercomBanner({super.key, required this.line, this.reducedFlashing});
+  const IntercomBanner({
+    super.key,
+    required this.line,
+    this.reducedFlashing,
+    this.onBottom,
+  });
 
   final ValueNotifier<String?> line;
+
+  /// Where the panel's bottom edge rests while a line is up (null when it
+  /// is hidden), so the game keeps targets out from behind it. Its height
+  /// follows the system text size, so it's measured, not assumed.
+  final ValueChanged<double?>? onBottom;
 
   /// When true, no crackle jitter or flicker (Settings > Reduced Flashing).
   final ValueGetter<bool>? reducedFlashing;
@@ -25,6 +35,17 @@ class _IntercomBannerState extends State<IntercomBanner>
     duration: const Duration(milliseconds: 180),
   )..repeat();
   String _shown = '';
+  final _panelKey = GlobalKey();
+
+  void _report(double top, bool shown) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final box = _panelKey.currentContext?.findRenderObject() as RenderBox?;
+      widget.onBottom?.call(
+        shown && box != null && box.hasSize ? top + box.size.height : null,
+      );
+    });
+  }
 
   @override
   void dispose() {
@@ -39,6 +60,7 @@ class _IntercomBannerState extends State<IntercomBanner>
       builder: (context, text, _) {
         if (text != null) _shown = text;
         final top = MediaQuery.paddingOf(context).top + 150;
+        _report(top, text != null);
         return AnimatedPositioned(
           duration: const Duration(milliseconds: 260),
           curve: Curves.easeOutBack,
@@ -71,7 +93,7 @@ class _IntercomBannerState extends State<IntercomBanner>
                         ),
                       );
                     },
-                    child: _panel(_shown),
+                    child: KeyedSubtree(key: _panelKey, child: _panel(_shown)),
                   ),
                 ),
               ),

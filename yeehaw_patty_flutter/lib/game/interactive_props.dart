@@ -170,15 +170,17 @@ class PropField {
         backdropRect: Rect.fromLTRB(0.68, 0.577, 0.987, 0.636),
       ),
       PropSpec(PropKind.cactus, 0.1, 0.3, 0.13),
-      PropSpec(PropKind.cactus, 0.62, 0.3, 0.1, chance: 0.5),
+      PropSpec(PropKind.cactus, 0.9, 0.3, 0.1, chance: 0.5),
       PropSpec(PropKind.tumbleweed, 0.3, 0.42, 0.11, chance: 0.8),
       PropSpec(PropKind.sign, 0.08, 0.62, 0.17, chance: 0.6),
       PropSpec(PropKind.barrel, 0.64, 0.56, 0.1, chance: 0.6),
     ],
     Location.gasStation: [
-      PropSpec(PropKind.vehicle, 0.8, 0.45, 0.42),
-      PropSpec(PropKind.barrel, 0.56, 0.62, 0.1),
-      PropSpec(PropKind.barrel, 0.64, 0.5, 0.1, chance: 0.7),
+      // Decoration hugs the edges; the middle is for burgers.
+      PropSpec(PropKind.vehicle, 0.82, 0.45, 0.42),
+      // The barrel pair stays close enough to set each other off.
+      PropSpec(PropKind.barrel, 0.9, 0.66, 0.1),
+      PropSpec(PropKind.barrel, 0.8, 0.6, 0.1, chance: 0.7),
       PropSpec(PropKind.sign, 0.09, 0.72, 0.18),
       PropSpec(PropKind.cactus, 0.92, 0.75, 0.11, chance: 0.5),
       PropSpec(PropKind.tumbleweed, 0.4, 0.35, 0.09, chance: 0.6),
@@ -187,9 +189,9 @@ class PropField {
       PropSpec(PropKind.window, 0.12, 0.62, 0.2),
       PropSpec(PropKind.window, 0.9, 0.55, 0.18, chance: 0.6),
       PropSpec(PropKind.sign, 0.82, 0.78, 0.18),
-      PropSpec(PropKind.barrel, 0.27, 0.42, 0.09),
-      PropSpec(PropKind.barrel, 0.72, 0.4, 0.09, chance: 0.7),
-      PropSpec(PropKind.barrel, 0.2, 0.75, 0.1, chance: 0.5),
+      PropSpec(PropKind.barrel, 0.06, 0.42, 0.09),
+      PropSpec(PropKind.barrel, 0.94, 0.4, 0.09, chance: 0.7),
+      PropSpec(PropKind.barrel, 0.2, 0.78, 0.1, chance: 0.5),
     ],
   };
 

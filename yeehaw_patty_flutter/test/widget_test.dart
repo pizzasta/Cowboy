@@ -29,7 +29,7 @@ void main() {
     test('the shop refuses broke cowgirls and equips purchases', () async {
       final data = await GameData.load();
       expect(data.purchase(Weapon.ketchupCannon), isFalse);
-      data.recordRun(score: 0, gold: 60);
+      data.recordRun(score: 0, gold: 130);
       expect(data.purchase(Weapon.ketchupCannon), isTrue);
       expect(data.greasyGold, 10);
       expect(data.equipped, Weapon.ketchupCannon);

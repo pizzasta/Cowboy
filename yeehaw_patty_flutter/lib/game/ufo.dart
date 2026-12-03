@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui';
 
 /// How a UFO abduction plays out.
 enum UfoVariant {
@@ -11,7 +12,8 @@ enum UfoVariant {
   /// The burger slips out of the beam halfway, then gets reeled back in.
   escapes,
 
-  /// Extremely rare: they try to take Linda. She is not impressed.
+  /// Extremely rare: they take Linda. She is not impressed, and she
+  /// comes back later with opinions.
   linda,
 }
 
@@ -41,7 +43,37 @@ class UfoEncounter {
 
   static const enterTime = 1.6;
   static const beamTime = 2.6;
+
+  /// Linda is heavier, and objects: her beam takes longer.
+  static const lindaBeamTime = 5.6;
+  double get _beamTime =>
+      variant == UfoVariant.linda ? lindaBeamTime : beamTime;
   static const leaveTime = 1.4;
+
+  /// Fraction of Linda's beam at which she is all the way inside. The rest
+  /// is the saucer shaking (something went wrong in there) and three tiny
+  /// aliens falling out.
+  static const lindaTuckedFrom = 0.66;
+
+  /// After Linda is in: seconds of shaking, then the aliens drop.
+  static const lindaTroubleTime = 0.9;
+
+  /// Seconds until Linda is all the way in (only while her beam is on).
+  double get lindaUntilTucked => variant == UfoVariant.linda && beamOn
+      ? _beamTime * lindaTuckedFrom - t
+      : double.infinity;
+
+  /// Seconds since Linda went all the way in (0 until then).
+  double get lindaTucked => variant == UfoVariant.linda && beamOn
+      ? math.max(0.0, t - _beamTime * lindaTuckedFrom)
+      : 0;
+
+  static double _lindaLift(double k) {
+    if (k >= 1) return 1;
+    if (k < 0.3) return math.sin(k / 0.3 * math.pi / 2) * 0.18;
+    if (k < 0.45) return 0.18 - (k - 0.3) / 0.15 * 0.1;
+    return 0.08 + math.pow((k - 0.45) / 0.55, 1.6).toDouble() * 0.92;
+  }
 
   UfoPhase phase = UfoPhase.enter;
   double t = 0; // time in the current phase
@@ -66,9 +98,8 @@ class UfoEncounter {
   double get _leaveRise =>
       phase == UfoPhase.leave ? (t / leaveTime) * (t / leaveTime) * 260 : 0;
 
-  /// Did the victim end up inside? (false for refuses / linda)
-  bool get takesVictim =>
-      variant == UfoVariant.abduct || variant == UfoVariant.escapes;
+  /// Did the victim end up inside? (false for refuses)
+  bool get takesVictim => variant != UfoVariant.refuses;
 
   /// Advances the encounter. Returns the phase it just entered, if any.
   UfoPhase? update(double dt) {
@@ -98,7 +129,7 @@ class UfoEncounter {
         x = from + (stopX - from) * ease;
         if (t >= enterTime) return _go(UfoPhase.beam);
       case UfoPhase.beam:
-        final k = (t / beamTime).clamp(0.0, 1.0);
+        final k = (t / _beamTime).clamp(0.0, 1.0);
         lift = switch (variant) {
           UfoVariant.abduct => k * k,
           // Halfway up, slips out and drops, then gets yanked in for good.
@@ -113,11 +144,12 @@ class UfoEncounter {
             k < 0.7
                 ? math.sin(k / 0.7 * math.pi / 2) * 0.28
                 : 0.28 * (1 - (k - 0.7) / 0.3),
-          // Linda floats a few inches, then gets put back. Rejected.
-          UfoVariant.linda =>
-            k < 0.6 ? (k / 0.6) * 0.12 : 0.12 * (1 - (k - 0.6) / 0.4),
+          // Linda: a reluctant wobble off the grass, a sag back down as
+          // the beam strains, then all the way up and into the hatch, and
+          // the last [lindaTuckedFrom] of the beam she's tucked inside.
+          UfoVariant.linda => _lindaLift(k / lindaTuckedFrom),
         };
-        if (t >= beamTime) return _go(UfoPhase.leave);
+        if (t >= _beamTime) return _go(UfoPhase.leave);
       case UfoPhase.leave:
         x += (fromLeft ? 1 : -1) * dt * (180 + t * 260);
         if (t >= leaveTime) return _go(UfoPhase.done);
@@ -142,4 +174,57 @@ class UfoEncounter {
     if (r < 0.24) return UfoVariant.escapes;
     return UfoVariant.abduct;
   }
+}
+
+/// A plain code-drawn saucer, centred on the origin and [w] x [h], for when
+/// the encounter_ufo artwork is missing or fails to load.
+void drawFallbackSaucer(Canvas canvas, double w, double h) {
+  // Glass dome.
+  canvas.drawOval(
+    Rect.fromCenter(
+      center: Offset(0, -h * 0.12),
+      width: w * 0.42,
+      height: h * 0.62,
+    ),
+    Paint()..color = const Color(0xFFA9E8F2),
+  );
+  canvas.drawOval(
+    Rect.fromCenter(
+      center: Offset(-w * 0.06, -h * 0.24),
+      width: w * 0.1,
+      height: h * 0.14,
+    ),
+    Paint()..color = const Color(0xCCFFFFFF),
+  );
+  // Hull, with a darker underside and an outline.
+  final hull = Rect.fromCenter(
+    center: Offset(0, h * 0.1),
+    width: w,
+    height: h * 0.46,
+  );
+  canvas.drawOval(hull, Paint()..color = const Color(0xFF8E97A3));
+  canvas.drawOval(
+    Rect.fromCenter(
+      center: Offset(0, h * 0.18),
+      width: w * 0.82,
+      height: h * 0.26,
+    ),
+    Paint()..color = const Color(0xFF5D6570),
+  );
+  canvas.drawOval(
+    hull,
+    Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = math.max(1.5, w * 0.012)
+      ..color = const Color(0xFF2B2F36),
+  );
+  // Hatch, where the beam comes out.
+  canvas.drawOval(
+    Rect.fromCenter(
+      center: Offset(0, h * 0.3),
+      width: w * 0.2,
+      height: h * 0.1,
+    ),
+    Paint()..color = const Color(0xFF3B8F3B),
+  );
 }

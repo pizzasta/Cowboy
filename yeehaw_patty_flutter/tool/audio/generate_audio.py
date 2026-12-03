@@ -623,6 +623,64 @@ def sfx_spark():
     return mix((0, zaps), (0, buzz))
 
 
+def sfx_ufo_suck():
+    # The saucer inhales a cow: a rising vacuum roar, then a wet *thwoomp*.
+    d = 1.5
+    tt = t_(d)
+    air = sweep_filter(noise(d), 300, 3200, q=3.0, curve=1.6) * (0.3 + 0.7 * tt / d)
+    pitch = glide(90, 420, d, curve=1.8)
+    hum = osc(pitch, d, 'saw') * 0.25 + osc(pitch * 2, d) * 0.15
+    body = lp(mix((0, air), (0, hum)), 4000) * env(d, 0.25, None, 1, 0.05)
+    gulp_d = 0.35
+    gulp = osc(glide(240, 70, gulp_d, curve=0.6), gulp_d) * env(gulp_d, 0.004, 0.12)
+    pop = bp(noise(0.06), 800, 3000) * env(0.06, 0.001, 0.02) * 0.6
+    return reverb(mix((0, body), (d - 0.02, gulp * 0.9), (d - 0.02, pop)), 0.3, 1.0)
+
+
+def sfx_ufo_sputter():
+    # Something has gone wrong in there: the hum stalls, coughs and clanks.
+    d = 1.1
+    tt = t_(d)
+    f = 520 + 160 * np.sin(2 * np.pi * 11 * tt) - 260 * (tt / d)
+    stall = (np.sin(2 * np.pi * 7.5 * tt + 3 * tt * tt) > -0.3).astype(float)
+    hum = osc(f, d, 'square') * 0.18 * lp(stall, 60, 1) * env(d, 0.01, None, 1, 0.2)
+    clanks = mix(*[(at, metal([(f0, 1), (f0 * 2.4, 0.5), (f0 * 3.9, 0.3)], 0.3, 0.07) * 0.5)
+                   for at, f0 in [(0.18, 520), (0.47, 380), (0.71, 610)]])
+    bwoop = osc(glide(700, 140, 0.35, curve=0.7), 0.35) * env(0.35, 0.01, 0.15) * 0.4
+    return mix((0, hum), (0, clanks), (0.75, bwoop))
+
+
+def sfx_alien_pop():
+    # A tiny somebody drops out of the hatch: *plip*.
+    d = 0.16
+    return osc(glide(1900, 700, d, curve=0.5), d) * env(d, 0.002, 0.05) * 0.8
+
+
+def _chirp(f0, d):
+    f = f0 * (1 + 0.25 * np.sin(2 * np.pi * rng.uniform(14, 22) * t_(d)))
+    src = osc(f, d, 'saw')
+    return formant(src, [(f0 * 2.1, 1), (f0 * 3.3, 0.5)], q=6) * env(d, 0.005, None, 1, 0.03)
+
+
+def sfx_alien_chatter():
+    # Three very small, very confused voices conferring. Not words; just
+    # squeaky gibberish blips (no voice is imitated).
+    parts = []
+    at = 0.0
+    for _ in range(9):
+        d = rng.uniform(0.05, 0.11)
+        parts.append((at, _chirp(rng.uniform(900, 1500), d) * rng.uniform(0.5, 0.9)))
+        at += d + rng.uniform(0.01, 0.06)
+    return mix(*parts) * 1.4
+
+
+def sfx_alien_eep():
+    # The last one trips: a startled little *eep!*
+    d = 0.22
+    f = np.concatenate([glide(1300, 2200, 0.06), glide(2200, 1700, d - 0.06)])
+    return formant(osc(f, d, 'saw'), [(2600, 1), (4200, 0.5)], q=6) * env(d, 0.003, None, 1, 0.08) * 1.8
+
+
 # ----------------------------------------------------------------------------
 # Music (seamless loops)
 # ----------------------------------------------------------------------------
