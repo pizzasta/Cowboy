@@ -100,7 +100,21 @@ void main() {
     expect(g.debugLindaUfo(), isFalse, reason: 'never during the cameo');
     g.linda.isCameo = false;
     expect(g.debugLindaUfo(), isTrue);
-    run(g, 12);
+    // The road goes quiet for the show.
+    expect(g.lindaShow, isTrue);
+    var sawAliens = false;
+    for (var t = 0.0; t < 9; t += 1 / 30) {
+      run(g, 1 / 30);
+      sawAliens |= g.aliens != null;
+    }
+    expect(sawAliens, isTrue, reason: 'three tiny aliens fall out');
+    expect(g.alvieSays.value, 'Well, there goes accounting.');
+    // They walk off on their own; nothing to shoot, nothing lost.
+    final lives = g.lives;
+    run(g, 20);
+    expect(g.aliens, isNull, reason: 'gone off screen');
+    expect(g.lindaShow, isFalse);
+    expect(g.lives, lives);
     expect(g.linda.visible, isFalse);
     expect(g.linda.abducted, isTrue);
     expect(g.data.save.handbookDiscoveries, contains('event.ufo.linda'));
@@ -109,6 +123,7 @@ void main() {
       ..wait = 0
       ..update(0.01, allowed: true, screenWidth: g.size.x);
     expect(LindaEncounter.afterUfo, contains(g.linda.line));
+    expect(g.linda.antenna, isTrue, reason: 'back with a souvenir');
     expect(g.debugLindaUfo(), isFalse);
   });
 

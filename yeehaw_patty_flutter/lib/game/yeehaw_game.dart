@@ -34,6 +34,7 @@ import 'motion.dart';
 import 'shift_modifiers.dart';
 import 'sound_manager.dart';
 import 'sprite_loader.dart';
+import 'tiny_aliens.dart';
 import 'tuning.dart';
 import 'ufo.dart';
 
@@ -459,12 +460,22 @@ class YeehawGame extends FlameGame {
 
   /// The Linda abduction happens at most once a run.
   bool _lindaUfoThisRun = false;
+  bool _lindaSucked = false;
+
+  /// The three tiny aliens who fall out after the saucer takes Linda.
+  AlienParade? aliens;
+
+  /// Linda's UFO and its alien parade are on: the road goes quiet so the
+  /// joke can be seen.
+  bool get lindaShow =>
+      (_ufo != null && _ufo!.variant == UfoVariant.linda) || aliens != null;
 
   /// Only one rare thing at a time: no UFO + vending + rare event pile-ups.
   bool _encounterBusy({String except = ''}) =>
       (except != 'vending' && _vendingShowing) ||
       (except != 'rare' && _rareKind != 0) ||
-      _ufo != null;
+      _ufo != null ||
+      aliens != null;
 
   bool _startUfo({bool lindaOnly = false}) {
     if (!art.hasCustom('encounter_ufo')) return false;
@@ -499,6 +510,7 @@ class YeehawGame extends FlameGame {
       _ufoVictimY = _ufoVictim!.y;
       stopX = _ufoVictim!.x;
     }
+    _lindaSucked = false;
     _ufo = UfoEncounter(
       variant: variant,
       fromLeft: stopX > size.x / 2,
@@ -515,7 +527,32 @@ class YeehawGame extends FlameGame {
   void _updateUfo(double dt) {
     final u = _ufo;
     if (u == null) return;
+    final wasTucked = u.lindaTucked;
     final entered = u.update(dt);
+    if (u.variant == UfoVariant.linda) {
+      final tucked = u.lindaTucked;
+      // The big inhale, timed so its gulp lands as she goes in.
+      if (!_lindaSucked && u.lindaUntilTucked <= Tuning.ufoSuckGulpAt) {
+        _lindaSucked = true;
+        sound.play(Sfx.ufoSuck, volume: 0.8);
+      }
+      if (wasTucked == 0 && tucked > 0) {
+        // Something went wrong in there.
+        sound.play(Sfx.ufoSputter, volume: 0.75);
+        sound.play(Sfx.metalHit, volume: 0.4);
+        haptics.warning();
+      }
+      if (aliens == null && tucked >= UfoEncounter.lindaTroubleTime) {
+        aliens = AlienParade(
+          hatchX: u.x,
+          hatchY: _ufoHatchY,
+          groundY: _lindaGroundY,
+          screenW: size.x,
+          height: _alienHeight,
+          rng: _rng,
+        );
+      }
+    }
     final v = _ufoVictim;
     if (u.beamOn && v != null && !v.dead) {
       // Drawn smoothly under the saucer; it kicks and struggles on the way
@@ -567,7 +604,9 @@ class YeehawGame extends FlameGame {
           'That burger did NOT cooperate.',
         );
       }
-      alvieSay(AlvieMoment.ufo, force: true);
+      if (u.variant != UfoVariant.linda) {
+        alvieSay(AlvieMoment.ufo, force: true);
+      }
       if (linda.visible &&
           u.variant != UfoVariant.linda &&
           _rng.nextDouble() < 0.5) {
@@ -606,16 +645,13 @@ class YeehawGame extends FlameGame {
       }
       if (u.variant == UfoVariant.linda) {
         linda.abduct(); // she's inside; she'll be back, eventually
-        popups.add(
-          Popup(
-            'moo?',
-            u.x,
-            u.y + 40,
-            size: 15,
-            font: GameText.deadpan,
-            color: const Color(0xFFB8FF9A),
-          ),
-        );
+        alvieSayLine('Well, there goes accounting.');
+        // His recorded line once there is one; until then, a flat meow.
+        if (sound.hasVoice(Sfx.alvieAccounting)) {
+          sound.play(Sfx.alvieAccounting);
+        } else {
+          sound.play(Sfx.alvieMeow, rate: 0.85, volume: 0.8);
+        }
       }
     }
     if (u.done) {
@@ -707,11 +743,21 @@ class YeehawGame extends FlameGame {
       u.bank * (u.upsideDown ? -1 : 1) +
           math.sin(u.age * 1.8) * 0.04 * MotionPrefs.scale,
     );
-    // Gulp: once Linda is all the way in, the saucer squashes and settles.
+    // Once Linda is in, it gulps, then shakes like something went wrong
+    // inside (Reduced Motion keeps a gentle version).
     final tucked = u.lindaTucked;
-    if (tucked > 0 && tucked < 0.45) {
-      final g = math.sin(tucked / 0.45 * math.pi) * MotionPrefs.scale;
+    final m = MotionPrefs.scale;
+    if (tucked > 0 && tucked < 0.3) {
+      final g = math.sin(tucked / 0.3 * math.pi) * m;
       canvas.scale(1 + 0.07 * g, 1 - 0.09 * g);
+    } else if (tucked >= 0.3 && tucked < UfoEncounter.lindaTroubleTime + 0.4) {
+      final k = 1 - (tucked - 0.3) / (UfoEncounter.lindaTroubleTime + 0.1);
+      final e = math.max(0.0, k) * math.max(m, 0.25);
+      canvas.translate(
+        math.sin(tucked * 61) * 4 * e,
+        math.cos(tucked * 47) * 2.5 * e,
+      );
+      canvas.rotate(math.sin(tucked * 38) * 0.07 * e);
     }
     _drawImage(
       canvas,
@@ -1014,6 +1060,12 @@ class YeehawGame extends FlameGame {
 
   double get _lindaW => math.min(size.x * 0.17, 80);
 
+  /// The back of the field, where Linda (and the aliens) stand.
+  double get _lindaGroundY => horizonY + (groundY - horizonY) * 0.22;
+
+  /// Ridiculously tiny: about a quarter of Linda's height.
+  double get _alienHeight => _lindaW * 0.42;
+
   /// Where she stands right now (her tap area follows this).
   Rect get _lindaRect {
     final w = _lindaW;
@@ -1027,6 +1079,12 @@ class YeehawGame extends FlameGame {
 
   bool get _lindaFever => feverRemaining > 0;
   double get _lindaFloat => _lindaFever ? -30 + math.sin(realTime * 2) * 10 : 0;
+
+  bool get _lindaAntennaArt =>
+      linda.antenna &&
+      !_lindaFever &&
+      !linda.sunglasses &&
+      art.hasCustom('encounter_linda_antenna');
 
   String get _lindaAsset => _lindaFever
       ? 'encounter_linda_fever'
@@ -1230,7 +1288,11 @@ class YeehawGame extends FlameGame {
     if (hasArt) {
       // Real walk frames, if supplied, are used in time with her legs.
       var name = _lindaAsset;
-      if (!_lindaFever && !linda.sunglasses) {
+      if (_lindaAntennaArt) {
+        // Back from the saucer with a souvenir, arms crossed. She will not
+        // be discussing it.
+        name = 'encounter_linda_antenna';
+      } else if (!_lindaFever && !linda.sunglasses) {
         if (pace > 0.15 && _lindaWalkFrames) {
           name = 'encounter_linda_walk_${CowGait.frame(linda.distance) + 1}';
         } else if (linda.graze > 0.6 &&
@@ -1241,13 +1303,48 @@ class YeehawGame extends FlameGame {
           name = 'encounter_linda_blink';
         }
       }
-      _drawImage(
-        canvas,
-        art[name],
-        Rect.fromLTWH(-r.width / 2, -r.height, r.width, r.height),
-      );
+      // Same width as her usual art; the antenna art is a bit taller (the
+      // antennae poke up above her hat).
+      final img = art[name];
+      final h = name == 'encounter_linda_antenna'
+          ? r.height * img.height / art['encounter_linda'].height
+          : r.height;
+      _drawImage(canvas, img, Rect.fromLTWH(-r.width / 2, -h, r.width, h));
     } else {
       _drawLindaFallback(canvas, r.width);
+    }
+    if (linda.antenna && !_lindaFever && !_lindaAntennaArt) {
+      // A souvenir from the saucer. She will not be discussing it.
+      final base = Offset(r.width * 0.15, -r.height * 0.975);
+      final sway = math.sin(realTime * 3.1) * 0.18 * MotionPrefs.scale;
+      final tip =
+          base +
+          Offset(
+            math.sin(sway) * r.height * 0.11,
+            -math.cos(sway) * r.height * 0.11,
+          );
+      final ink = Paint()
+        ..color = const Color(0xFF1E2A14)
+        ..strokeWidth = 3.2
+        ..strokeCap = StrokeCap.round;
+      final stalk = Paint()
+        ..color = const Color(0xFF7DB86A)
+        ..strokeWidth = 1.8
+        ..strokeCap = StrokeCap.round;
+      canvas.drawLine(base, tip, ink);
+      canvas.drawLine(base, tip, stalk);
+      final ball = r.width * 0.055;
+      canvas.drawCircle(
+        tip,
+        ball + 1.2,
+        Paint()..color = const Color(0xFF1E2A14),
+      );
+      canvas.drawCircle(tip, ball, Paint()..color = const Color(0xFF8FCB78));
+      canvas.drawCircle(
+        tip.translate(-ball * 0.3, -ball * 0.3),
+        ball * 0.35,
+        Paint()..color = const Color(0xCCE6FFD8),
+      );
     }
     if (linda.accounting && !linda.folderTaken && !_lindaFever) {
       // A confidential folder tucked under her arm.
@@ -2241,6 +2338,7 @@ class YeehawGame extends FlameGame {
       case 'linda':
       case 'linda_glasses':
       case 'linda_folder':
+      case 'linda_antenna':
         startRun();
         _beginWave(2);
         intercom.value = null;
@@ -2251,7 +2349,10 @@ class YeehawGame extends FlameGame {
           ..x = size.x * 0.32
           ..dir = 1
           ..sunglasses = demo == 'linda_glasses'
-          ..accounting = demo == 'linda_folder';
+          ..accounting = demo == 'linda_folder'
+          ..antenna = demo == 'linda_antenna'
+          ..line = demo == 'linda_antenna' ? 'WHAT ANTENNA.' : null
+          ..lineT = demo == 'linda_antenna' ? 99 : 0;
         return;
       case 'linda_fever':
         startRun();
@@ -2807,6 +2908,8 @@ class YeehawGame extends FlameGame {
     _rareWait = 150 + _rng.nextDouble() * 300;
     linda.reset();
     _lindaUfoThisRun = false;
+    _lindaSucked = false;
+    aliens = null;
     targets.clear();
     for (final d in debris) {
       _recycleDebris(d);
@@ -3647,6 +3750,7 @@ class YeehawGame extends FlameGame {
     realTime += dt;
     _updateLinda(dt);
     _updateRare(dt);
+    _updateAliens(dt);
     _updateVending(dt);
 
     for (final d in dust) {
@@ -4108,7 +4212,8 @@ class YeehawGame extends FlameGame {
     if (wavePart == WavePart.bossWarning || wavePart == WavePart.cleared) {
       return;
     }
-    spawnTimer -= dt;
+    // Linda's abduction plays on a quiet road, so it can be seen.
+    spawnTimer -= dt * (lindaShow ? Tuning.lindaShowSpawn : 1);
     if (spawnTimer > 0) return;
 
     final base =
@@ -6371,6 +6476,98 @@ class YeehawGame extends FlameGame {
     )..layout(maxWidth: 150);
   }
 
+  /// Alvie says one exact line (for scripted moments).
+  void alvieSayLine(String line) {
+    alvieSays.value = line;
+    _alvieLineT = Tuning.alvieLineDuration;
+    _alvieBubble = TextPainter(
+      text: TextSpan(
+        text: line,
+        style: const TextStyle(
+          fontFamily: 'SpecialElite',
+          fontSize: 12,
+          color: Color(0xFF2B1A0E),
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout(maxWidth: 150);
+  }
+
+  void _updateAliens(double dt) {
+    final p = aliens;
+    if (p == null) return;
+    final before = [for (final a in p.aliens) a.pose];
+    p.update(dt);
+    for (var i = 0; i < p.aliens.length; i++) {
+      final now = p.aliens[i].pose;
+      if (now == before[i]) continue;
+      switch (now) {
+        case AlienPose.falling:
+          sound.play(Sfx.alienPop, volume: 0.6, rate: 1 + i * 0.08);
+        case AlienPose.sprawled:
+          sound.play(Sfx.thud, volume: 0.3);
+        case AlienPose.standing when i == 0:
+          // The leader gets up and confers with nobody in particular.
+          sound.play(Sfx.alienChatter, volume: 0.55);
+        case AlienPose.tripped:
+          sound.play(Sfx.alienEep, volume: 0.6);
+          sound.play(Sfx.thud, volume: 0.25);
+        default:
+          break;
+      }
+    }
+    if (p.done) aliens = null;
+  }
+
+  /// Tiny, harmless and in the background: not targets, can't be tapped.
+  void _drawAliens(Canvas canvas) {
+    final p = aliens;
+    if (p == null) return;
+    final m = MotionPrefs.scale;
+    for (final a in p.aliens) {
+      if (!a.visible) continue;
+      final img = art[a.sprite];
+      // The crawling pose is low and wide: keep him the same size, not taller.
+      final h =
+          p.height *
+          switch (a.sprite) {
+            'alien_tumble' => 0.95,
+            'alien_getup' => 0.8,
+            _ => 1.0,
+          };
+      final w = h * img.width / img.height;
+      final onGround = a.pose != AlienPose.falling;
+      if (onGround) {
+        _contactShadow(canvas, Offset(a.x, a.y - 1), p.height * 0.45);
+      }
+      // Walking bob and waddle come from the distance covered.
+      final phase = a.stride / (p.height * 0.32) * math.pi;
+      final moving = a.pose == AlienPose.walking || a.pose == AlienPose.running;
+      final bob = moving ? -math.sin(phase).abs() * p.height * 0.07 * m : 0.0;
+      final waddle = moving ? math.sin(phase) * 0.09 * m : 0.0;
+      canvas.save();
+      if (onGround && !a.tumbling) {
+        canvas.translate(a.x, a.y + bob);
+        canvas.rotate(
+          waddle + (a.pose == AlienPose.running ? 0.12 * p.dir : 0),
+        );
+        canvas.scale(p.dir.toDouble(), 1); // the art walks to the right
+        _drawImage(canvas, img, Rect.fromLTWH(-w / 2, -h, w, h));
+      } else {
+        // Tumbling (or lying where he fell): turn about his middle.
+        final cy = onGround ? a.y - w / 2 : a.y - h / 2;
+        canvas.translate(a.x, cy);
+        canvas.rotate(a.rotation);
+        _drawImage(
+          canvas,
+          img,
+          Rect.fromCenter(center: Offset.zero, width: w, height: h),
+        );
+      }
+      canvas.restore();
+    }
+  }
+
   /// Called by the shop: Alvie notices big purchases.
   void onPurchase(Weapon w) {
     if (w.cost >= 500) alvieSay(AlvieMoment.expensivePurchase, force: true);
@@ -8146,6 +8343,7 @@ class YeehawGame extends FlameGame {
     _drawSky(canvas);
     _drawLinda(canvas);
     _drawRare(canvas);
+    _drawAliens(canvas);
     for (final st in stains) {
       st.render(canvas);
     }

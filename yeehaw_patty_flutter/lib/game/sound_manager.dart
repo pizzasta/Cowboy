@@ -69,6 +69,12 @@ enum Sfx {
   tractorBeam('sfx_tractor_beam'),
   vendRattle('sfx_vend_rattle'),
   spark('sfx_spark'),
+  // The saucer takes Linda; three tiny aliens fall out.
+  ufoSuck('sfx_ufo_suck'),
+  ufoSputter('sfx_ufo_sputter'),
+  alienPop('sfx_alien_pop'),
+  alienChatter('sfx_alien_chatter'),
+  alienEep('sfx_alien_eep'),
   // Low-budget voice acting
   pattyYeehaw('vo_patty_yeehaw'),
   pattyEatMustard('vo_patty_eat_mustard'),
@@ -86,7 +92,8 @@ enum Sfx {
   alvieBoss('vo_alvie_boss'),
   alvieSalad('vo_alvie_salad'),
   alviePetted('vo_alvie_petted'),
-  alvieUfo('vo_alvie_ufo');
+  alvieUfo('vo_alvie_ufo'),
+  alvieAccounting('vo_alvie_accounting');
 
   const Sfx(this.file);
   final String file;

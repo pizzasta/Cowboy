@@ -64,4 +64,4 @@ Do these on at least one iPhone (TestFlight) and one Android phone (internal tes
 
 ## Optional before or after 1.0
 
-- [ ] **Record the voice lines** in `docs/VOICE_RECORDING.md`. Alvie's six lines need a male voice. Process each one with `python3 tool/audio/process_voice.py <recording> vo_alvie_<line>` (the `vo_alvie_` name picks the Alvie preset) and drop the result into `assets/audio/`. The game plays them automatically once they're there and is complete without them.
+- [ ] **Record the voice lines** in `docs/VOICE_RECORDING.md`. Alvie's seven lines need a male voice. Process each one with `python3 tool/audio/process_voice.py <recording> vo_alvie_<line>` (the `vo_alvie_` name picks the Alvie preset) and drop the result into `assets/audio/`. The game plays them automatically once they're there and is complete without them.
