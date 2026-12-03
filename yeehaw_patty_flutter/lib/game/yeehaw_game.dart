@@ -1754,6 +1754,72 @@ class YeehawGame extends FlameGame {
     );
   }
 
+  int _showcaseStep = -1;
+  double _showcaseTime = 0;
+
+  // One continuous, invulnerable browser QA round. No random encounter waits.
+  void _updateShowcase(double dt) {
+    if (_showcaseStep < 0 || !_inAction || gameOverCountdown != null) return;
+    _showcaseTime += dt;
+    if (_showcaseTime < 12 && _showcaseStep > 0) return;
+    if (_ufo != null || machineActive) return;
+    _showcaseTime = 0;
+    linda.visible = false;
+    linda.wait = 9999;
+    _vendingTime = 0;
+    _rareKind = 0;
+    _rareWait = 9999;
+    switch (_showcaseStep++) {
+      case 0:
+        linda.wait = 0;
+        linda.update(0.01, allowed: true, screenWidth: size.x);
+        linda
+          ..x = size.x * 0.35
+          ..dir = 1
+          ..accounting = true
+          ..sunglasses = false
+          ..mode = LindaMode.chew
+          ..modeT = 30;
+        _announce('TEST: LINDA', 'Tap Linda to talk to her.');
+      case 1:
+        linda.wait = 0;
+        linda.update(0.01, allowed: true, screenWidth: size.x);
+        linda
+          ..x = size.x * 0.45
+          ..mode = LindaMode.chew
+          ..modeT = 30;
+        if (_startUfo(lindaOnly: true)) _rareKind = 1;
+      case 2:
+        _vendingTokens = 3;
+        _vendingTime = _vendingStay;
+        _vendingTaps = 0;
+        _announce('TEST: VENDING', 'Tap the machine three times.');
+      case 3:
+        _startFever();
+      case 4:
+        _setLocation(Location.gasStation);
+        _startIceCreamMachine();
+      case 5:
+        _setLocation(Location.countyFair);
+        _demoRareKind = 3;
+        _rareWait = 0;
+      case 6:
+        _demoRareKind = 5;
+        _rareWait = 0;
+      case 7:
+        _demoRareKind = 6;
+        _rareWait = 0;
+      case 8:
+        _demoRareKind = 4;
+        _rareWait = 0;
+      case 9:
+        _setLocation(Location.fastFoodRestaurant);
+        _announce('SHOWCASE COMPLETE', 'Keep blasting or return to the test menu.');
+        _showcaseStep = -1;
+        _demoRareKind = null;
+    }
+  }
+
   int? _demoRareKind; // demo: force one rare event
 
   // ------------------------------------------------------------------
@@ -2099,6 +2165,15 @@ class YeehawGame extends FlameGame {
         _beginWave(2);
         intercom.value = null;
         _demoAutoFire = true;
+        return;
+      case 'showcase':
+        startRun();
+        _beginWave(2);
+        intercom.value = null;
+        _demoSoak = true;
+        _showcaseStep = 0;
+        _showcaseTime = 0;
+        iceCreamAt = null;
         return;
       case 'encounters':
         // ChatGPT's encounters, forced on: Linda, a rare event, the vending machine.
@@ -2817,6 +2892,7 @@ class YeehawGame extends FlameGame {
   }
 
   void startRun() {
+    _showcaseStep = -1;
     _runSerial++;
     _rankAtStart = data.employeeRank;
     if (_botHarness) _botHits.clear();
@@ -3450,9 +3526,14 @@ class YeehawGame extends FlameGame {
     _adaptEffects(dt);
     dt = dt.clamp(0.0, 1 / 20) * _simSpeed;
     realTime += dt;
+    _updateShowcase(dt);
     _updateLinda(dt);
     _updateRare(dt);
-    _updateVending(dt);
+    if (_showcaseStep < 0) _updateVending(dt);
+    else {
+      _vendingWave = wave;
+      _updateVending(dt);
+    }
 
     for (final d in dust) {
       d.update(dt, screen);
@@ -3725,7 +3806,7 @@ class YeehawGame extends FlameGame {
     if (state == GameState.tutorial) {
       _updateTutorial(gdt);
     } else {
-      _updateWave(gdt);
+      if (_showcaseStep < 0) _updateWave(gdt);
       _updateSpawning(gdt);
       _updateRevengeSalads(gdt);
       _updateIceCreamMachine(gdt);
