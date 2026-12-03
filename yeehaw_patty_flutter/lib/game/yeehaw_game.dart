@@ -449,7 +449,8 @@ class YeehawGame extends FlameGame {
       _ufo != null;
 
   bool _startUfo({bool lindaOnly = false}) {
-    if (!art.hasCustom('encounter_ufo')) return false;
+    if (!art.hasCustom('encounter_ufo') &&
+        !const bool.fromEnvironment('YP_LINDA_PLAYTEST')) return false;
     final variant = lindaOnly
         ? UfoVariant.linda
         : UfoEncounter.pick(_rng, lindaVisible: false);
@@ -581,7 +582,11 @@ class YeehawGame extends FlameGame {
           );
         }
       }
-      if (u.variant == UfoVariant.linda) {
+      if (u.variant == UfoVariant.linda &&
+          const bool.fromEnvironment('YP_LINDA_PLAYTEST')) {
+        linda.visible = false;
+        linda.wait = 60;
+      } else if (u.variant == UfoVariant.linda) {
         linda
           ..line = 'THAT IS NOT AN APPROVED SUPPLIER.'
           ..lineT = 5;
@@ -598,7 +603,9 @@ class YeehawGame extends FlameGame {
   /// Linda floats a few inches when they try to take her.
   double get _lindaUfoLift =>
       (_ufo?.variant == UfoVariant.linda && _ufo!.beamOn)
-      ? _ufo!.lift * 160
+      ? _ufo!.lift * (const bool.fromEnvironment('YP_LINDA_PLAYTEST')
+          ? math.max(0.0, horizonY + (groundY - horizonY) * 0.22 - _ufo!.y - 30)
+          : 160)
       : 0;
 
   void _drawUfo(Canvas canvas) {
@@ -708,7 +715,7 @@ class YeehawGame extends FlameGame {
           ..dir = 1
           ..mode = LindaMode.walk;
       }
-      if (linda.visible && waveClock >= 9) {
+      if (linda.visible && waveClock >= 6) {
         linda
           ..mode = LindaMode.look
           ..modeT = 60;
