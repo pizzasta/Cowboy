@@ -277,6 +277,12 @@ class Tuning {
   static const double alvieRightEyeX = 0.45;
   static const double alvieEyesY = 0.16;
 
+  /// Where Alvie's tail and ears hinge, in sidekick_alvie pixels (438 x 534;
+  /// the layers are cut by tool/art/alvie_layers.py).
+  static const alvieTailPivot = (252.0, 366.0);
+  static const alvieEarLeftPivot = (122.0, 104.0);
+  static const alvieEarRightPivot = (218.0, 76.0);
+
   /// Where Alvie's secret-ending crown sits on his hat, as fractions of his sprite.
   static const double alvieCrownX = 0.33;
   static const double alvieCrownY = 0.05;

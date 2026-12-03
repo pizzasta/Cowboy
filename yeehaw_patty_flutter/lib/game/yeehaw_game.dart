@@ -1526,7 +1526,13 @@ class YeehawGame extends FlameGame {
         // Back from the saucer with a souvenir, arms crossed. She will not
         // be discussing it.
         name = 'encounter_linda_antenna';
-      } else if (!_lindaFever && !linda.sunglasses) {
+      } else if (!_lindaFever && linda.sunglasses) {
+        if (pace > 0.15 && _lindaWalkFrames) {
+          name =
+              'encounter_linda_sunglasses_walk_'
+              '${CowGait.frame(linda.distance) + 1}';
+        }
+      } else if (!_lindaFever) {
         if (pace > 0.15 && _lindaWalkFrames) {
           name = 'encounter_linda_walk_${CowGait.frame(linda.distance) + 1}';
         } else if (linda.graze > 0.6 &&
@@ -2054,11 +2060,13 @@ class YeehawGame extends FlameGame {
   late final Blinker _lindaBlink = Blinker(_rng.nextDouble);
 
   /// The walk cycle only switches on when all four frames loaded.
-  bool get _lindaWalkFrames =>
-      art.hasCustom('encounter_linda_walk_1') &&
-      art.hasCustom('encounter_linda_walk_2') &&
-      art.hasCustom('encounter_linda_walk_3') &&
-      art.hasCustom('encounter_linda_walk_4');
+  bool get _lindaWalkFrames => [
+    for (final pose in [
+      'encounter_linda_walk',
+      'encounter_linda_sunglasses_walk',
+    ])
+      for (var i = 1; i <= 4; i++) '${pose}_$i',
+  ].every(art.hasCustom);
 
   /// The chair's rock: two unrelated rhythms, so it drifts like someone
   /// idly rocking rather than a metronome. Stays within -1..1.
@@ -2071,6 +2079,29 @@ class YeehawGame extends FlameGame {
 
   void _alvieStartled([double strength = 1]) {
     _alvieStartle.impulse(-28 * strength * (0.5 + 0.5 * MotionPrefs.scale));
+    _alvieParts.startle(strength);
+  }
+
+  /// His tail and ears, which move on their own (see CatTailEars).
+  late final CatTailEars _alvieParts = CatTailEars(() => rand(0, 1));
+
+  /// The layered Alvie (body + tail + ears + brim), only if all of it loaded.
+  bool get _alvieLayered => [
+    'sidekick_alvie_body',
+    'sidekick_alvie_tail',
+    'sidekick_alvie_ear_left',
+    'sidekick_alvie_ear_right',
+    'sidekick_alvie_brim',
+  ].every(art.hasCustom);
+
+  CatMood get _alvieMood {
+    if (state == GameState.boss) return CatMood.nervous;
+    if (_inRun && !isFever && realTime - lastShotTime > 6) {
+      return CatMood.asleep;
+    }
+    if (_alvieUnimpressed > 0) return CatMood.annoyed;
+    if (isFever || _alvieSlowBlink > 0) return CatMood.happy;
+    return CatMood.calm;
   }
 
   double _lastHazard = -100;
@@ -4291,6 +4322,9 @@ class YeehawGame extends FlameGame {
     _pattyBlink.update(dt);
     _alvieStartle.update(dt);
     _alvieBlink.update(dt);
+    _alvieParts
+      ..mood = _alvieMood
+      ..update(dt);
     if (_alvieUnimpressed > 0) {
       _alvieUnimpressed = math.max(0, _alvieUnimpressed - dt);
     }
@@ -10413,6 +10447,51 @@ class YeehawGame extends FlameGame {
   }
 
   /// Alvie owns the franchise (secret ending): a tiny golden crown on his hat.
+  /// Alvie, with his tail and ears drawn as their own layers so they can
+  /// move independently. Falls back to the single sprite.
+  void _drawAlvieLayers(Canvas canvas, String faceName, Rect box) {
+    if (!_alvieLayered) {
+      _drawImage(canvas, art[faceName], box);
+      return;
+    }
+    // The same face (blink, unimpressed) with the tail and ears painted out.
+    final bodyName = faceName.replaceFirst(
+      'sidekick_alvie',
+      'sidekick_alvie_body',
+    );
+    final body =
+        art[art.hasCustom(bodyName) ? bodyName : 'sidekick_alvie_body'];
+    _drawImage(canvas, body, box);
+    final src = art['sidekick_alvie'];
+    Offset at((double, double) px) => Offset(
+      box.left + box.width * px.$1 / src.width,
+      box.top + box.height * px.$2 / src.height,
+    );
+    void part(String name, (double, double) pivot, double angle) {
+      final p = at(pivot);
+      canvas.save();
+      canvas.translate(p.dx, p.dy);
+      canvas.rotate(angle);
+      canvas.translate(-p.dx, -p.dy);
+      _drawImage(canvas, art[name], box);
+      canvas.restore();
+    }
+
+    part('sidekick_alvie_tail', Tuning.alvieTailPivot, _alvieParts.tail);
+    // Outward is anticlockwise for the left ear, clockwise for the right.
+    part(
+      'sidekick_alvie_ear_left',
+      Tuning.alvieEarLeftPivot,
+      -_alvieParts.leftEar,
+    );
+    part(
+      'sidekick_alvie_ear_right',
+      Tuning.alvieEarRightPivot,
+      _alvieParts.rightEar,
+    );
+    _drawImage(canvas, art['sidekick_alvie_brim'], box);
+  }
+
   void _drawAlvieCrown(Canvas canvas, double aw, double ah) {
     final cx = -aw / 2 + aw * Tuning.alvieCrownX;
     final base = -ah + ah * Tuning.alvieCrownY;
@@ -10531,7 +10610,8 @@ class YeehawGame extends FlameGame {
     // Alvie rocks in his chair, bottom-left.
     final scared = state == GameState.boss;
     final asleep = _inRun && !scared && !isFever && realTime - lastShotTime > 6;
-    final alvie = art[_alvieFace(asleep: asleep && !alvieCool)];
+    final alvieFace = _alvieFace(asleep: asleep && !alvieCool);
+    final alvie = art[alvieFace];
     final aw = math.min(w * 0.26, 140.0);
     final ah = aw * alvie.height / alvie.width;
     final m = MotionPrefs.scale;
@@ -10559,7 +10639,7 @@ class YeehawGame extends FlameGame {
         : 0.0;
     final sy = 1 + breathe + st - _alvieBounce * 0.05;
     canvas.scale(1 + _alvieBounce * 0.05 - st * 0.4 - breathe * 0.4, sy);
-    _drawImage(canvas, alvie, Rect.fromLTWH(-aw / 2, -ah, aw, ah));
+    _drawAlvieLayers(canvas, alvieFace, Rect.fromLTWH(-aw / 2, -ah, aw, ah));
     if (wave >= 8 && state != GameState.title) {
       // Alvie has defected: a tiny gold MANAGER badge, glinting.
       final badgeAt = Offset(-aw / 2 + aw * 0.42, -ah + ah * 0.42);
