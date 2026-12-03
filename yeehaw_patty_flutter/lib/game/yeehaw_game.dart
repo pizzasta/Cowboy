@@ -690,8 +690,30 @@ class YeehawGame extends FlameGame {
             ? 0.68
             : 0.43),
   );
+  bool _waveOneLindaUfoShown = false;
+
   void _updateRare(double dt) {
-    if (!_inAction || gameOverCountdown != null || _firstShift) return;
+    if (!_inAction || gameOverCountdown != null) return;
+    if (const bool.fromEnvironment('YP_LINDA_PLAYTEST') &&
+        wave == 1 &&
+        waveClock >= 8 &&
+        !_waveOneLindaUfoShown &&
+        _showcaseStep < 0 &&
+        _rareKind == 0) {
+      if (!linda.visible) {
+        linda.wait = 0;
+        linda.update(0.01, allowed: true, screenWidth: size.x);
+      }
+      linda
+        ..x = size.x * 0.45
+        ..mode = LindaMode.chew
+        ..modeT = 12;
+      if (_startUfo(lindaOnly: true)) {
+        _waveOneLindaUfoShown = true;
+        _rareKind = 1;
+      }
+    }
+    if (_firstShift && _rareKind != 1) return;
     if (_rareKind == 1) {
       _updateUfo(dt);
       return;
@@ -2895,6 +2917,7 @@ class YeehawGame extends FlameGame {
 
   void startRun() {
     _showcaseStep = -1;
+    _waveOneLindaUfoShown = false;
     _runSerial++;
     _rankAtStart = data.employeeRank;
     if (_botHarness) _botHits.clear();
