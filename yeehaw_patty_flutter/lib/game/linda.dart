@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'motion.dart';
 
-/// Linda from Accounting: a rare, harmless secret character.
+/// Linda from Accounting: a recurring, harmless background character.
 ///
 /// She is not an enemy: she can't be hurt, can't hurt Patty, and tapping her
 /// never fires a shot or breaks a combo. She wanders across the horizon,
@@ -19,8 +19,8 @@ class LindaEncounter {
   final math.Random _rng;
 
   // ---- Timing (seconds of active gameplay) ----
-  static const firstMin = 90.0, firstMax = 450.0;
-  static const nextMin = 180.0, nextMax = 600.0;
+  static const firstMin = 30.0, firstMax = 60.0;
+  static const nextMin = 30.0, nextMax = 60.0;
 
   /// Walking speed in px/s.
   static const walkSpeed = 34.0;
