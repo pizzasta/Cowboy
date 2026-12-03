@@ -52,6 +52,29 @@ class Tuning {
   };
   static const double feverBackdropDim = 0.15;
 
+  /// The After-Hours Special: the last fair wave, after closing time. A new
+  /// look (the fair by its own neon, glowing burgers) and nothing else.
+  static const int afterHoursWave = 9;
+  static const double afterHoursDim = 0.24;
+
+  /// High Visibility: how much further the scenery sits back.
+  static const double highVisibilityDim = 0.2;
+
+  /// The light "sticker" rim on targets, by how dark the scene is.
+  static double targetRim({
+    required int wave,
+    required bool afterHours,
+    required bool night,
+  }) => afterHours
+      ? 0.75
+      : night
+      ? 0.6
+      : wave >= 7
+      ? 0.55
+      : wave >= 4
+      ? 0.35
+      : 0.2;
+
   /// Spawn-interval multiplier while a hazard is in play.
   static const double hazardSpawnEase = 1.35;
 

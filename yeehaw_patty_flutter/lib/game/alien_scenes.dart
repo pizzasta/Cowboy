@@ -4,7 +4,10 @@
 // and they turn up wherever Patty's shift goes next:
 //   - the abandoned gas station: they try to fill up the saucer;
 //   - the county fair: they judge Linda in a livestock contest she did not
-//     enter.
+//     enter;
+//   - the fair after hours: glow sticks. The nervous one can't crack his,
+//     then can, and the leader gives Linda a pair of glowing antennae.
+//     (No saucer: the abduction only ever happens at the Drive-Thru.)
 //
 // Scenes are scripts on the game clock. They're purely background: nothing
 // here can be shot, blocks a shot or changes the fight. The game reads the
@@ -15,7 +18,7 @@ import 'dart:math' as math;
 
 import 'tiny_aliens.dart';
 
-enum AlienSceneKind { gasPump, judging, curtainCall }
+enum AlienSceneKind { gasPump, judging, glowParty, curtainCall }
 
 class AlienScene {
   AlienScene._(
@@ -59,6 +62,21 @@ class AlienScene {
     math.Random? rng,
   }) => AlienScene._(
     AlienSceneKind.judging,
+    screenW: screenW,
+    groundY: groundY,
+    height: height,
+    lindaX: screenW * 0.3,
+    rng: rng,
+  );
+
+  /// After hours at the fair: glow sticks, and a present for Linda.
+  factory AlienScene.glowParty({
+    required double screenW,
+    required double groundY,
+    required double height,
+    math.Random? rng,
+  }) => AlienScene._(
+    AlienSceneKind.glowParty,
     screenW: screenW,
     groundY: groundY,
     height: height,
@@ -110,6 +128,16 @@ class AlienScene {
   /// Fuel spraying everywhere except the saucer (0-1).
   double spray = 0;
 
+  // --- After hours ----------------------------------------------------------
+
+  /// The nervous one's glow stick: not cracked yet, then lit (and dropped in
+  /// the excitement, where it lies glowing until he picks it up).
+  bool nervousLit = false, nervousDropped = false;
+  double dropX = 0;
+
+  /// The leader has handed Linda her glowing antennae.
+  bool gifted = false;
+
   // --- The judging ---------------------------------------------------------
 
   /// The scores, decided when the scene starts. The nervous judge's first
@@ -120,7 +148,9 @@ class AlienScene {
   String _pick(List<String> xs) => xs[_rng.nextInt(xs.length)];
 
   /// Seconds until each scene wraps up and everyone has left.
-  static const gasPumpLength = 16.0, judgingLength = 16.5;
+  static const gasPumpLength = 16.0,
+      judgingLength = 16.5,
+      glowPartyLength = 13.5;
 
   // Cue names the game listens for.
   static const cueConfer = 'confer',
@@ -132,6 +162,8 @@ class AlienScene {
       cueCard = 'card',
       cueStare = 'stare',
       cueFix = 'fix',
+      cueCrack = 'crack',
+      cueGive = 'give',
       cueWrapUp = 'wrapUp';
 
   double get _walk => height * 1.35;
@@ -152,6 +184,8 @@ class AlienScene {
         _gasPump(dt, at, cues);
       case AlienSceneKind.judging:
         _judging(dt, at, cues);
+      case AlienSceneKind.glowParty:
+        _glowParty(dt, at, cues);
       case AlienSceneKind.curtainCall:
         _curtainCall(dt, at, cues);
     }
@@ -229,6 +263,66 @@ class AlienScene {
         ..hop = 0.35
         ..t = 0;
       cues.add(cueHop);
+    }
+  }
+
+  void _glowParty(double dt, bool Function(double) at, List<String> cues) {
+    final leader = aliens[0], eager = aliens[1], nervous = aliens[2];
+    if (t < 7.6) {
+      if (_walkTo(eager, lindaX + height * 2.3, dt)) eager.facing = -1;
+      if (_walkTo(leader, lindaX + height * 3.4, dt)) leader.facing = -1;
+      if (_walkTo(nervous, lindaX + height * 4.6, dt)) nervous.facing = -1;
+    }
+    // The eager one dances whenever he's standing still.
+    if (eager.pose == AlienPose.standing &&
+        eager.hop <= 0 &&
+        eager.t > 0.7 &&
+        t < 11) {
+      eager
+        ..hop = 0.35
+        ..t = 0;
+    }
+    if (at(5.2)) {
+      // Bend, bend, bend...
+      nervous.hop = 0.2;
+      cues.add(cueCrack);
+    }
+    if (at(6.4)) {
+      // ...it lights. He was not ready for that.
+      nervousLit = true;
+      nervousDropped = true;
+      dropX = nervous.x - height * 0.3;
+      nervous
+        ..pose = AlienPose.tripped
+        ..t = 0;
+      cues.add(cueEep);
+    }
+    if (nervous.pose == AlienPose.tripped && nervous.t >= 0.8) {
+      nervous
+        ..pose = AlienPose.standing
+        ..t = 0;
+    }
+    if (t >= 7.6 && t < 10.4) {
+      // The leader walks over to Linda with something for her.
+      _walkTo(leader, lindaX + height * 1.1, dt);
+    }
+    if (at(8.9)) {
+      gifted = true;
+      cues.add(cueGive);
+    }
+    if (at(9.6) && nervousDropped) {
+      // Picked up, carefully, at arm's length.
+      nervousDropped = false;
+      nervous.hop = 0.2;
+    }
+    if (at(10.2)) cues.add(cueWrapUp);
+    if (t >= 11.6) {
+      lindaLeaves = true;
+      for (final a in aliens) {
+        if (a.pose == AlienPose.tripped) continue;
+        if (a.role == AlienRole.nervous && t < 12.0) continue;
+        _leave(a, dt, 1);
+      }
     }
   }
 

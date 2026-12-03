@@ -79,6 +79,13 @@ class SettingsOverlay extends StatelessWidget {
                     (v) => data.reducedFlashing = v,
                   ),
                   _toggle(
+                    'High Visibility',
+                    'Bold outlines on burgers and salads, calmer scenery',
+                    Icons.visibility,
+                    data.highVisibility,
+                    (v) => data.highVisibility = v,
+                  ),
+                  _toggle(
                     'Reduced Motion',
                     'Calmer idle animation and wobble',
                     Icons.motion_photos_off_outlined,

@@ -58,6 +58,7 @@ class SaveManager {
   static const kShiftScores = 'yp.shiftHighScores';
   static const kShakeScale = 'yp.screenShakeScale';
   static const kReducedFlashing = 'yp.reducedFlashing';
+  static const kHighVisibility = 'yp.highVisibility';
   static const kReducedMotion = 'yp.reducedMotion';
   static const kModifierScores = 'yp.modifierHighScores';
   static const kActiveModifiers = 'yp.activeModifiers';
@@ -261,6 +262,10 @@ class SaveManager {
   /// Tones down white hit-flashes and the FEVER-DREAM strobe.
   bool get reducedFlashing => getBool(kReducedFlashing);
   set reducedFlashing(bool v) => setBool(kReducedFlashing, v);
+
+  /// Bold outlines on everything you shoot and calmer, dimmer scenery.
+  bool get highVisibility => getBool(kHighVisibility);
+  set highVisibility(bool v) => setBool(kHighVisibility, v);
 
   bool get reducedMotion => getBool(kReducedMotion);
   set reducedMotion(bool v) => setBool(kReducedMotion, v);
