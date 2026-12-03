@@ -2137,6 +2137,7 @@ class YeehawGame extends FlameGame {
 
   int saladsThisWave = 0;
   bool _demoAutoFire = false; // demo mode only (store screenshots)
+  bool _demoFx = false; // demo mode only (photosensitivity QA)
   bool _demoSoak = false; // demo: hands-free full playthrough (QA)
 
   // Test bot skill (average by default).
@@ -2960,6 +2961,23 @@ class YeehawGame extends FlameGame {
         _startIceCreamMachine();
       case 'fever':
         _startFever();
+      case 'fx':
+        // Photosensitivity worst case (QA only): ?weapon=<id> fired as fast
+        // as it allows into a crowd of Double Bacons, which explode;
+        // &fever=1 adds the Fever Dream, &boss=1 the Angry Customer.
+        final q = Uri.base.queryParameters;
+        final wpn = Weapon.values.firstWhere(
+          (x) => x.name == q['weapon'],
+          orElse: () => Weapon.rustySixShooter,
+        );
+        data.addGold(999);
+        data.purchase(wpn);
+        weapon = wpn;
+        _beginWave(6);
+        intercom.value = null;
+        _demoFx = true;
+        if (q['fever'] == '1') _startFever();
+        if (q['boss'] == '1') _spawnCustomer();
       case 'hats':
         data.unlockHat(Hat.paperCrown);
         data.equipHat(Hat.paperCrown);
@@ -4522,6 +4540,18 @@ class YeehawGame extends FlameGame {
       if (!_demoSoak && targets.where((t) => !t.dead).length < 4) {
         _spawn(TargetKind.classic);
       }
+    }
+    if (_demoFx) {
+      lives = math.max(lives, 3);
+      heat = 0;
+      if (clogged) _unclog();
+      final live = targets.where((t) => !t.dead && _isBurgerish(t)).toList();
+      if (live.length < 6) {
+        _spawn(
+          live.length.isEven ? TargetKind.doubleBacon : TargetKind.classic,
+        );
+      }
+      if (live.isNotEmpty) _fire(Offset(live.first.x, live.first.y));
     }
     if (_demoHuman) _updateHumanBot();
     if (_demoSoak) {
@@ -6252,7 +6282,11 @@ class YeehawGame extends FlameGame {
         _activePointer = pointer;
       }
     }
-    if (_alvieRect.contains(p) && _canPetAlvie) {
+    // Burgers finish their run beside Patty, right by Alvie: a tap on one
+    // shoots it; only a tap on Alvie himself pets him.
+    if (_alvieRect.contains(p) &&
+        _canPetAlvie &&
+        (!_inRun || _targetAt(p) == null)) {
       _petAlvie();
       return;
     }
@@ -9748,6 +9782,9 @@ class YeehawGame extends FlameGame {
         })
         .catchError((Object _) {}); // no battery info (web/simulator): no buff
   }
+
+  @visibleForTesting
+  Rect get debugAlvieRect => _alvieRect;
 
   Rect get _alvieRect {
     final alvie = art['sidekick_alvie'];
