@@ -277,6 +277,10 @@ class Tuning {
   static const double alvieRightEyeX = 0.45;
   static const double alvieEyesY = 0.16;
 
+  /// A full-screen flash (red hurt vignette, white boss-kill flash) rises
+  /// at most once in this many seconds: never more than 3 flashes a second.
+  static const double minScreenFlashGap = 0.34;
+
   /// Where Alvie's tail and ears hinge, in sidekick_alvie pixels (438 x 534;
   /// the layers are cut by tool/art/alvie_layers.py).
   static const alvieTailPivot = (252.0, 366.0);
