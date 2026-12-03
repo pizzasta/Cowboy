@@ -604,7 +604,7 @@ class YeehawGame extends FlameGame {
   double get _lindaUfoLift =>
       (_ufo?.variant == UfoVariant.linda && _ufo!.beamOn)
       ? _ufo!.lift * (const bool.fromEnvironment('YP_LINDA_PLAYTEST')
-          ? math.max(0.0, horizonY + (groundY - horizonY) * 0.22 - _ufo!.y - 30)
+          ? math.max(0.0, horizonY + (groundY - horizonY) * 0.22 - _ufo!.y)
           : 160)
       : 0;
 
@@ -698,6 +698,7 @@ class YeehawGame extends FlameGame {
             : 0.43),
   );
   bool _waveOneLindaUfoShown = false;
+  int _lindaPass = 0;
 
   void _updateRare(double dt) {
     if (!_inAction || gameOverCountdown != null) return;
@@ -707,22 +708,33 @@ class YeehawGame extends FlameGame {
         _showcaseStep < 0 &&
         !_waveOneLindaUfoShown &&
         _rareKind == 0) {
-      if (!linda.visible && waveClock >= 1) {
+      if (waveClock >= 1 && _lindaPass == 0) {
         linda.wait = 0;
         linda.update(0.01, allowed: true, screenWidth: size.x);
         linda
-          ..x = size.x * 0.12
+          ..x = -_lindaW / 2
           ..dir = 1
           ..mode = LindaMode.walk;
+        _lindaPass = 1;
       }
-      if (linda.visible && waveClock >= 6) {
+      if (_lindaPass == 1 && !linda.visible) {
+        linda.wait = 0;
+        linda.update(0.01, allowed: true, screenWidth: size.x);
+        linda
+          ..x = size.x + _lindaW / 2
+          ..dir = -1
+          ..mode = LindaMode.walk;
+        _lindaPass = 2;
+      }
+      if (_lindaPass == 2 && linda.visible && linda.x <= size.x * 0.5) {
         linda
           ..mode = LindaMode.look
-          ..modeT = 60;
+          ..modeT = 60
+          ..speed = 0;
         if (_startUfo(lindaOnly: true)) {
           _waveOneLindaUfoShown = true;
           linda
-            ..line = "I'M ON THE CLOCK. TAKE SOMEBODY ELSE."
+            ..line = "I KNEW I SHOULD'VE CALLED OUT TODAY."
             ..lineT = 5;
           _rareKind = 1;
         }
@@ -1010,7 +1022,7 @@ class YeehawGame extends FlameGame {
 
   void _updateLinda(double dt) {
     final entered = linda.update(
-      dt,
+      const bool.fromEnvironment('YP_LINDA_PLAYTEST') && _lindaPass == 2 && !_waveOneLindaUfoShown ? dt * 0.7 : dt,
       allowed: _lindaAllowed && !_encounterBusy(),
       screenWidth: size.x,
       bossFight: state == GameState.boss,
@@ -2934,6 +2946,7 @@ class YeehawGame extends FlameGame {
   void startRun() {
     _showcaseStep = -1;
     _waveOneLindaUfoShown = false;
+    _lindaPass = 0;
     _runSerial++;
     _rankAtStart = data.employeeRank;
     if (_botHarness) _botHits.clear();
