@@ -2576,7 +2576,7 @@ class YeehawGame extends FlameGame {
     );
   }
 
-  double get _pattyFeet => size.y - safeArea.bottom - 6;
+  double get _pattyFeet => size.y - safeArea.bottom - (kIsWeb ? 18 : 6);
   double get _pattyHeight {
     final img = art['patty_idle'];
     return pattyWidth * img.height / img.width;
@@ -4200,8 +4200,8 @@ class YeehawGame extends FlameGame {
                   (fromLeft ? 1 : -1) *
                   pace *
                   (0.9 + 0.1 * _speed)
-              ..baseY = h * rand(0.12, 0.33)
-              ..amplitude = 34
+              ..baseY = math.max(_hudTop + 72 + width * 0.5, h * rand(0.24, 0.38))
+              ..amplitude = 22
               ..frequency = 9
               ..z = 14;
         t
@@ -4258,7 +4258,9 @@ class YeehawGame extends FlameGame {
         final t =
             _makeTarget(kind, 'hazard_tumbleweed', width, motion: Motion.zip)
               ..speed = w / rand(2.2, 3.2) * (fromLeft ? 1 : -1)
-              ..baseY = groundY - (groundY - horizonY) * rand(0.3, 0.7)
+              ..baseY = state == GameState.title
+                  ? math.min(horizonY + 30, _pattyFeet - _pattyHeight - width)
+                  : groundY - (groundY - horizonY) * rand(0.3, 0.7)
               ..amplitude = 14
               ..frequency = 8
               ..z = 11;
