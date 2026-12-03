@@ -389,37 +389,30 @@ class _ReceiptPaper extends StatelessWidget {
                   ),
                 ),
                 _center('0451866${run.orderNumber}', 10),
-              ],
-            ),
-            // Healthy Choices ending: the shame stamp, slammed across the middle.
-            if (run.traitor)
-              Positioned.fill(
-                child: Center(
-                  child: Transform.rotate(
-                    angle: -0.32,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        border: Border.all(
-                          color: _fatal.withValues(alpha: 0.8),
-                          width: 4,
+                if (run.traitor) ...[
+                  const SizedBox(height: 16),
+                  Center(
+                    child: Transform.rotate(
+                      angle: -0.08,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          border: Border.all(color: _fatal.withValues(alpha: 0.85), width: 3),
+                          borderRadius: BorderRadius.circular(6),
                         ),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        'TRAITOR TO THE\nDRIVE-THRU',
-                        textAlign: TextAlign.center,
-                        style: YP
-                            .title(27, color: _fatal.withValues(alpha: 0.8))
-                            .copyWith(shadows: []),
+                        child: Text(
+                          'TRAITOR TO THE\nDRIVE-THRU',
+                          textAlign: TextAlign.center,
+                          style: YP.title(20, color: _fatal).copyWith(shadows: []),
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ),
+                  const SizedBox(height: 8),
+                ],
+              ],
+            ),
+
           ],
         ),
       ),
