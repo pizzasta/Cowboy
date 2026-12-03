@@ -7103,8 +7103,9 @@ class YeehawGame extends FlameGame {
       _ => AlienScene.judgingLength,
     };
     // Early in a wave (after the banner), and never running into a boss.
-    // (On a regular wave it may run on into the quiet after the wave.)
-    if (waveClock < 2.5 || waveClock > 15) return;
+    // (On a regular wave it may run on into the quiet after the wave, so a
+    // late start still gets its moment.)
+    if (waveClock < 2.5 || waveClock > (_bossWave ? 15 : 18)) return;
     if (_bossWave && waveClock + length > Tuning.waveLength - 1) return;
     if (_encounterBusy() || _hazardActive || isFever) return;
     // Let the wave's opening chatter finish (the scene has its own), but

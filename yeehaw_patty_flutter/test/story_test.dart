@@ -247,7 +247,7 @@ void main() {
       final scenes = <AlienSceneKind, int>{};
       AlienScene? last;
       // Round and round the fair (Waves 7-9) for a good while.
-      for (var t = 0.0; t < 150; t += 1 / 30) {
+      for (var t = 0.0; t < 240; t += 1 / 30) {
         g.lives = 3;
         if (g.state == GameState.gamble) g.answerSupersize(false);
         g.update(1 / 30);
