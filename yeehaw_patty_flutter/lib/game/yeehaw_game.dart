@@ -2019,6 +2019,8 @@ class YeehawGame extends FlameGame {
         final w = switch (demo) {
           'location_gas' => 4,
           'location_fair' => 7,
+          // QA encounters run in Wave 1; no Night Shift unlock required.
+          'ufo_linda' => 1,
           _ => 2,
         };
         _beginWave(w);
@@ -2035,13 +2037,33 @@ class YeehawGame extends FlameGame {
             _spawn(TargetKind.classic);
           }
         } else if (demo == 'ufo_linda') {
+          // Self-contained visual test: Linda strolls in slowly, stops, then
+          // the UFO appears. Leave normal runs' rare-event odds untouched.
+          _demoSoak = true;
+          spawnTimer = 999;
+          _rareWait = 999;
+          _vendingTokens = 0;
           linda.wait = 0;
           linda.update(0.01, allowed: true, screenWidth: size.x);
           linda
-            ..x = size.x * 0.45
-            ..mode = LindaMode.chew
-            ..modeT = 99;
-          Future<void>.delayed(const Duration(seconds: 2), () {
+            ..x = size.x * 0.30
+            ..dir = 1
+            ..mode = LindaMode.walk
+            ..speed = 0.55;
+          Future<void>.delayed(const Duration(seconds: 4), () {
+            if (!isMounted || state != GameState.playing || !linda.visible) {
+              return;
+            }
+            linda
+              ..mode = LindaMode.look
+              ..modeT = 8
+              ..line = 'I AM NOT GETTING PAID ENOUGH FOR THIS.'
+              ..lineT = 4;
+          });
+          Future<void>.delayed(const Duration(seconds: 6), () {
+            if (!isMounted || state != GameState.playing || !linda.visible) {
+              return;
+            }
             if (_startUfo(lindaOnly: true)) _rareKind = 1;
           });
         } else {
