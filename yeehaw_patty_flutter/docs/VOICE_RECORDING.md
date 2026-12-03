@@ -1,5 +1,14 @@
 # Voice recording kit
 
+> **Every line now has a voice.** The game ships with synthesized voices for
+> Alvie, Patty, Linda and the tiny aliens, made offline with Piper (see
+> `docs/VOICE_CREDITS.md` and `tool/audio/make_voices.py`). This kit is for
+> replacing any of them with a real recording later: record the line, save
+> it over the file of the same name, then run
+> `python3 tool/audio/make_voices.py --lengths-only` so the game knows how
+> long the new take runs. Bank file names for every line are in
+> `lib/game/voice_bank.dart`.
+
 Six lines that matter (plus two extras), about 10 minutes with a phone. They're what make clips funny, so it's worth a few takes each.
 
 ## How to record

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:audioplayers/audioplayers.dart';
 
 import 'game_data.dart';
+import 'voice_director.dart';
 
 /// Every sound the game knows about. Drop a file with this name
 /// (.wav, .mp3, .m4a, .ogg or .aac) into assets/audio/ and it plays.
@@ -80,13 +81,13 @@ enum Sfx {
   pattyEatMustard('vo_patty_eat_mustard'),
   karenManager('vo_karen_manager'),
   karenUnacceptable('vo_karen_unacceptable'),
-  // Optional extra voice moments (silent until recorded)
+  // Optional extra voice moments (voiced by tool/audio/make_voices.py)
   pattyBossKill('vo_patty_boss_kill'),
   pattyGameOver('vo_patty_game_over'),
   pattySalad('vo_patty_salad'),
   lindaClassified('vo_linda_classified'),
-  // Alvie (male: a low, dry, unimpressed tomcat). Silent until recorded;
-  // until then he meows. See docs/VOICE_RECORDING.md.
+  // Alvie (male: a low, dry, unimpressed tomcat). Voiced offline with Piper;
+  // a line with no voice gets a meow. See docs/VOICE_CREDITS.md.
   alvieStreak('vo_alvie_streak'),
   alvieNearDeath('vo_alvie_near_death'),
   alvieBoss('vo_alvie_boss'),
@@ -109,7 +110,7 @@ final AudioContext gameAudioContext = AudioContext(
   ),
 );
 
-class SoundManager {
+class SoundManager implements VoiceOutput {
   SoundManager._();
   static final SoundManager instance = SoundManager._();
 
@@ -204,9 +205,16 @@ class SoundManager {
     try {
       await AudioPlayer.global.setAudioContext(gameAudioContext);
     } catch (_) {}
-    // Preload every sound at boot so the first splat never stutters.
+    // Preload every sound at boot so the first splat never stutters. (Not
+    // the hundreds of voice lines: each loads the first time it's said.)
     try {
-      await AudioCache.instance.loadAll(_paths.values.toList());
+      await AudioCache.instance.loadAll([
+        for (final e in _paths.entries)
+          if (!e.key.startsWith('vo_')) e.value,
+      ]);
+    } catch (_) {}
+    try {
+      _voicePlayer = AudioPlayer()..setReleaseMode(ReleaseMode.stop);
     } catch (_) {}
     try {
       for (var i = 0; i < 8; i++) {
@@ -542,6 +550,7 @@ class SoundManager {
       for (final v in _voices) {
         await v.stop();
       }
+      await _voicePlayer?.stop();
     });
   }
 
@@ -584,12 +593,46 @@ class SoundManager {
     _rampGains();
   }
 
-  /// Dips the music for ~1.8 s under a voice line, then brings it back.
-  void _duckForVoice() {
+  /// The one channel every character speaks on (see VoiceDirector): a new
+  /// line always replaces the last, so voices can't overlap.
+  AudioPlayer? _voicePlayer;
+  int _voiceGen = 0;
+
+  @override
+  void playVoice(String file, Duration length) {
+    final source = _source(file);
+    final player = _voicePlayer;
+    final gen = ++_voiceGen;
+    if (source == null || player == null || !enabled || _suspended) return;
+    if (_data.voiceVolume <= 0) return;
+    _duckForVoice(length + const Duration(milliseconds: 300));
+    _safely(() async {
+      await player.stop();
+      if (gen != _voiceGen || _suspended) return;
+      await player.setPlaybackRate(1.0);
+      await player.play(source, volume: _data.voiceVolume.clamp(0.0, 1.0));
+    });
+  }
+
+  @override
+  void stopVoice() {
+    final gen = ++_voiceGen;
+    final player = _voicePlayer;
+    if (player == null || !enabled) return;
+    _safely(() async {
+      if (gen == _voiceGen) await player.stop();
+    });
+    // The music comes back up shortly after the voice is cut off.
+    _duckForVoice(const Duration(milliseconds: 250));
+  }
+
+  /// Dips the music under a voice line for [length] (about 1.8 s for a
+  /// one-shot), then brings it back.
+  void _duckForVoice([Duration length = const Duration(milliseconds: 1800)]) {
     final gen = ++_voiceDuckGen;
     _voiceDuck = true;
     _rampGains();
-    Future<void>.delayed(const Duration(milliseconds: 1800), () {
+    Future<void>.delayed(length, () {
       if (gen != _voiceDuckGen) return;
       _voiceDuck = false;
       _rampGains();

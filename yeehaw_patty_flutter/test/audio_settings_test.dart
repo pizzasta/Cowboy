@@ -24,7 +24,7 @@ void main() {
     expect(again.haptics, isFalse);
   });
 
-  test('Alvie has male voice slots, silent until recorded', () {
+  test('Alvie has his male voice slots', () {
     final alvie = Sfx.values.where((s) => s.file.startsWith('vo_alvie_'));
     expect(alvie.length, greaterThanOrEqualTo(6));
   });
