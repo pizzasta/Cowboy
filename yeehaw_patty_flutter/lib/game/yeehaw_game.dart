@@ -198,7 +198,7 @@ class YeehawGame extends FlameGame {
     }
     if (wavePart == WavePart.regular &&
         !_firstShift &&
-        wave >= 2 &&
+        wave >= Tuning.vendingFromWave &&
         wave != _vendingWave &&
         _vendingTokens > 0 &&
         waveClock >= 8 &&
@@ -4701,6 +4701,11 @@ class YeehawGame extends FlameGame {
     t.asset = isFever ? (_feverAsset(t.kind) ?? t.lookAsset) : t.lookAsset;
   }
 
+  /// While clogged, and for [Tuning.clearRecovery] after.
+  bool get _clearingClog =>
+      clogged || realTime - _unclogAt < Tuning.clearRecovery;
+  double _unclogAt = -100;
+
   bool get _hazardActive =>
       clogged ||
       machineActive ||
@@ -4740,6 +4745,9 @@ class YeehawGame extends FlameGame {
         wavePart == WavePart.cleared) {
       return;
     }
+    // Clearing a clog is mandatory, so nothing new arrives while you do
+    // it, nor for a moment after (the spawn clock holds; no burst later).
+    if (_clearingClog) return;
     // Linda's abduction plays on a quiet road, so it can be seen.
     spawnTimer -= dt * (lindaShow ? Tuning.lindaShowSpawn : 1);
     if (spawnTimer > 0) return;
@@ -6133,6 +6141,13 @@ class YeehawGame extends FlameGame {
       _splat('splat_ketchup', Offset(t.x, groundY), 0.6);
       return;
     }
+    // She can't shoot while clogged: whatever reaches her then (or just
+    // after she clears it) splats on the counter instead of costing a hat.
+    if (clogged || realTime - _unclogAt < Tuning.clogGrace) {
+      t.kill();
+      _splat('splat_ketchup', Offset(t.x, groundY), 0.8);
+      return;
+    }
     switch (t.kind) {
       case TargetKind.debris:
         return _debrisHitPatty(t);
@@ -6199,7 +6214,10 @@ class YeehawGame extends FlameGame {
       _pendingTapTravel = 0;
       return;
     }
-    if (!_tapVending(p) && !_tapLinda(p) && !_tapRareWitness(p)) {
+    // A tap on a target always shoots it, even in front of Linda or the
+    // vending machine; only a tap on empty space talks to them.
+    if (_targetAt(p) != null ||
+        (!_tapVending(p) && !_tapLinda(p) && !_tapRareWitness(p))) {
       _fire(p, allowBuffer: true);
     }
   }
@@ -6216,9 +6234,8 @@ class YeehawGame extends FlameGame {
     final onRanch = ranchGlobs.any((g) => g.opacity > 0.1 && g.contains(tap));
     if (quick &&
         !onRanch &&
-        !_tapVending(tap) &&
-        !_tapLinda(tap) &&
-        !_tapRareWitness(tap)) {
+        (_targetAt(tap) != null ||
+            (!_tapVending(tap) && !_tapLinda(tap) && !_tapRareWitness(tap)))) {
       _fire(tap, allowBuffer: true);
     }
   }
@@ -6473,7 +6490,8 @@ class YeehawGame extends FlameGame {
     if (weapon.canClog) {
       heat += weapon.heatPerShot;
       if (heat >= 1 && _inAction) {
-        if (_hazardBusy) {
+        // One idea at a time: the gun doesn't clog in Waves 1-2.
+        if (_hazardBusy || wave < Tuning.clogFromWave) {
           heat = 0.97; // chaos cooldown: the clog waits its turn
         } else {
           _clog();
@@ -9351,6 +9369,7 @@ class YeehawGame extends FlameGame {
   void _unclog() {
     alvieSay(AlvieMoment.unclog);
     clogged = false;
+    _unclogAt = realTime;
     _lastHazard = realTime;
     heat = 0;
     unclogs += 1;

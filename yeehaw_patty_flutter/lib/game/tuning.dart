@@ -130,6 +130,18 @@ class Tuning {
   static const double heatCoolDelay = 0.6;
   static const int shakesToUnclog = 5;
   static const int tapsToUnclog = 4; // No-Shake Mode
+
+  /// The gun can't clog before this wave: Wave 2 adds one idea, not three.
+  static const int clogFromWave = 3;
+
+  /// The vending machine's first visit (it was Wave 2).
+  static const int vendingFromWave = 3;
+
+  /// After a clog clears: seconds before new burgers arrive...
+  static const double clearRecovery = 1.5;
+
+  /// ...and seconds in which a burger reaching Patty still splats harmlessly.
+  static const double clogGrace = 1.0;
   static const double shakeThreshold =
       14; // m/s² of user acceleration: firm, not violent
   static const double shakeTapValue =
