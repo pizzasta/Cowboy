@@ -27,14 +27,16 @@ LOOKS = {
                              haze=.05, horizon=.70, band=(.30, .47, .30, .90)),
     'bg_gas_station': dict(sigma=2.0, soften=.70, desat=.26, flatten=.18,
                            haze=.10, horizon=.47, band=(.30, .48, .32, .90)),
-    'bg_county_fair': dict(sigma=3.0, soften=.85, desat=.34, flatten=.26,
-                           haze=.10, horizon=.42, band=(.32, .49, .30, .92),
-                           keep=[(.82, .215, .22, .13)]),  # the Ferris wheel
-    'bg_fair_night': dict(sigma=3.0, soften=.85, desat=.24, flatten=.26,
-                          haze=.06, horizon=.45, band=(.32, .49, .30, .92),
-                          keep=[(.82, .20, .22, .12)]),
-    'bg_fever': dict(sigma=1.6, soften=.55, desat=.22, flatten=.16,
-                     haze=.0, horizon=.5, band=(.36, .50, .10, .95)),
+    # The fair, the After-Hours Special and the Fever Dream are already
+    # open and simple (the standard for every level): only a light touch.
+    'bg_county_fair': dict(sigma=1.0, soften=.35, desat=.08, flatten=.06,
+                           haze=.0, horizon=.41, band=(.32, .49, .40, .95),
+                           keep=[(.817, .212, .26, .16)]),  # the Ferris wheel
+    'bg_fair_night': dict(sigma=1.0, soften=.35, desat=.08, flatten=.06,
+                          haze=.0, horizon=.41, band=(.32, .49, .40, .95),
+                          keep=[(.919, .317, .10, .07)]),  # the Ferris wheel
+    'bg_fever': dict(sigma=1.0, soften=.35, desat=.10, flatten=.06,
+                     haze=.0, horizon=.41, band=(.32, .49, .40, .95)),
     # Story expansion (chapters 5-9).
     'bg_motel': dict(sigma=2.2, soften=.70, desat=.22, flatten=.18,
                      haze=.06, horizon=.43, band=(.30, .48, .30, .92),

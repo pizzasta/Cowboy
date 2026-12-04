@@ -72,7 +72,11 @@ void main() {
     tester,
   ) async {
     final game = await freshRun(tester);
-    expect(game.linda.isCameo, isTrue, reason: 'the run opens on her cameo');
+    expect(
+      game.debugWander,
+      isNotNull,
+      reason: 'a fresh save opens on the story (the preview takes over)',
+    );
     game.debugStartUfoLindaDemo();
     final r = play(game);
     final demo = game.ufoDemo!;

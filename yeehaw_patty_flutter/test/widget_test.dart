@@ -3,6 +3,7 @@ import 'package:yeehaw_patty/game/sound_manager.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yeehaw_patty/game/game_data.dart';
 import 'package:yeehaw_patty/main.dart';
+import 'package:yeehaw_patty/ui/key_art_stage.dart';
 
 void main() {
   SoundManager.enabled = false; // no audio plugin in tests
@@ -84,16 +85,19 @@ void main() {
       await tester.pumpWidget(YeehawPattyApp(data: data));
       for (
         var i = 0;
-        i < 40 && find.text('PULL UP TO\nTHE WINDOW').evaluate().isEmpty;
+        i < 40 && find.text('PULL UP TO THE WINDOW').evaluate().isEmpty;
         i++
       ) {
         await Future<void>.delayed(const Duration(milliseconds: 100));
         await tester.pump(const Duration(milliseconds: 100));
       }
     });
-    expect(find.text('PULL UP TO\nTHE WINDOW'), findsOneWidget);
+    expect(find.text('PULL UP TO THE WINDOW'), findsOneWidget);
     expect(find.text('WEAPON SHOP'), findsOneWidget);
     expect(find.text('BADGES'), findsOneWidget);
     expect(find.text('SETTINGS'), findsOneWidget);
+    // Over the title painting, which lies under the whole window.
+    expect(find.byType(KeyArtStage), findsOneWidget);
+    expect(find.text('COWGIRL vs. CHEESEBURGER'), findsWidgets);
   });
 }
