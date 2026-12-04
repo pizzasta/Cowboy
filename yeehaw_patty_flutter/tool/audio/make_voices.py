@@ -150,10 +150,17 @@ PHONETIC = [
     (r"\bmrrrow\b", '[[ mˈɜːɹaʊ ]]'),
     # The letters, said clearly (it came out "however").
     (r"\bHR\b", 'H. R.'),
+    # The extended story (found by the recognizer check):
+    # "Porcelinda" -> a breath after "of course".
+    (r"\bOf course Linda\b", 'Oh, of course. Linda'),
+    # "the dawn. Afloat?"
+    # "tried to scan her"
+    (r"\bthe scanner\b", 'the scan-ner'),
 ]
 
 # Words that keep their g in the drawl ("accountin'" was heard as "a count").
-DRAWL_KEEP = {'accounting'}
+# ("investigatin'" was heard as "investing at"; "writin'" as "rain").
+DRAWL_KEEP = {'accounting', 'investigating', 'writing'}
 
 NUMBERS = {'1987': 'nineteen eighty-seven', '400': 'four hundred',
            '4.5': 'four point five', '3': 'three', '2': 'two'}
@@ -193,7 +200,8 @@ def readable(say):
     return re.sub(r'\[\[\s*(.*?)\s*\]\]', lambda m: back.get(m.group(1), ''),
                   say).replace('H. R.', 'HR').replace("wrytin'", "writing") \
         .replace("fylin'", 'filing').replace("cummin'", 'coming') \
-        .replace('ree-fund', 'refund')
+        .replace('ree-fund', 'refund').replace('Oh, of course. Linda', 'Of course Linda') \
+        .replace('scan-ner', 'scanner')
 
 
 # Vowel checks: (word as heard, lowest F1 in Hz at the start of its first

@@ -26,9 +26,18 @@ const Map<String, List<String>> voiceLines = {
     'vo_alvie_accounting_is_going_to_18ce',
     'vo_alvie_accounting_is_going_to_18ce_late',
   ],
+  'alvie|and the little one is in the claw machine. again.': [
+    'vo_alvie_and_the_little_one_bc3d',
+  ],
   'alvie|as your manager, i\'m writing that up.': [
     'vo_alvie_as_your_manager_im_64f7',
     'vo_alvie_as_your_manager_im_64f7_late',
+  ],
+  'alvie|attention shoppers. management has given up.': [
+    'vo_alvie_attention_shoppers_management_has_ec39',
+  ],
+  'alvie|back pay. every cent. in writing.': [
+    'vo_alvie_back_pay_every_cent_966f',
   ],
   'alvie|big one coming. aim for the face.': [
     'vo_alvie_big_one_coming_aim_56f8',
@@ -107,10 +116,14 @@ const Map<String, List<String>> voiceLines = {
   ],
   'alvie|from a pump that closed in 1987.': ['vo_alvie_from_a_pump_that_6d76'],
   'alvie|full circle. like a bun.': ['vo_alvie_full_circle_like_a_8d9e'],
+  'alvie|funny story. i worked for corporate all along.': [
+    'vo_alvie_funny_story_i_worked_9753',
+  ],
   'alvie|hats are free. dignity is not.': [
     'vo_alvie_hats_are_free_dignity_441c',
     'vo_alvie_hats_are_free_dignity_441c_late',
   ],
+  'alvie|he is classified now.': ['vo_alvie_he_is_classified_now_7a63'],
   'alvie|her again. i am concerned.': ['vo_alvie_her_again_i_am_c969'],
   'alvie|here comes management.': ['vo_alvie_boss', 'vo_alvie_boss_late'],
   'alvie|here. don\'t tell corporate.': [
@@ -176,6 +189,15 @@ const Map<String, List<String>> voiceLines = {
   'alvie|i\'m on your side now. don\'t make it weird.': [
     'vo_alvie_im_on_your_side_a2f3',
   ],
+  'alvie|i\'m the store manager now. nobody stopped me.': [
+    'vo_alvie_im_the_store_manager_6fba',
+  ],
+  'alvie|i\'ve reviewed my compensation. we need to talk.': [
+    'vo_alvie_ive_reviewed_my_compensation_89e3',
+  ],
+  'alvie|i\'ve seen better accommodations behind a dumpster.': [
+    'vo_alvie_ive_seen_better_accommodations_c691',
+  ],
   'alvie|i\'ve seen you buy worse.': [
     'vo_alvie_ive_seen_you_buy_a2d0',
     'vo_alvie_ive_seen_you_buy_a2d0_late',
@@ -195,6 +217,7 @@ const Map<String, List<String>> voiceLines = {
   'alvie|kitchen says the ice cream machine is fine.': [
     'vo_alvie_kitchen_says_the_ice_d104',
   ],
+  'alvie|leave him. he\'s thriving.': ['vo_alvie_leave_him_hes_thriving_705d'],
   'alvie|linda knows too much.': [
     'vo_alvie_linda_knows_too_much_d072',
     'vo_alvie_linda_knows_too_much_d072_late',
@@ -218,6 +241,9 @@ const Map<String, List<String>> voiceLines = {
   ],
   'alvie|not one hat lost. don\'t jinx it.': ['vo_alvie_not_one_hat_lost_0b21'],
   'alvie|not one hat. i will allow it.': ['vo_alvie_not_one_hat_i_56ca'],
+  'alvie|of course linda has government clearance.': [
+    'vo_alvie_of_course_linda_has_65db',
+  ],
   'alvie|oh good. the aliens are back.': ['vo_alvie_oh_good_the_aliens_1bcb'],
   'alvie|oh no. she liked it.': ['vo_alvie_oh_no_she_liked_ad6f'],
   'alvie|okay. okay, cowgirl.': [
@@ -340,6 +366,9 @@ const Map<String, List<String>> voiceLines = {
     'vo_alvie_thats_off_the_secret_8aab',
     'vo_alvie_thats_off_the_secret_8aab_late',
   ],
+  'alvie|the aliens are in the board meeting. they are winning.': [
+    'vo_alvie_the_aliens_are_in_157c',
+  ],
   'alvie|the burger is over there.': [
     'vo_alvie_the_burger_is_over_bb1b',
     'vo_alvie_the_burger_is_over_bb1b_late',
@@ -351,11 +380,21 @@ const Map<String, List<String>> voiceLines = {
   ],
   'alvie|the fair closed an hour ago.': ['vo_alvie_the_fair_closed_an_ce53'],
   'alvie|the franchise.': ['vo_alvie_the_franchise_81e4'],
+  'alvie|the ice machine makes cheeseburgers now.': [
+    'vo_alvie_the_ice_machine_makes_dc45',
+  ],
+  'alvie|the small one tried the scanner. it scanned him back.': [
+    'vo_alvie_the_small_one_tried_644a',
+  ],
+  'alvie|the small one. obviously.': ['vo_alvie_the_small_one_obviously_b2f2'],
   'alvie|they can keep that one.': [
     'vo_alvie_they_can_keep_that_5228',
     'vo_alvie_they_can_keep_that_5228_late',
   ],
   'alvie|they look stranded.': ['vo_alvie_they_look_stranded_6891'],
+  'alvie|this explains the employee turnover.': [
+    'vo_alvie_this_explains_the_employee_77d9',
+  ],
   'alvie|this is fine. mostly.': [
     'vo_alvie_this_is_fine_mostly_44a2',
     'vo_alvie_this_is_fine_mostly_44a2_late',
@@ -379,6 +418,9 @@ const Map<String, List<String>> voiceLines = {
     'vo_alvie_whatever_this_is_i_0dcb_late',
   ],
   'alvie|why are any of us here?': ['vo_alvie_why_are_any_of_412f'],
+  'alvie|workplace policy one: don\'t ask about policy one.': [
+    'vo_alvie_workplace_policy_one_dont_94d0',
+  ],
   'alvie|you break it, you buy it.': [
     'vo_alvie_you_break_it_you_22f9',
     'vo_alvie_you_break_it_you_22f9_late',
@@ -427,6 +469,7 @@ const Map<String, List<String>> voiceLines = {
     'vo_linda_i_am_on_a_40d4',
     'vo_linda_i_am_on_a_40d4_late',
   ],
+  'linda|i brought the evidence.': ['vo_linda_i_brought_the_evidence_1f23'],
   'linda|i did not approve this.': [
     'vo_linda_i_did_not_approve_4d5d',
     'vo_linda_i_did_not_approve_4d5d_late',
@@ -440,6 +483,7 @@ const Map<String, List<String>> voiceLines = {
     'vo_linda_i_dont_want_to_8583',
     'vo_linda_i_dont_want_to_8583_late',
   ],
+  'linda|i have a reservation.': ['vo_linda_i_have_a_reservation_39b8'],
   'linda|i have been probed by better auditors.': [
     'vo_linda_i_have_been_probed_00dc',
     'vo_linda_i_have_been_probed_00dc_late',
@@ -448,6 +492,7 @@ const Map<String, List<String>> voiceLines = {
     'vo_linda_i_just_work_here_ada7',
     'vo_linda_i_just_work_here_ada7_late',
   ],
+  'linda|i needed eggs.': ['vo_linda_i_needed_eggs_e656'],
   'linda|i was at a conference.': [
     'vo_linda_i_was_at_a_190d',
     'vo_linda_i_was_at_a_190d_late',
@@ -456,6 +501,7 @@ const Map<String, List<String>> voiceLines = {
     'vo_linda_i_was_told_there_1235',
     'vo_linda_i_was_told_there_1235_late',
   ],
+  'linda|i\'ll be right back.': ['vo_linda_ill_be_right_back_2dc8'],
   'linda|i\'ll need that in writing.': [
     'vo_linda_ill_need_that_in_9b91',
     'vo_linda_ill_need_that_in_9b91_late',
@@ -484,6 +530,7 @@ const Map<String, List<String>> voiceLines = {
     'vo_linda_maam_thats_the_supplier_a9f7',
     'vo_linda_maam_thats_the_supplier_a9f7_late',
   ],
+  'linda|meeting adjourned.': ['vo_linda_meeting_adjourned_2390'],
   'linda|moo.': ['vo_linda_moo_9873', 'vo_linda_moo_9873_late'],
   'linda|moo. (professionally.)': [
     'vo_linda_moo_professionally_d425',
@@ -493,6 +540,7 @@ const Map<String, List<String>> voiceLines = {
     'vo_linda_moo_i_mean_good_520f',
     'vo_linda_moo_i_mean_good_520f_late',
   ],
+  'linda|no further questions.': ['vo_linda_no_further_questions_31d9'],
   'linda|not funny.': ['vo_linda_not_funny_87b6'],
   'linda|not my problem.': [
     'vo_linda_not_my_problem_ad76',
@@ -530,6 +578,10 @@ const Map<String, List<String>> voiceLines = {
     'vo_linda_thats_above_your_pay_6c65_late',
   ],
   'linda|the antenna is not a costume.': ['vo_linda_the_antenna_is_not_48c1'],
+  'linda|the paperwork says pickles.': [
+    'vo_linda_the_paperwork_says_pickles_0f31',
+  ],
+  'linda|they forgot the ranch.': ['vo_linda_they_forgot_the_ranch_a6c8'],
   'linda|they had questions about the pickles.': [
     'vo_linda_they_had_questions_about_d18e',
     'vo_linda_they_had_questions_about_d18e_late',
@@ -555,6 +607,9 @@ const Map<String, List<String>> voiceLines = {
     'vo_patty_are_those_the_guys_63fa',
   ],
   'patty|back where it all started.': ['vo_patty_back_where_it_all_2f1d'],
+  'patty|corporate. you wanted a word?': [
+    'vo_patty_corporate_you_wanted_a_e5b2',
+  ],
   'patty|did they follow us here?': ['vo_patty_did_they_follow_us_0385'],
   'patty|do aliens give out blue ribbons?': [
     'vo_patty_do_aliens_give_out_97cf',
@@ -565,35 +620,69 @@ const Map<String, List<String>> voiceLines = {
   'patty|i could really go for a soft-serve.': [
     'vo_patty_i_could_really_go_570f',
   ],
+  'patty|is he okay?': ['vo_patty_is_he_okay_aa69'],
   'patty|is it fine?': ['vo_patty_is_it_fine_4564'],
   'patty|is linda... in a livestock show?': ['vo_patty_is_linda_in_a_dc7c'],
+  'patty|is that an employee badge?': ['vo_patty_is_that_an_employee_9394'],
+  'patty|is the little one stuck in the pool floatie?': [
+    'vo_patty_is_the_little_one_8c67',
+  ],
   'patty|jinx what?': ['vo_patty_jinx_what_1904'],
   'patty|linda looks... festive.': ['vo_patty_linda_looks_festive_8287'],
+  'patty|linda, that is a receipt.': ['vo_patty_linda_that_is_a_90e4'],
   'patty|linda, you\'re a ten.': ['vo_patty_linda_youre_a_ten_bd23'],
+  'patty|linda. there is a burger outbreak.': [
+    'vo_patty_linda_there_is_a_b9c4',
+  ],
+  'patty|linda? is that a pool party?': ['vo_patty_linda_is_that_a_c04a'],
   'patty|maybe she just needs a hug.': ['vo_patty_maybe_she_just_needs_d39d'],
   'patty|maybe the pump takes coupons.': ['vo_patty_maybe_the_pump_takes_46e2'],
+  'patty|nobody could find you.': ['vo_patty_nobody_could_find_you_ec46'],
+  'patty|nobody is going to explain that?': [
+    'vo_patty_nobody_is_going_to_2ef8',
+  ],
+  'patty|one of them is riding the checkout belt.': [
+    'vo_patty_one_of_them_is_ef42',
+  ],
+  'patty|order up. corporate, well done.': [
+    'vo_patty_order_up_corporate_well_467c',
+  ],
   'patty|order up. justice, extra crispy.': [
     'vo_patty_order_up_justice_extra_7df0',
   ],
   'patty|she\'s a regular.': ['vo_patty_shes_a_regular_fe66'],
   'patty|should we get glow sticks?': ['vo_patty_should_we_get_glow_de07'],
   'patty|should we help them?': ['vo_patty_should_we_help_them_0875'],
+  'patty|so this is where the burgers come from.': [
+    'vo_patty_so_this_is_where_ee1f',
+  ],
   'patty|take what?': ['vo_patty_take_what_968f'],
+  'patty|that explains so much.': ['vo_patty_that_explains_so_much_9c77'],
+  'patty|the aliens were investigating the burgers too?': [
+    'vo_patty_the_aliens_were_investigating_7189',
+  ],
   'patty|the burgers didn\'t get the memo.': [
     'vo_patty_the_burgers_didnt_get_93ed',
   ],
   'patty|the fair is closed. why are they here?': [
     'vo_patty_the_fair_is_closed_fb04',
   ],
+  'patty|the pickles?! it was always the pickles!': [
+    'vo_patty_the_pickles_it_was_54ff',
+  ],
   'patty|they are all face.': ['vo_patty_they_are_all_face_7918'],
   'patty|they came prepared!': ['vo_patty_they_came_prepared_d2c6'],
   'patty|they want gas for the saucer.': ['vo_patty_they_want_gas_for_4125'],
   'patty|too late.': ['vo_patty_too_late_5032'],
   'patty|was that a compliment?': ['vo_patty_was_that_a_compliment_24b0'],
+  'patty|who turned the conveyor on?!': [
+    'vo_patty_who_turned_the_conveyor_d3d8',
+  ],
   'patty|why are we at a gas station?': ['vo_patty_why_are_we_at_0247'],
   'patty|why is everything glowing?': [
     'vo_patty_why_is_everything_glowing_7493',
   ],
+  'patty|you what?': ['vo_patty_you_what_ec61'],
 };
 
 /// Every vo_ file -> length in milliseconds.
@@ -621,8 +710,11 @@ const Map<String, int> voiceClipMs = {
   'vo_alvie_accounting_denied_my_raise_6668_late': 2038,
   'vo_alvie_accounting_is_going_to_18ce': 1776,
   'vo_alvie_accounting_is_going_to_18ce_late': 2038,
+  'vo_alvie_and_the_little_one_bc3d': 3030,
   'vo_alvie_as_your_manager_im_64f7': 1672,
   'vo_alvie_as_your_manager_im_64f7_late': 1855,
+  'vo_alvie_attention_shoppers_management_has_ec39': 2717,
+  'vo_alvie_back_pay_every_cent_966f': 2351,
   'vo_alvie_big_one_coming_aim_56f8': 1985,
   'vo_alvie_big_order_incoming_607e': 1019,
   'vo_alvie_big_order_incoming_607e_late': 1123,
@@ -664,8 +756,10 @@ const Map<String, int> voiceClipMs = {
   'vo_alvie_found_this_under_the_338c_late': 1750,
   'vo_alvie_from_a_pump_that_6d76': 2873,
   'vo_alvie_full_circle_like_a_8d9e': 1646,
+  'vo_alvie_funny_story_i_worked_9753': 2873,
   'vo_alvie_hats_are_free_dignity_441c': 1829,
   'vo_alvie_hats_are_free_dignity_441c_late': 2090,
+  'vo_alvie_he_is_classified_now_7a63': 1724,
   'vo_alvie_her_again_i_am_c969': 1829,
   'vo_alvie_here_dont_tell_corporate_cb67': 1698,
   'vo_alvie_here_dont_tell_corporate_cb67_late': 1881,
@@ -697,15 +791,19 @@ const Map<String, int> voiceClipMs = {
   'vo_alvie_im_not_saying_id_4429': 1515,
   'vo_alvie_im_not_saying_id_4429_late': 1358,
   'vo_alvie_im_on_your_side_a2f3': 2273,
+  'vo_alvie_im_the_store_manager_6fba': 2560,
   'vo_alvie_is_this_a_rave_03f9': 2482,
   'vo_alvie_it_has_never_been_7b0f': 1306,
   'vo_alvie_it_is_literally_a_6925': 2508,
+  'vo_alvie_ive_reviewed_my_compensation_89e3': 2769,
+  'vo_alvie_ive_seen_better_accommodations_c691': 2795,
   'vo_alvie_ive_seen_you_buy_a2d0': 1672,
   'vo_alvie_ive_seen_you_buy_a2d0_late': 1646,
   'vo_alvie_keep_going_i_have_23b2': 1698,
   'vo_alvie_keep_going_i_have_23b2_late': 2011,
   'vo_alvie_keep_petting_i_am_417e': 2612,
   'vo_alvie_kitchen_says_the_ice_d104': 2508,
+  'vo_alvie_leave_him_hes_thriving_705d': 1280,
   'vo_alvie_linda_knows_too_much_d072': 1202,
   'vo_alvie_linda_knows_too_much_d072_late': 1411,
   'vo_alvie_maybe_aim_at_the_cba3': 1724,
@@ -721,6 +819,7 @@ const Map<String, int> voiceClipMs = {
   'vo_alvie_nope_not_today_39b6_late': 1332,
   'vo_alvie_not_one_hat_i_56ca': 2011,
   'vo_alvie_not_one_hat_lost_0b21': 2299,
+  'vo_alvie_of_course_linda_has_65db': 2821,
   'vo_alvie_oh_good_the_aliens_1bcb': 2247,
   'vo_alvie_oh_no_she_liked_ad6f': 1646,
   'vo_alvie_okay_okay_cowgirl_4724': 1959,
@@ -789,6 +888,7 @@ const Map<String, int> voiceClipMs = {
   'vo_alvie_thats_not_our_delivery_ba69_late': 1750,
   'vo_alvie_thats_off_the_secret_8aab': 1489,
   'vo_alvie_thats_off_the_secret_8aab_late': 1593,
+  'vo_alvie_the_aliens_are_in_157c': 2456,
   'vo_alvie_the_burger_is_over_bb1b': 1254,
   'vo_alvie_the_burger_is_over_bb1b_late': 1489,
   'vo_alvie_the_burgers_took_the_8125': 1698,
@@ -796,9 +896,13 @@ const Map<String, int> voiceClipMs = {
   'vo_alvie_the_customer_is_always_eff4_late': 3004,
   'vo_alvie_the_fair_closed_an_ce53': 1724,
   'vo_alvie_the_franchise_81e4': 1149,
+  'vo_alvie_the_ice_machine_makes_dc45': 2403,
+  'vo_alvie_the_small_one_obviously_b2f2': 1776,
+  'vo_alvie_the_small_one_tried_644a': 3161,
   'vo_alvie_they_can_keep_that_5228': 1123,
   'vo_alvie_they_can_keep_that_5228_late': 1358,
   'vo_alvie_they_look_stranded_6891': 1071,
+  'vo_alvie_this_explains_the_employee_77d9': 2247,
   'vo_alvie_this_is_fine_mostly_44a2': 1698,
   'vo_alvie_this_is_fine_mostly_44a2_late': 1620,
   'vo_alvie_this_is_why_i_32f9': 3030,
@@ -813,6 +917,7 @@ const Map<String, int> voiceClipMs = {
   'vo_alvie_whatever_this_is_i_0dcb': 2247,
   'vo_alvie_whatever_this_is_i_0dcb_late': 2508,
   'vo_alvie_why_are_any_of_412f': 1176,
+  'vo_alvie_workplace_policy_one_dont_94d0': 3605,
   'vo_alvie_you_break_it_you_22f9': 1123,
   'vo_alvie_you_break_it_you_22f9_late': 1202,
   'vo_alvie_you_shot_a_vegetable_0928': 2194,
@@ -839,6 +944,7 @@ const Map<String, int> voiceClipMs = {
   'vo_linda_i_am_not_one_5239': 1411,
   'vo_linda_i_am_on_a_40d4': 2064,
   'vo_linda_i_am_on_a_40d4_late': 2142,
+  'vo_linda_i_brought_the_evidence_1f23': 1959,
   'vo_linda_i_did_not_approve_4d5d': 1907,
   'vo_linda_i_did_not_approve_4d5d_late': 2011,
   'vo_linda_i_did_not_enter_6248': 1933,
@@ -846,14 +952,17 @@ const Map<String, int> voiceClipMs = {
   'vo_linda_i_didnt_see_anything_428f_late': 1802,
   'vo_linda_i_dont_want_to_8583': 1567,
   'vo_linda_i_dont_want_to_8583_late': 1724,
+  'vo_linda_i_have_a_reservation_39b8': 1855,
   'vo_linda_i_have_been_probed_00dc': 2743,
   'vo_linda_i_have_been_probed_00dc_late': 2900,
   'vo_linda_i_just_work_here_ada7': 1437,
   'vo_linda_i_just_work_here_ada7_late': 1567,
+  'vo_linda_i_needed_eggs_e656': 1463,
   'vo_linda_i_was_at_a_190d': 1855,
   'vo_linda_i_was_at_a_190d_late': 1985,
   'vo_linda_i_was_told_there_1235': 2351,
   'vo_linda_i_was_told_there_1235_late': 2534,
+  'vo_linda_ill_be_right_back_2dc8': 1515,
   'vo_linda_ill_need_that_in_9b91': 1489,
   'vo_linda_ill_need_that_in_9b91_late': 1620,
   'vo_linda_im_not_approving_that_d41d': 1593,
@@ -868,12 +977,14 @@ const Map<String, int> voiceClipMs = {
   'vo_linda_is_that_burger_walking_43d8_late': 3109,
   'vo_linda_maam_thats_the_supplier_a9f7': 1907,
   'vo_linda_maam_thats_the_supplier_a9f7_late': 2168,
+  'vo_linda_meeting_adjourned_2390': 1332,
   'vo_linda_moo_9873': 731,
   'vo_linda_moo_9873_late': 784,
   'vo_linda_moo_i_mean_good_520f': 2351,
   'vo_linda_moo_i_mean_good_520f_late': 2612,
   'vo_linda_moo_professionally_d425': 1907,
   'vo_linda_moo_professionally_d425_late': 2168,
+  'vo_linda_no_further_questions_31d9': 2011,
   'vo_linda_not_funny_87b6': 1149,
   'vo_linda_not_my_problem_ad76': 1358,
   'vo_linda_not_my_problem_ad76_late': 1332,
@@ -891,6 +1002,8 @@ const Map<String, int> voiceClipMs = {
   'vo_linda_thats_above_your_pay_6c65': 1829,
   'vo_linda_thats_above_your_pay_6c65_late': 2090,
   'vo_linda_the_antenna_is_not_48c1': 2377,
+  'vo_linda_the_paperwork_says_pickles_0f31': 2168,
+  'vo_linda_they_forgot_the_ranch_a6c8': 1724,
   'vo_linda_they_had_questions_about_d18e': 2351,
   'vo_linda_they_had_questions_about_d18e_late': 2560,
   'vo_linda_this_grass_tastes_like_0081': 2769,
@@ -905,6 +1018,7 @@ const Map<String, int> voiceClipMs = {
   'vo_patty_are_those_the_guys_63fa': 1593,
   'vo_patty_back_where_it_all_2f1d': 1228,
   'vo_patty_boss_kill': 653,
+  'vo_patty_corporate_you_wanted_a_e5b2': 1698,
   'vo_patty_did_they_follow_us_0385': 1045,
   'vo_patty_do_aliens_give_out_97cf': 1620,
   'vo_patty_easy_like_a_lunch_870e': 1698,
@@ -913,29 +1027,45 @@ const Map<String, int> voiceClipMs = {
   'vo_patty_huh_that_salad_was_30f8': 1881,
   'vo_patty_i_am_always_nice_0e5f': 1489,
   'vo_patty_i_could_really_go_570f': 2900,
+  'vo_patty_is_he_okay_aa69': 1071,
   'vo_patty_is_it_fine_4564': 862,
   'vo_patty_is_linda_in_a_dc7c': 2273,
+  'vo_patty_is_that_an_employee_9394': 1463,
+  'vo_patty_is_the_little_one_8c67': 1959,
   'vo_patty_jinx_what_1904': 784,
+  'vo_patty_linda_is_that_a_c04a': 1411,
   'vo_patty_linda_looks_festive_8287': 1332,
+  'vo_patty_linda_that_is_a_90e4': 1332,
+  'vo_patty_linda_there_is_a_b9c4': 1881,
   'vo_patty_linda_youre_a_ten_bd23': 1176,
   'vo_patty_maybe_she_just_needs_d39d': 1489,
   'vo_patty_maybe_the_pump_takes_46e2': 1724,
+  'vo_patty_nobody_could_find_you_ec46': 1254,
+  'vo_patty_nobody_is_going_to_2ef8': 2194,
+  'vo_patty_one_of_them_is_ef42': 1959,
+  'vo_patty_order_up_corporate_well_467c': 2142,
   'vo_patty_order_up_justice_extra_7df0': 2403,
   'vo_patty_salad': 1541,
   'vo_patty_shes_a_regular_fe66': 993,
   'vo_patty_should_we_get_glow_de07': 1123,
   'vo_patty_should_we_help_them_0875': 914,
+  'vo_patty_so_this_is_where_ee1f': 1855,
   'vo_patty_take_what_968f': 679,
+  'vo_patty_that_explains_so_much_9c77': 1332,
+  'vo_patty_the_aliens_were_investigating_7189': 2429,
   'vo_patty_the_burgers_didnt_get_93ed': 1541,
   'vo_patty_the_fair_is_closed_fb04': 2377,
+  'vo_patty_the_pickles_it_was_54ff': 1855,
   'vo_patty_they_are_all_face_7918': 993,
   'vo_patty_they_came_prepared_d2c6': 1071,
   'vo_patty_they_want_gas_for_4125': 1593,
   'vo_patty_too_late_5032': 679,
   'vo_patty_was_that_a_compliment_24b0': 1149,
+  'vo_patty_who_turned_the_conveyor_d3d8': 1358,
   'vo_patty_why_are_we_at_0247': 2534,
   'vo_patty_why_is_everything_glowing_7493': 1358,
   'vo_patty_yeehaw': 758,
+  'vo_patty_you_what_ec61': 810,
 };
 
 /// The tiny aliens' gibberish and squeaks.

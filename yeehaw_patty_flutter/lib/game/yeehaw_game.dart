@@ -568,6 +568,10 @@ class YeehawGame extends FlameGame {
   String? postcard;
   double _postcardT = 0;
 
+  /// How long this postcard stays up, and its caption ("Meanwhile...").
+  double _postcardLen = Tuning.postcardTime;
+  String _postcardCaption = 'Meanwhile...';
+
   /// The beat between the last shot and an ending screen.
   Ending? _outroEnding;
   double _outroT = 0;
@@ -3460,7 +3464,12 @@ class YeehawGame extends FlameGame {
       case GameState.playing:
       case GameState.tutorial:
         sound.setTrack(
-          nightShift ? SoundManager.nightMusic : SoundManager.musicFile,
+          nightShift
+              ? SoundManager.nightMusic
+              : storyExpansion
+              // Each new place has its own tune: bg_motel -> bgm_motel.
+              ? 'bgm_${Location.forWave(wave).backdrop.substring(3)}'
+              : SoundManager.musicFile,
         );
       case GameState.paused:
       case GameState.gamble:
@@ -3474,6 +3483,8 @@ class YeehawGame extends FlameGame {
   /// MENU and CASH OUT so nothing leaks from one run into the next.
   void _resetRunState() {
     nightRun = false;
+    _beatWave = 0;
+    _cardIn = null;
     _assemblyLeft = 0;
     _laneNext = 0;
     _pairIn = null;
@@ -3925,6 +3936,7 @@ class YeehawGame extends FlameGame {
         ? rand(6, 16)
         : null;
     _queueWaveBanter(n);
+    _queueChapterCard(n);
     // Now and then, for whoever looks up: a rare sight (never on the first
     // wave or a boss wave, and never in the bot's runs).
     _sightIn =
@@ -4515,6 +4527,14 @@ class YeehawGame extends FlameGame {
 
   @visibleForTesting
   void debugFinishTutorial() => _finishTutorial();
+
+  /// Tests: the player clears the screen (no score, no drops).
+  @visibleForTesting
+  void debugClearTargets() {
+    machine = null; // shot to pieces along with everything else
+    machineSwitch = null;
+    targets.clear();
+  }
 
   // ------------------------------------------------------------------
   // Update loop
@@ -8080,17 +8100,198 @@ class YeehawGame extends FlameGame {
     if (card == null || !art.hasCustom(card)) return;
     postcard = card;
     _postcardT = 0;
+    _postcardLen = Tuning.postcardTime;
+    _postcardCaption = 'Meanwhile...';
     _partTimer += Tuning.postcardTime;
+  }
+
+  // ---- The extended story: chapter postcards and story beats ----
+
+  /// Each new place's opening postcard and what it says.
+  static const _chapterCards = {
+    Location.motel: (
+      'story_motel_pool',
+      'Linda checked in. So did the aliens. Nobody asked for a receipt.',
+    ),
+    Location.grocery: (
+      'story_grocery',
+      'Meanwhile, at the grocery store, Alvie promoted himself.',
+    ),
+    Location.area57: (
+      'story_area57',
+      'Area 57. Linda walked through security and came back with a badge.',
+    ),
+    Location.factory: (
+      'story_factory',
+      'The Burger Factory. Linda is reading the paperwork. All of it.',
+    ),
+    Location.corporate: (
+      'story_corporate',
+      'Corporate Headquarters. The board will see you now.',
+    ),
+  };
+
+  /// Seconds until this chapter's postcard goes up (after the banners).
+  double? _cardIn;
+
+  /// The wave whose story beat has already played (one per wave at most).
+  int _beatWave = 0;
+
+  void _queueChapterCard(int n) {
+    _cardIn = null;
+    if (!storyExpansion || _botHarness) return;
+    final c = Chapter.forWave(n);
+    if (n != c.startWave) return;
+    final entry = _chapterCards[c.location];
+    if (entry == null || !art.hasCustom(entry.$1)) return;
+    _cardIn = 2.4; // the place's name and the wave banner come first
+    // The line waits for the card: a calm start at every new place.
+    spawnTimer = math.max(spawnTimer, 2.4 + Tuning.storyCardTime + 0.4);
+  }
+
+  void _updateChapterCard(double dt) {
+    final due = _cardIn;
+    if (due == null || !_inAction) return;
+    _cardIn = due - dt;
+    if (_cardIn! > 0) return;
+    _cardIn = null;
+    final entry = _chapterCards[propField.location];
+    if (entry == null || !storyExpansion) return;
+    // The aliens are in every picture from here on.
+    if (!aliensKnown) _aliensLanded();
+    postcard = entry.$1;
+    _postcardT = 0;
+    _postcardLen = Tuning.storyCardTime;
+    _postcardCaption = entry.$2;
+  }
+
+  /// The conversation each extended-story wave has, once, in a quiet
+  /// moment: short exchanges, never two at once, captioned like every line.
+  List<BanterLine>? _storyBeat(int n) {
+    BanterLine l(Speaker who, String text) =>
+        BanterLine(who, text, patience: 12, hold: 1.8);
+    return switch (n) {
+      // Chapter 5: The Questionable Vacation (the Motel).
+      11 => [
+        l(Speaker.patty, 'Linda? Is that a pool party?'),
+        l(Speaker.linda, 'I HAVE A RESERVATION.'),
+        l(Speaker.alvie, "I've seen better accommodations behind a dumpster."),
+      ],
+      12 => [
+        l(Speaker.alvie, 'The ice machine makes cheeseburgers now.'),
+        l(Speaker.patty, 'That explains SO much.'),
+      ],
+      13 => [
+        l(Speaker.patty, 'Is the little one stuck in the pool floatie?'),
+        l(Speaker.alvie, "Leave him. He's thriving."),
+      ],
+      // Chapter 6: Cleanup on Aisle Five (the Grocery Store).
+      14 => [
+        l(Speaker.patty, 'Linda. There is a burger outbreak.'),
+        l(Speaker.linda, 'I NEEDED EGGS.'),
+        l(Speaker.alvie, 'Attention shoppers. Management has given up.'),
+      ],
+      15 => [
+        l(Speaker.alvie, "I'm the store manager now. Nobody stopped me."),
+        l(Speaker.patty, 'Nobody could FIND you.'),
+      ],
+      16 => [
+        l(Speaker.patty, 'One of them is riding the checkout belt.'),
+        l(Speaker.alvie, 'And the little one is in the claw machine. Again.'),
+      ],
+      // Chapter 7: Absolutely Nothing Suspicious (Area 57).
+      17 => [
+        l(Speaker.patty, 'The aliens were investigating the burgers too?'),
+        l(Speaker.linda, "I'LL BE RIGHT BACK."),
+        l(Speaker.alvie, 'Of course Linda has government clearance.'),
+      ],
+      18 => [
+        l(Speaker.patty, 'Is that an employee badge?'),
+        l(Speaker.linda, 'NO FURTHER QUESTIONS.'),
+        l(Speaker.patty, 'Nobody is going to explain that?'),
+      ],
+      19 => [
+        l(
+          Speaker.alvie,
+          'The small one tried the scanner. It scanned him back.',
+        ),
+        l(Speaker.patty, 'Is he okay?'),
+        l(Speaker.alvie, 'He is classified now.'),
+      ],
+      // Chapter 8: The Secret Sauce (the Burger Factory).
+      20 => [
+        l(Speaker.patty, 'So THIS is where the burgers come from.'),
+        l(Speaker.alvie, 'This explains the employee turnover.'),
+      ],
+      21 => [
+        l(Speaker.linda, 'THE PAPERWORK SAYS PICKLES.'),
+        l(Speaker.patty, 'The pickles?! It was always the pickles!'),
+      ],
+      22 => [
+        l(Speaker.alvie, "Workplace policy one: don't ask about policy one."),
+        l(Speaker.patty, 'Who turned the conveyor on?!'),
+        l(Speaker.alvie, 'The small one. Obviously.'),
+      ],
+      // Chapter 9: Corporate Wants a Word (Corporate Headquarters).
+      23 => [
+        l(Speaker.alvie, 'Funny story. I worked for Corporate all along.'),
+        l(Speaker.patty, 'You WHAT?'),
+        l(Speaker.alvie, "I've reviewed my compensation. We need to talk."),
+      ],
+      24 => [
+        l(Speaker.linda, 'I BROUGHT THE EVIDENCE.'),
+        l(Speaker.patty, 'Linda, that is a receipt.'),
+        l(Speaker.linda, 'THEY FORGOT THE RANCH.'),
+      ],
+      25 => [
+        l(
+          Speaker.alvie,
+          'The aliens are in the board meeting. They are winning.',
+        ),
+        l(Speaker.patty, 'Corporate. You wanted a word?'),
+      ],
+      _ => null,
+    };
+  }
+
+  void _maybeStoryBeat() {
+    if (!storyExpansion || _botHarness || _beatWave == wave || inOutro) return;
+    if (postcard != null || _cardIn != null || !banter.idle) return;
+    if (gameOverCountdown != null || !_inAction) return;
+    final lines = _storyBeat(wave);
+    if (lines == null) {
+      _beatWave = wave;
+      return;
+    }
+    // A boss wave talks before the boss; the others once things settle.
+    final at = switch (_chapterStep) {
+      0 => 6.0,
+      2 => 3.0,
+      _ => 7.0,
+    };
+    if (wavePart != WavePart.regular || waveClock < at) return;
+    final alive = targets.where((t) => !t.dead).length;
+    final quiet = waveClock > Tuning.waveLength * 0.5
+        ? Tuning.storyBeatLate
+        : Tuning.storyBeatQuiet;
+    if (alive > quiet || _hazardActive || isFever || _isBossOnScreen) return;
+    _beatWave = wave;
+    if (lines.any((x) => x.speaker == Speaker.linda)) linda.storyVisit(size.x);
+    banter.exchange(lines);
   }
 
   /// Tap anywhere to put the postcard down early.
   bool _dismissPostcard() {
     if (postcard == null) return false;
     if (_postcardT >= 0.4) {
-      final left = Tuning.postcardTime - 0.3 - _postcardT;
+      final left = _postcardLen - 0.3 - _postcardT;
       if (left > 0) {
         _postcardT += left;
         _partTimer = math.max(0.4, _partTimer - left);
+        // A chapter card holds the line back: let it come.
+        if (wavePart == WavePart.regular) {
+          spawnTimer = math.min(spawnTimer, 0.9);
+        }
       }
     }
     return true;
@@ -8099,7 +8300,7 @@ class YeehawGame extends FlameGame {
   void _drawPostcard(Canvas canvas) {
     final card = postcard;
     if (card == null) return;
-    final t = _postcardT, end = Tuning.postcardTime;
+    final t = _postcardT, end = _postcardLen;
     final a = math.min(t / 0.3, (end - t) / 0.3).clamp(0.0, 1.0);
     canvas.drawRect(
       Offset.zero & Size(size.x, size.y),
@@ -8108,13 +8309,28 @@ class YeehawGame extends FlameGame {
     final img = art[card];
     final w = math.min(size.x * 0.72, 340.0);
     final h = w * img.height / img.width;
+    // The caption wraps under the picture (chapter cards say what happened).
+    final tp = TextPainter(
+      text: TextSpan(
+        text: _postcardCaption,
+        style: TextStyle(
+          fontFamily: 'SpecialElite',
+          fontSize: 16,
+          height: 1.15,
+          color: Color.fromRGBO(43, 26, 14, a),
+        ),
+      ),
+      textAlign: TextAlign.center,
+      textDirection: TextDirection.ltr,
+    )..layout(maxWidth: w - 8);
+    final capH = math.max(30.0, tp.height + 14);
     canvas.save();
     canvas.translate(size.x / 2, size.y * 0.47 + (1 - a) * 30);
     canvas.rotate(-0.035);
     final frame = Rect.fromCenter(
       center: Offset.zero,
       width: w + 16,
-      height: h + 46,
+      height: h + 16 + capH,
     );
     canvas.drawRect(
       frame.shift(const Offset(4, 6)),
@@ -8127,26 +8343,20 @@ class YeehawGame extends FlameGame {
       Rect.fromLTWH(-w / 2, frame.top + 8, w, h),
       opacity: a,
     );
-    final tp = TextPainter(
-      text: TextSpan(
-        text: 'Meanwhile...',
-        style: TextStyle(
-          fontFamily: 'SpecialElite',
-          fontSize: 16,
-          color: Color.fromRGBO(43, 26, 14, a),
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    tp.paint(canvas, Offset(-tp.width / 2, frame.bottom - 32));
+    tp.paint(
+      canvas,
+      Offset(-tp.width / 2, frame.top + 8 + h + (capH - tp.height) / 2),
+    );
     canvas.restore();
   }
 
   void _updateStory(double dt) {
     if (state == GameState.paused) return;
+    _updateChapterCard(dt);
+    _maybeStoryBeat();
     if (postcard != null) {
       _postcardT += dt;
-      if (_postcardT >= Tuning.postcardTime) postcard = null;
+      if (_postcardT >= _postcardLen) postcard = null;
     }
     _updateStoryUfo(dt);
     _updateOutro(dt);

@@ -806,6 +806,196 @@
  },
  {
   "speaker": "patty",
+  "text": "Linda? Is that a pool party?",
+  "kind": "story"
+ },
+ {
+  "speaker": "linda",
+  "text": "I HAVE A RESERVATION.",
+  "kind": "story"
+ },
+ {
+  "speaker": "alvie",
+  "text": "I've seen better accommodations behind a dumpster.",
+  "kind": "story"
+ },
+ {
+  "speaker": "alvie",
+  "text": "The ice machine makes cheeseburgers now.",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
+  "text": "That explains SO much.",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
+  "text": "Is the little one stuck in the pool floatie?",
+  "kind": "story"
+ },
+ {
+  "speaker": "alvie",
+  "text": "Leave him. He's thriving.",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
+  "text": "Linda. There is a burger outbreak.",
+  "kind": "story"
+ },
+ {
+  "speaker": "linda",
+  "text": "I NEEDED EGGS.",
+  "kind": "story"
+ },
+ {
+  "speaker": "alvie",
+  "text": "Attention shoppers. Management has given up.",
+  "kind": "story"
+ },
+ {
+  "speaker": "alvie",
+  "text": "I'm the store manager now. Nobody stopped me.",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
+  "text": "Nobody could FIND you.",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
+  "text": "One of them is riding the checkout belt.",
+  "kind": "story"
+ },
+ {
+  "speaker": "alvie",
+  "text": "And the little one is in the claw machine. Again.",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
+  "text": "The aliens were investigating the burgers too?",
+  "kind": "story"
+ },
+ {
+  "speaker": "linda",
+  "text": "I'LL BE RIGHT BACK.",
+  "kind": "story"
+ },
+ {
+  "speaker": "alvie",
+  "text": "Of course Linda has government clearance.",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
+  "text": "Is that an employee badge?",
+  "kind": "story"
+ },
+ {
+  "speaker": "linda",
+  "text": "NO FURTHER QUESTIONS.",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
+  "text": "Nobody is going to explain that?",
+  "kind": "story"
+ },
+ {
+  "speaker": "alvie",
+  "text": "The small one tried the scanner. It scanned him back.",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
+  "text": "Is he okay?",
+  "kind": "story"
+ },
+ {
+  "speaker": "alvie",
+  "text": "He is classified now.",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
+  "text": "So THIS is where the burgers come from.",
+  "kind": "story"
+ },
+ {
+  "speaker": "alvie",
+  "text": "This explains the employee turnover.",
+  "kind": "story"
+ },
+ {
+  "speaker": "linda",
+  "text": "THE PAPERWORK SAYS PICKLES.",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
+  "text": "The pickles?! It was always the pickles!",
+  "kind": "story"
+ },
+ {
+  "speaker": "alvie",
+  "text": "Workplace policy one: don't ask about policy one.",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
+  "text": "Who turned the conveyor on?!",
+  "kind": "story"
+ },
+ {
+  "speaker": "alvie",
+  "text": "The small one. Obviously.",
+  "kind": "story"
+ },
+ {
+  "speaker": "alvie",
+  "text": "Funny story. I worked for Corporate all along.",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
+  "text": "You WHAT?",
+  "kind": "story"
+ },
+ {
+  "speaker": "alvie",
+  "text": "I've reviewed my compensation. We need to talk.",
+  "kind": "story"
+ },
+ {
+  "speaker": "linda",
+  "text": "I BROUGHT THE EVIDENCE.",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
+  "text": "Linda, that is a receipt.",
+  "kind": "story"
+ },
+ {
+  "speaker": "linda",
+  "text": "THEY FORGOT THE RANCH.",
+  "kind": "story"
+ },
+ {
+  "speaker": "alvie",
+  "text": "The aliens are in the board meeting. They are winning.",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
+  "text": "Corporate. You wanted a word?",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
   "text": "Order up. Justice, extra crispy.",
   "kind": "story"
  },
@@ -857,6 +1047,21 @@
  {
   "speaker": "alvie",
   "text": "Oh no. She liked it.",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
+  "text": "Order up. Corporate, well done.",
+  "kind": "story"
+ },
+ {
+  "speaker": "alvie",
+  "text": "Back pay. Every cent. In writing.",
+  "kind": "story"
+ },
+ {
+  "speaker": "linda",
+  "text": "MEETING ADJOURNED.",
   "kind": "story"
  },
  {

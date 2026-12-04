@@ -30,10 +30,36 @@ syn k1.wav sine 4300 tremolo 28 100 tremolo 1.7 100 gain -22
 syn k2.wav sine 4700 tremolo 31 100 tremolo 1.13 100 gain -26
 syn k3.wav brownnoise gain -12 lowpass 500 tremolo 0.07 60
 sox -m k1.wav k2.wav k3.wav -b 16 night.wav
+# Motel: a pool filter burbling, an ice machine hum, a soft breeze.
+syn m1.wav pinknoise gain -12 bandpass 700 500h tremolo 6.5 35 tremolo 0.4 40 gain -6
+syn m2.wav sine 60 sine 180 remix - gain -32
+syn m3.wav brownnoise gain -12 lowpass 450 tremolo 0.08 55 gain -4
+sox -m m1.wav m2.wav m3.wav -b 16 motel.wav
+# Grocery: fluorescent buzz and the freezer aisle's steady hum.
+syn g1.wav sine 120 sine 360 remix - gain -32
+syn g2.wav square 120 gain -12 lowpass 1600 gain -34
+syn g3.wav pinknoise gain -12 lowpass 700 gain -10
+sox -m g1.wav g2.wav g3.wav -b 16 grocery.wav
+# Area 57: open desert wind and a faint, steady electrical whine.
+syn a1.wav brownnoise gain -12 lowpass 550 tremolo 0.06 75
+syn a2.wav sine 3100 tremolo 0.31 60 gain -36
+syn a3.wav pinknoise gain -12 bandpass 1200 500h tremolo 0.19 70 gain -14
+sox -m a1.wav a2.wav a3.wav -b 16 area57.wav
+# Factory: machinery thrumming at a slow, regular beat.
+syn f1.wav brownnoise gain -10 lowpass 300 tremolo 1.5 60
+syn f2.wav square 55 gain -12 lowpass 400 gain -26
+syn f3.wav pinknoise gain -12 bandpass 2500 1000h tremolo 3 70 gain -18
+sox -m f1.wav f2.wav f3.wav -b 16 factory.wav
+# Corporate: office air conditioning and a quiet room tone.
+syn o1.wav pinknoise gain -12 lowpass 900 gain -6
+syn o2.wav sine 100 remix - gain -36
+syn o3.wav brownnoise gain -12 lowpass 200 tremolo 0.05 30 gain -6
+sox -m o1.wav o2.wav o3.wav -b 16 corporate.wav
 
 python3 - <<'PY'
 import wave, numpy as np
-for n in ('desert', 'gas', 'fair', 'night'):
+for n in ('desert', 'gas', 'fair', 'night', 'motel', 'grocery', 'area57',
+          'factory', 'corporate'):
     with wave.open(f'{n}.wav') as f:
         rate = f.getframerate()
         a = np.frombuffer(f.readframes(f.getnframes()), np.int16).astype(np.float32)
@@ -45,7 +71,7 @@ for n in ('desert', 'gas', 'fair', 'night'):
         f.setnchannels(1); f.setsampwidth(2); f.setframerate(rate)
         f.writeframes(np.clip(body, -32768, 32767).astype(np.int16).tobytes())
 PY
-for n in desert gas fair night; do
+for n in desert gas fair night motel grocery area57 factory corporate; do
   ffmpeg -loglevel error -y -i "${n}_loop.wav" \
     -af "loudnorm=I=-30:TP=-6:LRA=7" -ar 22050 -ac 1 -b:a 40k \
     "$OUT/amb_${n}.mp3"

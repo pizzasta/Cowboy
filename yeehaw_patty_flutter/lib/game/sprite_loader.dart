@@ -115,6 +115,10 @@ class GameArt {
     'bg_factory',
     'bg_corporate',
     'story_motel_pool',
+    'story_grocery',
+    'story_area57',
+    'story_factory',
+    'story_corporate',
     // The After-Hours Special: the fair by night, glow-in-the-dark food.
     'bg_fair_night',
     'glow_burger',

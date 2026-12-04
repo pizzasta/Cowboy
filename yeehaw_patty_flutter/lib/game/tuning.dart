@@ -419,4 +419,13 @@ class Tuning {
 
   /// Seconds a "Meanwhile..." postcard stays up between places.
   static const double postcardTime = 3.2;
+
+  /// A chapter's opening postcard (the extended story): long enough to
+  /// read its caption. Tap to put it down early.
+  static const double storyCardTime = 4.4;
+
+  /// A story beat waits for a quiet moment: at most this many targets on
+  /// screen (a few more once the wave is half done, so it always plays).
+  static const int storyBeatQuiet = 2;
+  static const int storyBeatLate = 4;
 }

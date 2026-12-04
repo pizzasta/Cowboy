@@ -877,9 +877,154 @@ def bgm_title():
     return loop_render(length, ev, 0.3, 2.0)
 
 
+# ---- The extended story: one tune per place (Chapters 5-9) ------------------
+# Same band (plucked guitar, whistle, harmonica, woodblock), each place in
+# its own key, tempo and mood, so a new chapter sounds like a new place.
+
+CHORDS.update({
+    'A': [45, 52, 57, 61, 64], 'E7': [40, 47, 50, 56, 59, 64],
+    'Cmaj7': [48, 52, 55, 59, 64], 'Fmaj7': [41, 48, 52, 57, 60],
+    'Bb': [46, 53, 58, 62, 65],
+})
+
+
+def theremin(notes, beat):
+    """A wobbly sine 'theremin' line (Area 57): long glides between notes."""
+    out = []
+    t = 0.0
+    for n, d in notes:
+        dur = d * beat
+        tt = t_(dur)
+        f = midi(n) * (1 + 0.012 * np.sin(2 * np.pi * 5.5 * tt))
+        out.append((t, osc(f, dur) * env(dur, 0.12, None, 1, 0.25) * 0.5))
+        t += dur
+    return out
+
+
+def bgm_motel():
+    """The Roadside Motel: a lazy poolside lounge strum, a sleepy whistle."""
+    bpm = 84
+    beat = 60 / bpm
+    prog = ['E', 'E', 'A', 'A', 'E', 'E', 'B7', 'B7']
+    length = len(prog) * 4 * beat
+    ev = []
+    for bar, ch in enumerate(prog):
+        t0 = bar * 4 * beat
+        notes = CHORDS[ch]
+        for i, idx in enumerate([0, 3, 2, 4, 3, 2, 4, 3]):
+            ev.append((t0 + i * beat / 2, pluck(midi(notes[idx % len(notes)]), 1.4, 0.996, 0.5, seed=bar * 8 + i) * 0.33))
+        ev.append((t0, pluck(midi(notes[0] - 12), 4 * beat, 0.999, 0.2, seed=bar + 1200) * 0.55))
+        for b in range(4):
+            ev.append((t0 + b * beat + beat / 2, shaker() * 0.8))
+    mel = [(68, 2), (71, 1), (73, 1), (71, 4), (69, 2), (68, 1), (66, 1), (64, 4),
+           (68, 2), (71, 1), (76, 1), (75, 4), (73, 2), (71, 2), (68, 4)]
+    ev.append((0, whistle([(n, d * beat) for n, d in mel]) * 0.22))
+    return loop_render(length, ev, 0.32, 2.0)
+
+
+def bgm_grocery():
+    """The Grocery Store: aisle-five easy listening (a bossa shuffle)."""
+    bpm = 104
+    beat = 60 / bpm
+    prog = ['Cmaj7', 'Cmaj7', 'Am', 'Am', 'Dm', 'Dm', 'G', 'G']
+    length = len(prog) * 4 * beat
+    ev = []
+    clave = [0, 1.5, 3, 4.5, 6]  # in eighths over two bars, bossa-ish
+    for bar, ch in enumerate(prog):
+        t0 = bar * 4 * beat
+        notes = CHORDS[ch]
+        for k, off in enumerate([0, 1.5, 2.5, 3.5]):
+            ev.append((t0 + off * beat, strum(notes[-4:], 0.35, 0.006, 0.985, 0.6, seed=bar * 5 + k, down=k % 2 == 0) * 0.3))
+        ev.append((t0, pluck(midi(notes[0] - 12), 1.4 * beat, 0.998, 0.25, seed=bar + 1300) * 0.6))
+        ev.append((t0 + 2 * beat, pluck(midi(notes[0] - 5), 1.4 * beat, 0.998, 0.25, seed=bar + 1350) * 0.5))
+        if bar % 2 == 0:
+            for c in clave:
+                ev.append((t0 + c * beat, woodblock(1200) * 0.18))
+    mel = [(72, 1.5), (71, 0.5), (69, 2), (67, 4), (69, 1.5), (71, 0.5), (72, 2), (74, 4),
+           (77, 1.5), (76, 0.5), (74, 2), (72, 2), (71, 2), (67, 4)]
+    ev.append((4 * beat * 0, whistle([(n, d * beat) for n, d in mel]) * 0.2))
+    return loop_render(length, ev, 0.25, 1.6)
+
+
+def bgm_area57():
+    """Area 57: a tiptoe bass, a theremin and a radar ping. Nothing suspicious."""
+    bpm = 96
+    beat = 60 / bpm
+    prog = ['Em', 'Em', 'C', 'C', 'Em', 'Em', 'B7', 'B7']
+    length = len(prog) * 4 * beat
+    ev = []
+    for bar, ch in enumerate(prog):
+        t0 = bar * 4 * beat
+        root = CHORDS[ch][0] - 12
+        for b in range(4):
+            ev.append((t0 + b * beat, pluck(midi(root + (0, 7, 12, 7)[b]), beat * 0.9, 0.994, 0.3, seed=bar * 4 + b) * 0.6))
+        ev.append((t0, metal([(1760, 1), (3520, 0.3)], 0.5, 0.25) * 0.08))  # radar ping
+        ev.append((t0 + 2 * beat, shaker() * 0.6))
+    mel = [(76, 2), (79, 2), (78, 3), (74, 1), (76, 4), (72, 2), (71, 2), (75, 4),
+           (76, 2), (83, 2), (81, 3), (79, 1), (78, 8)]
+    ev += [(t, x * 0.16) for t, x in theremin(mel, beat)]
+    return loop_render(length, ev, 0.38, 2.6)
+
+
+def bgm_factory():
+    """The Burger Factory: an assembly-line gallop, anvils on the beat."""
+    bpm = 120
+    beat = 60 / bpm
+    prog = ['Dm', 'Dm', 'Bb', 'Bb', 'Dm', 'Dm', 'A', 'A']
+    length = len(prog) * 4 * beat
+    ev = []
+    for bar, ch in enumerate(prog):
+        t0 = bar * 4 * beat
+        notes = CHORDS[ch]
+        root = notes[0] - 12
+        for i in range(8):
+            ev.append((t0 + i * beat / 2, pluck(midi(root + (0, 0, 12, 0, 7, 0, 12, 10)[i]), beat * 0.45, 0.99, 0.5, seed=bar * 8 + i) * 0.55))
+        for b in range(4):
+            ev.append((t0 + b * beat, drum_kick(0.2) * 0.6))
+            ev.append((t0 + b * beat, metal([(900, 1), (2250, 0.45), (3600, 0.2)], 0.35, 0.1) * (0.14 if b % 2 else 0.2)))
+            ev.append((t0 + b * beat + beat / 2, shaker() * 0.9))
+        ev.append((t0, strum(notes[-4:], 0.6, 0.008, 0.99, 0.6, seed=bar + 1400) * 0.3))
+    mel = [(74, 1), (74, 0.5), (77, 0.5), (76, 2), (74, 1), (72, 1), (70, 2), (69, 2),
+           (74, 1), (74, 0.5), (77, 0.5), (81, 2), (79, 1), (77, 1), (76, 4)]
+    t = 4 * 4 * beat
+    for n, d in mel:
+        ev.append((t, harmonica(n, d * beat * 0.9) * 0.1))
+        t += d * beat
+    return loop_render(length, ev, 0.2, 1.2)
+
+
+def bgm_corporate():
+    """Corporate Headquarters: a pompous little march for the board."""
+    bpm = 108
+    beat = 60 / bpm
+    prog = ['C', 'C', 'F', 'C', 'C', 'G', 'F', 'G']
+    length = len(prog) * 4 * beat
+    ev = []
+    for bar, ch in enumerate(prog):
+        t0 = bar * 4 * beat
+        notes = CHORDS[ch]
+        for b in range(4):
+            ev.append((t0 + b * beat, pluck(midi(notes[0] - 12 + (0 if b % 2 == 0 else 7)), beat * 0.8, 0.996, 0.3, seed=bar * 4 + b) * 0.6))
+            ev.append((t0 + b * beat + beat / 2, strum(notes[-3:], 0.25, 0.005, 0.98, 0.7, seed=bar * 9 + b) * 0.25))
+            if b in (1, 3):
+                ev.append((t0 + b * beat, drum_snare(0.12) * 0.3))
+        ev.append((t0, drum_kick() * 0.5))
+    mel = [(72, 1), (76, 1), (79, 2), (77, 1), (76, 1), (74, 2), (72, 1), (74, 1), (76, 1), (77, 1), (79, 4),
+           (81, 1), (79, 1), (77, 2), (76, 1), (74, 1), (72, 2), (71, 2), (74, 2), (72, 4)]
+    t = 0.0
+    for n, d in mel:
+        ev.append((t, harmonica(n, d * beat * 0.9) * 0.11))
+        t += d * beat
+    return loop_render(length, ev, 0.28, 1.8)
+
+
 # ----------------------------------------------------------------------------
 
-MUSIC = ['bgm_western_loop', 'sfx_banjo_hallucination', 'bgm_boss', 'bgm_night', 'bgm_title']
+MUSIC = ['bgm_western_loop', 'sfx_banjo_hallucination', 'bgm_boss', 'bgm_night', 'bgm_title',
+         'bgm_motel', 'bgm_grocery', 'bgm_area57', 'bgm_factory', 'bgm_corporate']
+# The place tunes are denser: lower peaks put them at the main theme's
+# loudness (about 0.15 RMS), so a new chapter never jumps in volume.
+MUSIC_PEAK = {'bgm_motel': 0.63, 'bgm_grocery': 0.63, 'bgm_area57': 0.72}
 # Loudness targets (peak) so the mix is balanced without code changes.
 QUIET = {'sfx_siren': 0.55, 'sfx_spark': 0.5, 'sfx_tractor_beam': 0.6, 'sfx_car_horn': 0.7, 'sfx_ketchup_clog': 0.75, 'sfx_unplug': 0.7,
          'sfx_fever_end': 0.65, 'sfx_alvie_meow': 0.75,
@@ -891,7 +1036,7 @@ QUIET = {'sfx_siren': 0.55, 'sfx_spark': 0.5, 'sfx_tractor_beam': 0.6, 'sfx_car_
 def write(name, x, music=False):
     x = hp(x, 25 if music else 40)  # no rumble / DC offset
     x = fades(x, 0.0 if music else 0.002, 0.0 if music else 0.02)
-    x = norm(x, 0.8 if music else QUIET.get(name, 0.89))
+    x = norm(x, MUSIC_PEAK.get(name, 0.8) if music else QUIET.get(name, 0.89))
     pcm = (x * 32767).astype(np.int16)
     os.makedirs(OUT, exist_ok=True)
     for ext in ('wav', 'mp3'):
