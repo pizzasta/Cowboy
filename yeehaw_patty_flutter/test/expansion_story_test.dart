@@ -12,6 +12,7 @@ import 'package:yeehaw_patty/game/chapters.dart';
 import 'package:yeehaw_patty/game/game_data.dart';
 import 'package:yeehaw_patty/game/save_manager.dart';
 import 'package:yeehaw_patty/game/sound_manager.dart';
+import 'package:yeehaw_patty/game/targets.dart';
 import 'package:yeehaw_patty/game/voice_bank.dart';
 import 'package:yeehaw_patty/game/yeehaw_game.dart';
 
@@ -113,6 +114,47 @@ void main() {
       expect(most, lessThanOrEqualTo(1), reason: 'nobody talks over anybody');
     });
   }
+
+  testWidgets('a boss wave too busy for a quiet moment still has its whole '
+      'conversation before the boss arrives', (tester) async {
+    final g = await game(tester);
+    g.startChapter(Chapter.motel);
+    g.debugStartAtWave(13);
+    final heard = <String>[];
+    var bossAt = -1;
+    for (var t = 0.0; t < 150; t += 1 / 30) {
+      g.lives = 3;
+      if (g.state == GameState.gamble) g.answerSupersize(false);
+      // Never quiet during the regular part: the beat can only fall back.
+      if (g.wavePart == WavePart.regular && g.postcard == null) {
+        while (g.targets.where((x) => !x.dead).length < 6) {
+          g.debugPlace(TargetKind.classic, const Offset(200, 300));
+        }
+      } else {
+        g.debugClearTargets();
+      }
+      g.update(1 / 30);
+      final line = g.banter.current?.text;
+      if (line != null && (heard.isEmpty || heard.last != line)) {
+        heard.add(line);
+      }
+      if (g.state == GameState.boss) {
+        bossAt = heard.length;
+        break;
+      }
+    }
+    expect(bossAt, greaterThanOrEqualTo(0), reason: 'the boss came');
+    expect(
+      heard,
+      containsAll([
+        'Is the little one stuck in the pool floatie?',
+        "Leave him. He's thriving.",
+      ]),
+      reason: 'the conversation was heard before the boss',
+    );
+    expect(g.banter.idle, isTrue, reason: 'and it had finished');
+    await tester.pump(const Duration(seconds: 10));
+  });
 
   test('every extended-story line has its recorded voice', () {
     final missing = [

@@ -1887,6 +1887,7 @@ class YeehawGame extends FlameGame {
 
   /// The Final Pickle broke out of its tank (Wave 30, from its warning).
   bool _breached = false;
+  double _storyHold = 0; // boss warning held for a story exchange
 
   /// The chapter the last run ended in, for RETRY CHAPTER (null after a
   /// Night Shift run).
@@ -3925,6 +3926,7 @@ class YeehawGame extends FlameGame {
   void _beginWave(int n, {String? subtitle}) {
     final oldBackdrop = art.isLoaded ? _backdropFor(propField.location) : null;
     _breached = false; // a fresh tank every time Wave 30 starts
+    _storyHold = 0;
     wave = n;
     _syncMusic(); // Night Shift has its own tune
     data.recordWave(n);
@@ -4226,7 +4228,17 @@ class YeehawGame extends FlameGame {
         }
       case WavePart.bossWarning:
         _partTimer -= dt;
+        // The wave's story conversation (if it fell back to this quiet
+        // moment) finishes before the boss arrives. Never more than 12 s.
+        if (_partTimer <= 0 &&
+            _beatWave == wave &&
+            !banter.idle &&
+            _storyHold < 12) {
+          _storyHold += dt;
+          _partTimer = 0.05;
+        }
         if (_partTimer <= 0) {
+          _storyHold = 0;
           if (_customerWave) {
             _spawnCustomer();
             wavePart = WavePart.angryCustomer;

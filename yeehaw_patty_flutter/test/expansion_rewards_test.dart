@@ -123,6 +123,24 @@ void main() {
       expect(again.alienAccessory, AlienAccessory.nameTag);
     });
 
+    testWidgets('the death receipt never advertises a story weapon as '
+        'something to buy', (tester) async {
+      final g = await game(
+        tester,
+        prefs: {
+          'yp.greasyGold': 999999,
+          'yp.unlockedWeapons': [
+            for (final w in Weapon.values)
+              if (w.earnedBy == null) w.name,
+          ],
+        },
+      );
+      final goal = g.data.nextGoal() ?? '';
+      for (final w in Weapon.values.where((w) => w.earnedBy != null)) {
+        expect(goal, isNot(contains(w.title.toUpperCase())));
+      }
+    });
+
     testWidgets("beating a chapter's boss in play gives its achievement and "
         'outfit', (tester) async {
       final g = await game(tester);
@@ -190,6 +208,9 @@ void main() {
       expect(found(g), contains('award.unpaid_internship'));
       for (final (i, title) in ['VP', 'CFO', 'HR'].indexed) {
         for (var k = 0; k < 10; k++) {
+          // No new spawns meanwhile: a real formation arriving would start a
+          // new meeting (and rightly reset the tally).
+          g.spawnTimer = 999;
           g.update(1 / 20); // the trigger cools down
         }
         final t = g.debugPlace(TargetKind.classic, Offset(110.0 + i * 85, 520))
