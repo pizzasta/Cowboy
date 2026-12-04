@@ -3328,7 +3328,10 @@ class YeehawGame extends FlameGame {
     final bg = art[_backdropFor(loc)];
     final s = math.max(w / bg.width, h / bg.height);
     final bw = bg.width * s, bh = bg.height * s;
-    _bgRect = Rect.fromLTWH((w - bw) / 2, (h - bh) / 2, bw, bh);
+    // A phone crops the painting's sides; the After-Hours Ferris wheel
+    // sits at the far right, so that painting leans right to keep it.
+    final lean = _backdropFor(loc) == 'bg_fair_night' ? 0.7 : 0.5;
+    _bgRect = Rect.fromLTWH((w - bw) * lean, (h - bh) / 2, bw, bh);
     // Each location's road vanishes at its own spot in the painting.
     final custom = art.hasCustom(_backdropFor(loc));
     horizonY =

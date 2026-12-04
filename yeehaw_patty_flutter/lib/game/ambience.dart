@@ -313,21 +313,23 @@ class Ambience {
   /// Lights that glow over the dimming (still soft: never a flash).
   void renderLights(Canvas canvas, Rect bg, {bool reducedFlashing = false}) {
     if (location != Location.countyFair) return;
-    final center = afterHours ? _at(bg, 0.82, 0.2) : _at(bg, 0.82, 0.215);
-    final r = bg.width * (afterHours ? 0.24 : 0.235);
+    // The painted wheel: big and close at sunset, small and far after dark.
+    final center = afterHours ? _at(bg, 0.919, 0.317) : _at(bg, 0.817, 0.212);
+    final r = bg.width * (afterHours ? 0.079 : 0.237);
+    final dot = afterHours ? 0.0055 : 0.009;
     if (afterHours && quality >= 2) {
       // The rides light the midway after dark: a steady, warm wash.
       LightPool.glow(
         canvas,
-        _at(bg, 0.78, 0.47),
-        bg.width * 0.42,
+        _at(bg, 0.86, 0.37),
+        bg.width * 0.3,
         const Color(0xFFFF9EC8),
         0.1,
         squash: 0.4,
       );
       LightPool.glow(
         canvas,
-        _at(bg, 0.2, 0.46),
+        _at(bg, 0.25, 0.37),
         bg.width * 0.34,
         const Color(0xFF8AD8FF),
         0.07,
@@ -353,12 +355,12 @@ class Ambience {
       final alpha = (afterHours ? 0.5 : 0.28) * chase;
       canvas.drawCircle(
         p,
-        bg.width * 0.009,
+        bg.width * dot,
         Paint()..color = color.withValues(alpha: alpha * 0.5),
       );
       canvas.drawCircle(
         p,
-        bg.width * 0.0045,
+        bg.width * dot / 2,
         Paint()..color = color.withValues(alpha: alpha),
       );
     }
