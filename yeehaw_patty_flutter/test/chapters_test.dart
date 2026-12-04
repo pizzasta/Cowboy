@@ -8,8 +8,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yeehaw_patty/game/chapters.dart';
 import 'package:yeehaw_patty/game/game_data.dart';
-import 'package:yeehaw_patty/game/game_state.dart';
-import 'package:yeehaw_patty/game/interactive_props.dart';
 import 'package:yeehaw_patty/game/save_manager.dart';
 import 'package:yeehaw_patty/game/sound_manager.dart';
 import 'package:yeehaw_patty/game/yeehaw_game.dart';
