@@ -64,6 +64,7 @@ enum Sfx {
   kaChing('sfx_ka_ching'),
   wind('sfx_wind'),
   uiTap('sfx_ui_tap'),
+  clockIn('sfx_clock_in'), // PULL UP TO THE WINDOW: a guitar sting
   vending('sfx_vending'),
   ufo('sfx_ufo'),
   metalHit('sfx_metal_hit'),

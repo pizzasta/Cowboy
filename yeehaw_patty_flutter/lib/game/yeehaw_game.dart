@@ -19,6 +19,7 @@ export 'linda.dart';
 export 'shift_modifiers.dart';
 export 'ufo.dart';
 export 'game_state.dart';
+export 'key_art_layout.dart';
 
 import 'components/effects.dart';
 import 'components/game_text.dart';
@@ -34,6 +35,7 @@ import 'game_data.dart';
 import 'game_state.dart';
 import 'haptics.dart';
 import 'interactive_props.dart';
+import 'key_art_layout.dart';
 import 'linda.dart';
 import 'motion.dart';
 import 'shift_modifiers.dart';
@@ -2757,6 +2759,21 @@ class YeehawGame extends FlameGame {
     switch (demo) {
       case 'title':
         return;
+      // The title painting, a stage at a time: the opening (as on launch),
+      // the menu, PULL UP TO THE WINDOW into Wave 1, and Wave 1 itself.
+      case 'opening':
+        return;
+      case 'menu':
+        finishReveal();
+        return;
+      case 'pullup':
+        finishReveal();
+        Future<void>.delayed(const Duration(milliseconds: 1500), pullUp);
+        return;
+      case 'first_wave':
+        finishReveal();
+        startRun();
+        return;
       case 'wreck_gas':
       case 'wreck_fair':
         // Hits every prop in turn, to check how each one breaks.
@@ -3402,6 +3419,159 @@ class YeehawGame extends FlameGame {
     return pattyWidth * img.height / img.width;
   }
 
+  // ------------------------------------------------------------------
+  // The title painting (lib/ui/key_art_stage.dart paints it, under the
+  // playfield; the menu writes the title over it)
+  // ------------------------------------------------------------------
+
+  /// What the painting behind the game is doing.
+  final ValueNotifier<KeyArtMode> keyArt = ValueNotifier(KeyArtMode.menu);
+
+  /// Seconds into the opening (the menu's clock; the painting follows it).
+  final ValueNotifier<double> revealClock = ValueNotifier(0);
+
+  /// The whole window (the playfield is centred in it, full height). Null
+  /// until the app reports it: then the playfield is the window.
+  Size? windowSize;
+
+  /// The next time the menu appears, the opening plays first (each launch,
+  /// and after the pickle intro).
+  bool _revealPending = true;
+
+  /// The first wave fading in over the painting (1: fully in).
+  double _sceneFade = 1;
+
+  /// PULL UP TO THE WINDOW, under way: seconds until the shift starts.
+  double? _leaveMenuIn;
+  VoidCallback? _leaveMenuThen;
+
+  /// Seconds until Alvie notices what time it is.
+  double? _lateIn;
+
+  /// The menu shows the painting instead of the live scene.
+  bool get _paintingOnly =>
+      (state == GameState.title || state == GameState.intro) &&
+      art.hasCustom(KeyArt.name);
+
+  /// Where the painting is, in playfield coordinates (the menu's layout).
+  ArtPlacement get keyArtPlacement {
+    final win = windowSize ?? Size(size.x, size.y);
+    final p = KeyArt.place(win, topInset: safeArea.top);
+    return ArtPlacement(
+      p.origin - Offset((win.width - size.x) / 2, 0),
+      p.scale,
+    );
+  }
+
+  /// The painted Alvie, if any of him is on screen (then the animated one
+  /// stays off the menu, so there is only ever one Alvie).
+  Rect? get _paintedAlvie {
+    if (!_paintingOnly || !hasLayout) return null;
+    final r = keyArtPlacement.mapRect(KeyArt.alvie);
+    final win = windowSize ?? Size(size.x, size.y);
+    final left = -(win.width - size.x) / 2;
+    return r.overlaps(Rect.fromLTWH(left, 0, win.width, win.height)) ? r : null;
+  }
+
+  /// The opening is done (or was skipped with a tap): the menu is live.
+  void finishReveal() {
+    if (keyArt.value == KeyArtMode.reveal) keyArt.value = KeyArtMode.menu;
+  }
+
+  /// PULL UP TO THE WINDOW: a guitar sting, the menu fades, the camera
+  /// pushes in on the drive-thru, Wave 1 fades in, and Alvie checks the
+  /// clock.
+  void pullUp() {
+    if (!_leaveMenu(startRun)) return;
+    sound.play(Sfx.clockIn);
+    _lateIn = 1.1; // after the strum, as the shift starts
+  }
+
+  /// Leaves the menu for a shift through the painting (CHAPTERS and NIGHT
+  /// SHIFT too). Elsewhere, or mid-transition, [start] runs as before.
+  bool _leaveMenu(VoidCallback start) {
+    if (_leaveMenuIn != null) return false;
+    if (state != GameState.title || !art.hasCustom(KeyArt.name)) {
+      start();
+      return true;
+    }
+    for (final o in _modalOverlays) {
+      overlays.remove(o);
+    }
+    haptics.tap();
+    keyArt.value = KeyArtMode.enter;
+    _leaveMenuIn = 0.4; // the buttons fade first
+    _leaveMenuThen = start;
+    return true;
+  }
+
+  /// A shift from the menu's other doors, through the same transition.
+  void startChapterFromMenu(Chapter c) => _leaveMenu(() => startChapter(c));
+  void startNightShiftFromMenu() => _leaveMenu(startNightShift);
+
+  /// The animated Alvie fading in on the menu (0 to 1).
+  double _menuAlvieIn = 0;
+
+  /// Linda's shift-opening line, held while Alvie says his piece.
+  String? _lindaHeld;
+  double _lindaHoldT = 0;
+
+  void _updateKeyArt(double dt) {
+    dt = math.min(dt, 0.1);
+    _menuAlvieIn = state == GameState.title && keyArt.value == KeyArtMode.menu
+        ? math.min(1.0, _menuAlvieIn + dt / 0.5)
+        : 0;
+    if (_leaveMenuIn != null) {
+      _leaveMenuIn = _leaveMenuIn! - dt;
+      if (_leaveMenuIn! <= 0) {
+        final start = _leaveMenuThen;
+        _leaveMenuIn = null;
+        _leaveMenuThen = null;
+        start?.call();
+        if (_inRun) {
+          _sceneFade = 0;
+          if (_lateIn != null && linda.line != null) {
+            // Alvie gets the first word; Linda's opener waits for him.
+            _lindaHeld = linda.line;
+            linda
+              ..line = null
+              ..lineT = 0
+              ..modeT += 2.5; // and she lingers to say it
+          }
+        } else {
+          keyArt.value = KeyArtMode.backdrop;
+        }
+      }
+    }
+    if (_sceneFade < 1) {
+      _sceneFade = math.min(1.0, _sceneFade + dt / 0.9);
+      if (_sceneFade >= 1 && keyArt.value == KeyArtMode.enter) {
+        keyArt.value = KeyArtMode.backdrop;
+      }
+    }
+    if (_lateIn != null) {
+      _lateIn = _lateIn! - dt;
+      if (_lateIn! <= 0) {
+        _lateIn = null;
+        _lindaHoldT = 0;
+        if (_inRun) alvieSayLine("You're late.");
+      }
+    } else if (_lindaHeld != null) {
+      _lindaHoldT += dt;
+      if (!_inRun || !linda.visible || !linda.isCameo) {
+        _lindaHeld = null;
+      } else if (_lindaHoldT > 1.4 &&
+          _alvieLineT <= 0 &&
+          !voice.speaking &&
+          linda.line == null) {
+        linda
+          ..line = _lindaHeld
+          ..lineT = 3.2;
+        _lindaHeld = null;
+      }
+    }
+  }
+
   void updateSafeArea(EdgeInsets insets) {
     if (insets == safeArea) return;
     safeArea = insets;
@@ -3466,6 +3636,17 @@ class YeehawGame extends FlameGame {
     _bufferedShot = null;
     _bufferedTarget = null;
     if (next == GameState.title) _tellNews(); // back on the menu: catch up
+    // The painting: the opening on launch (and after the pickle intro),
+    // the menu, or resting behind everything else.
+    if (next == GameState.title) {
+      keyArt.value = _revealPending && art.hasCustom(KeyArt.name)
+          ? KeyArtMode.reveal
+          : KeyArtMode.menu;
+      _revealPending = false;
+    } else {
+      if (next == GameState.intro) _revealPending = true;
+      if (keyArt.value != KeyArtMode.enter) keyArt.value = KeyArtMode.backdrop;
+    }
 
     final keep = _stateOverlays[next] ?? const <String>[];
     for (final o in _allStateOverlays) {
@@ -4664,6 +4845,7 @@ class YeehawGame extends FlameGame {
     } else {
       _idleVisualTime = 0;
     }
+    _updateKeyArt(dt);
     if (showPerf) _trackPerf(dt);
     _adaptEffects(dt);
     dt = dt.clamp(0.0, 1 / 20) * _simSpeed;
@@ -11334,6 +11516,8 @@ class YeehawGame extends FlameGame {
   Rect get debugAlvieRect => _alvieRect;
 
   Rect get _alvieRect {
+    final painted = _paintedAlvie;
+    if (painted != null) return painted;
     final alvie = art['sidekick_alvie'];
     final aw = math.min(size.x * 0.26, 140.0);
     final ah = aw * alvie.height / alvie.width;
@@ -11344,6 +11528,7 @@ class YeehawGame extends FlameGame {
   bool get _canPetAlvie {
     if (state == GameState.title) {
       return overlays.isActive(ovTitle) &&
+          keyArt.value == KeyArtMode.menu &&
           ![..._modalOverlays, ovIntro].any(overlays.isActive);
     }
     return (_inAction || state == GameState.tutorial) &&
@@ -11789,9 +11974,51 @@ class YeehawGame extends FlameGame {
   Offset get _pauseCenter => Offset(size.x - safeArea.right - 36, _hudTop + 20);
 
   @override
+  /// The canvas is clear where nothing is drawn: the title painting shows
+  /// through it on the menu (lib/ui/key_art_stage.dart).
+  @override
+  Color backgroundColor() => const Color(0x00000000);
+
+  @override
   void render(Canvas canvas) {
     super.render(canvas);
     if (!art.isLoaded) return;
+    if (_paintingOnly) {
+      // The menu: the painting is the scene. Only the animated Alvie
+      // (when the painted one is out of view) and his pets are drawn.
+      // He strolls in once the opening is over (during it the camera
+      // passes the painted Alvie, and there is only ever one).
+      if (_paintedAlvie == null && _menuAlvieIn > 0) {
+        final fade = _menuAlvieIn < 1;
+        if (fade) {
+          canvas.saveLayer(
+            null,
+            Paint()..color = Color.fromRGBO(0, 0, 0, _menuAlvieIn),
+          );
+        }
+        _drawSidekicks(canvas, withPony: false);
+        if (fade) canvas.restore();
+      }
+      for (final p in popups) {
+        p.render(canvas);
+      }
+      _drawAlvieBubble(canvas);
+      return;
+    }
+    if (_sceneFade < 1) {
+      // Wave 1 fading in over the painting.
+      canvas.saveLayer(
+        null,
+        Paint()..color = Color.fromRGBO(0, 0, 0, _sceneFade.clamp(0.0, 1.0)),
+      );
+      _renderScene(canvas);
+      canvas.restore();
+      return;
+    }
+    _renderScene(canvas);
+  }
+
+  void _renderScene(Canvas canvas) {
     final w = size.x, h = size.y;
     final full = Rect.fromLTWH(0, 0, w, h);
 
@@ -12346,7 +12573,7 @@ class YeehawGame extends FlameGame {
     }
   }
 
-  void _drawSidekicks(Canvas canvas) {
+  void _drawSidekicks(Canvas canvas, {bool withPony = true}) {
     final w = size.x;
     final feet = size.y - safeArea.bottom - 4;
     // Alvie rocks in his chair, bottom-left.
@@ -12435,6 +12662,7 @@ class YeehawGame extends FlameGame {
     }
     if (data.alvieCrowned) _drawAlvieCrown(canvas, aw, ah);
     canvas.restore();
+    if (!withPony) return;
     // The pony waits patiently with the order, bottom-right.
     final pony = art['mount_pony'];
     final pw = math.min(w * 0.36, 200.0);

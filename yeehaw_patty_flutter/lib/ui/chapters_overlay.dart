@@ -82,7 +82,8 @@ class ChaptersOverlay extends StatelessWidget {
 
   void _start(Chapter c) {
     game.closeOverlay(YeehawGame.ovChapters);
-    game.startChapter(c);
+    // From the menu, through the painting; from a receipt, straight in.
+    game.startChapterFromMenu(c);
   }
 }
 

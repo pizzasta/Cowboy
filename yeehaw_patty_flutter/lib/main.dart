@@ -16,6 +16,7 @@ import 'ui/intercom_banner.dart';
 import 'ui/secret_menu_overlay.dart';
 import 'ui/shift_modifiers_overlay.dart';
 import 'ui/intro_overlay.dart';
+import 'ui/key_art_stage.dart';
 import 'ui/pause_overlay.dart';
 import 'ui/settings_overlay.dart';
 import 'ui/theme.dart';
@@ -85,6 +86,7 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     game.updateSafeArea(MediaQuery.paddingOf(context));
+    game.windowSize = MediaQuery.sizeOf(context);
     return PopScope(
       // Android Back during gameplay opens the Pause menu instead of closing the app.
       canPop: false,
@@ -98,13 +100,25 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
         // playfield as a phone, centered: full-width it stretched burgers to
         // 360 px and sent curly fries across 1,400 px in a second.
         body: LayoutBuilder(
-          builder: (context, box) => Center(
-            child: SizedBox(
-              width: math.min(box.maxWidth, box.maxHeight * maxPlayAspect),
-              height: box.maxHeight,
-              child: _playfield(),
-            ),
-          ),
+          builder: (context, box) {
+            final width = math.min(box.maxWidth, box.maxHeight * maxPlayAspect);
+            return Stack(
+              children: [
+                // The title painting, under the whole window: the menu sits
+                // on it, and beside a narrow playfield it rests, blurred.
+                Positioned.fill(
+                  child: KeyArtStage(game: game, playfieldWidth: width),
+                ),
+                Center(
+                  child: SizedBox(
+                    width: width,
+                    height: box.maxHeight,
+                    child: _playfield(),
+                  ),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
