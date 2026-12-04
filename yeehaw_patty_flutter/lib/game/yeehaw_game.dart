@@ -3517,6 +3517,9 @@ class YeehawGame extends FlameGame {
   double _lindaHoldT = 0;
 
   void _updateKeyArt(double dt) {
+    // A pause holds the opening where it is: Alvie's "You're late." and
+    // Linda's held opener wait for the shift to resume.
+    if (state == GameState.paused) return;
     dt = math.min(dt, 0.1);
     _menuAlvieIn = state == GameState.title && keyArt.value == KeyArtMode.menu
         ? math.min(1.0, _menuAlvieIn + dt / 0.5)

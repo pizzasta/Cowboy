@@ -319,6 +319,32 @@ void main() {
       await tester.pump(const Duration(seconds: 5));
     });
 
+    testWidgets('a pause right after pulling up keeps "You\'re late."', (
+      tester,
+    ) async {
+      final g = await _game(tester);
+      g.quitToMenu();
+      g.finishReveal();
+      g.pullUp();
+      for (var t = 0.0; t < 0.6; t += 1 / 30) {
+        g.update(1 / 30);
+      }
+      expect(g.state, GameState.playing);
+      g.pause();
+      for (var t = 0.0; t < 3; t += 1 / 30) {
+        g.update(1 / 30);
+      }
+      expect(g.alvieSays.value, isNot("You're late."), reason: 'held');
+      g.resume();
+      String? late;
+      for (var t = 0.0; t < 2; t += 1 / 30) {
+        g.update(1 / 30);
+        if (g.alvieSays.value == "You're late.") late = g.alvieSays.value;
+      }
+      expect(late, "You're late.");
+      await tester.pump(const Duration(seconds: 5));
+    });
+
     testWidgets('back on the menu: no opening again, just the painting', (
       tester,
     ) async {
