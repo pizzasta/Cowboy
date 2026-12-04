@@ -85,7 +85,8 @@ void main() {
       g.debugStartAtWave(8);
       speeds[d] = g.debugSpeed;
       gaps[d] = g.debugSpawnInterval;
-      for (var t = 0.0; t < 30 && widths[d] == null; t += 1 / 30) {
+      // Wave 8's mix is random: allow time for a plain burger to show up.
+      for (var t = 0.0; t < 90 && widths[d] == null; t += 1 / 30) {
         g.lives = 3;
         g.update(1 / 30);
         for (final x in g.targets) {
