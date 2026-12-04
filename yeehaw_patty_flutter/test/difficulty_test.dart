@@ -111,7 +111,7 @@ void main() {
       g.lives = g.maxLives - 1;
       for (var t = 0.0; t < 90 && g.wave == 3; t += 1 / 30) {
         g.targets.removeWhere((x) => !identical(x, g.boss));
-        g.boss?.kill(); // the fight is won
+        g.debugDefeatBoss(); // the fight is won
         if (g.state == GameState.gamble) g.answerSupersize(false);
         g.update(1 / 30);
       }
@@ -124,6 +124,39 @@ void main() {
       expect(g.hatsRefilled, d.bossRefill ? 1 : 0);
       expect(g.lostALife, isFalse);
     }
+    await tester.pump(const Duration(seconds: 1)); // the kill-cam's capture
+  });
+
+  testWidgets('a boss that walks into Patty gives no hat back', (tester) async {
+    final g = await game(tester);
+    g.debugStartAtWave(3);
+    for (var t = 0.0; t < 120 && g.wave == 3; t += 1 / 30) {
+      g.targets.removeWhere((x) => !identical(x, g.boss));
+      if (g.lives < 2) g.lives = 2; // survive the hit
+      if (g.state == GameState.gamble) g.answerSupersize(false);
+      g.update(1 / 30);
+    }
+    expect(g.wave, 4);
+    expect(g.hatsRefilled, 0);
+  });
+
+  testWidgets('Casual\'s extra hats also apply to a shift that starts with '
+      'the tutorial', (tester) async {
+    SharedPreferences.setMockInitialValues({'yp.hasSeenIntro': true});
+    late YeehawGame g;
+    await tester.runAsync(() async {
+      g = YeehawGame(data: await GameData.load());
+      final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
+      await g.art.load(g.images, manifest.listAssets());
+    });
+    g.data.difficulty = Difficulty.casual;
+    g.onGameResize(Vector2(390, 844));
+    g.startRun();
+    expect(g.state, GameState.tutorial);
+    g.debugFinishTutorial();
+    expect(g.state, GameState.playing);
+    expect(g.maxLives, Tuning.startingLives + 2);
+    expect(g.lives, g.maxLives);
   });
 
   testWidgets('late waves: one special event at a time, and a capped crowd', (

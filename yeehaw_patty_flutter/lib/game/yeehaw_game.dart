@@ -2550,6 +2550,9 @@ class YeehawGame extends FlameGame {
   /// Hats given back for winning boss fights this run (Casual and Classic).
   int hatsRefilled = 0;
 
+  /// This wave's boss was shot down (not just walked into Patty).
+  bool _bossBeaten = false;
+
   /// Settings > Difficulty, locked in when a run starts.
   Difficulty difficulty = Difficulty.classic;
   Difficulty get _diff => difficulty;
@@ -3444,6 +3447,7 @@ class YeehawGame extends FlameGame {
   void _resetRunState() {
     _pairIn = null;
     hatsRefilled = 0;
+    _bossBeaten = false;
     _lastEventAt = -100;
     roughPatch = 0;
     voice.reset();
@@ -4219,7 +4223,11 @@ class YeehawGame extends FlameGame {
     if (!shotASalad && wave >= Tuning.paperCrownWaves) {
       _unlockHat(Hat.paperCrown);
     }
+    // Only a fight actually won: a boss that walked into Patty took its hat.
+    final won = _customerWave || _bossBeaten;
+    _bossBeaten = false;
     if (_bossWave &&
+        won &&
         wave < finalWave &&
         _diff.bossRefill &&
         lives < maxLives &&
@@ -4382,6 +4390,8 @@ class YeehawGame extends FlameGame {
     tutorialText = null;
     tutorialStep = 0;
     data.markTutorialComplete();
+    // The first real shift gets its difficulty's hats like any other.
+    _applyModifiers(Set.of(data.activeModifiers));
     _enter(GameState.playing);
     _beginWave(1, subtitle: "YOU'RE READY, PARTNER.");
     // A brand-new player's real Wave 1 opens with Linda too.
@@ -9254,6 +9264,14 @@ class YeehawGame extends FlameGame {
     boss = t;
   }
 
+  @visibleForTesting
+  void debugDefeatBoss() {
+    final b = boss;
+    if (b == null || b.dead) return;
+    b.hp = 1;
+    _damageBoss(b, Offset(b.x, b.y));
+  }
+
   void _damageBoss(Target t, Offset p) {
     if (_secretBoss == 1 &&
         _cartelGuards.any((g) => !g.dead && targets.contains(g))) {
@@ -9298,6 +9316,7 @@ class YeehawGame extends FlameGame {
     _boardRattle = 1; // the wanted board rattles when a boss goes down
     sound.play(Sfx.bossDown);
     voice.shout(Sfx.pattyBossKill.file);
+    _bossBeaten = true;
     // KILL-CAM: freeze-frame-ish slow-mo and a punch-in on the final blow.
     _killCam = _killCamLength;
     // Grab the punch-in frame once the zoom has landed.
