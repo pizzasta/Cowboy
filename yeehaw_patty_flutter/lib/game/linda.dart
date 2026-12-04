@@ -222,6 +222,23 @@ class LindaEncounter {
     mutterIn = _range(8, 11);
   }
 
+  /// The extended story: she strolls into a corner for her line and stays
+  /// put while the conversation plays (no opener of her own).
+  void storyVisit(double screenWidth) {
+    if (!visible) {
+      _enter(screenWidth, random: false, fromLeft: _rng.nextBool());
+      x = dir > 0 ? screenWidth * 0.1 : screenWidth * 0.9;
+    }
+    isCameo = true;
+    speed = 0;
+    mode = LindaMode.chew;
+    modeT = 9;
+    accounting = false;
+    line = null;
+    lineT = 0;
+    mutterIn = 14;
+  }
+
   /// The UFO took her: gone until her next (shaken) visit.
   void abduct() {
     abducted = true;

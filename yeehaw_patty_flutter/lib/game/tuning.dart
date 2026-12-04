@@ -52,6 +52,13 @@ class Tuning {
     // (tool/art/declutter_backdrops.py), so less dimming keeps them bright.
     Location.gasStation => 0.05,
     Location.countyFair => 0.13,
+    // The extended story: bright places, a light touch ("nothing too dark").
+    Location.motel => 0.05,
+    Location.grocery => 0.08,
+    Location.area57 => 0.05,
+    Location.factory => 0.03,
+    Location.corporate => 0.08,
+    Location.mothership => 0.05,
   };
   static const double feverBackdropDim = 0.12;
 
@@ -127,6 +134,75 @@ class Tuning {
 
   /// Wave 7's Stampede: the second burger of a pair follows this late.
   static const double stampedeStagger = 0.6;
+
+  // ---- The extended story (Chapters 5-10): one idea per place ----
+  /// Each chapter starts a little easier than the one before ended (an
+  /// intensity reset at every new place) and tightens 0.05 s a wave.
+  /// Corporate gets a roomier line: its formations bring three at once.
+  /// The Mothership (Chapter 10) starts roomy again: five waves, not three.
+  static const chapterIntervals = [1.62, 1.6, 1.57, 1.55, 1.6, 1.66];
+  static const double chapterStep = 0.05;
+
+  /// Speed: each place starts at Wave 5 speed and climbs to Wave 7.
+  static const int chapterSpeedFromWave = 5;
+
+  /// Motel: share of lobbed burgers on pool floats, and how much slower
+  /// (floatier) they fly.
+  static const double floatieChance = 0.3;
+  static const double floatieFlight = 1.35;
+
+  /// A float takes two taps: the next burger waits this much longer.
+  static const double floatieRest = 1.4;
+
+  /// Grocery: share of burgers that come down the checkout lanes.
+  static const double laneChance = 0.6;
+
+  /// Area 57: share of road burgers that stop at the scanner, where on the
+  /// road, and for how long (a free shot, not a trick).
+  static const double scanChance = 0.55;
+  static const double scanAt = 0.42;
+  static const double scanHold = 0.9;
+
+  /// Factory: the assembly line sends burgers in batches of three, evenly
+  /// spaced down one lane, then a long gap (the next spawn waits this many
+  /// times longer), so it's about the same burgers a minute as a flat line.
+  static const int assemblyBatch = 3;
+  static const double assemblyGap = 0.55;
+  static const double assemblyRest = 2.2;
+
+  /// Corporate: now and then the board arrives in formation (three at once,
+  /// landing one after another), then a long gap (as above).
+  static const double formationChance = 0.2;
+  static const double formationRest = 2.8;
+
+  /// The formation's landings are this share of a flight apart (about
+  /// 0.9 s: time to tap one and find the next).
+  static const double formationStagger = 0.35;
+
+  /// Relish Scattergun: how far (fraction of screen width) the relish
+  /// reaches for a second burger.
+  static const relishRadius = 0.16;
+
+  /// Expansion bosses: HP by chapter (Chapters 5-10), before difficulty.
+  /// The Final Pickle is the biggest fight, by a little.
+  static const chapterBossHp = [16, 17, 18, 19, 20, 22];
+
+  /// The Mothership's five waves, as pace steps (interval and speed): it
+  /// eases off again on Wave 28, where zero gravity starts, so the new idea
+  /// never arrives at the chapter's top speed.
+  static const mothershipPace = [0, 1, 0, 1, 2];
+
+  /// Zero gravity (Waves 28-30): burgers sway side to side and bob, on a
+  /// slow, steady sine (predictable: aim where they're going). Sway is a
+  /// fraction of screen width at full size; the rate is radians a second.
+  static const double zeroGChance = 0.6;
+  static const double zeroGSway = 0.07;
+  static const double zeroGRate = 1.6;
+  static const double zeroGFloat = 0.025;
+
+  /// While a place's boss is up, how often its side order is the place's
+  /// idea (single burgers only: no batches or formations mid-fight).
+  static const double bossIdeaChance = 0.3;
 
   /// Spawn rate while an alien scene plays (fraction of normal): the story
   /// gets the stage, the line doesn't stop.
@@ -363,4 +439,13 @@ class Tuning {
 
   /// Seconds a "Meanwhile..." postcard stays up between places.
   static const double postcardTime = 3.2;
+
+  /// A chapter's opening postcard (the extended story): long enough to
+  /// read its caption. Tap to put it down early.
+  static const double storyCardTime = 4.4;
+
+  /// A story beat waits for a quiet moment: at most this many targets on
+  /// screen (a few more once the wave is half done, so it always plays).
+  static const int storyBeatQuiet = 2;
+  static const int storyBeatLate = 4;
 }

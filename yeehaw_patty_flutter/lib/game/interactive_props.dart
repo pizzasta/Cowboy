@@ -13,7 +13,15 @@ import 'motion.dart';
 enum Location {
   fastFoodRestaurant('THE DRIVE-THRU', 'bg_desert_sunset', 0.693, 0.266),
   gasStation('THE ABANDONED GAS STATION', 'bg_gas_station', 0.475, 0.18),
-  countyFair('THE COUNTY FAIR', 'bg_county_fair', 0.45, 0.5);
+  countyFair('THE COUNTY FAIR', 'bg_county_fair', 0.45, 0.5),
+  // The extended story (Chapters 5-9, Waves 11-25).
+  motel('THE ROADSIDE MOTEL', 'bg_motel', 0.44, 0.5),
+  grocery('THE GROCERY STORE', 'bg_grocery', 0.47, 0.5),
+  area57('AREA 57', 'bg_area57', 0.42, 0.5),
+  factory('THE BURGER FACTORY', 'bg_factory', 0.47, 0.5),
+  corporate('CORPORATE HEADQUARTERS', 'bg_corporate', 0.52, 0.5),
+  // The secret final chapter (Waves 26-30).
+  mothership('AREA 58: THE MOTHERSHIP', 'bg_mothership', 0.46, 0.5);
 
   const Location(this.title, this.backdrop, this.horizon, this.vanishX);
   final String title;
@@ -21,15 +29,27 @@ enum Location {
   final double horizon;
   final double vanishX;
 
+  /// The three places of the original campaign (and of Night Shift).
+  static const classic = [fastFoodRestaurant, gasStation, countyFair];
+
+  /// A place from the extended story.
+  bool get isExpansion => !classic.contains(this);
+
   /// Waves 1-3 the desert Drive-Thru, 4-6 the Gas Station, 7-9 the County
-  /// Fair, 10 back at the Drive-Thru for the showdown; Night Shift cycles
-  /// every 3 waves.
-  static Location forWave(int wave) {
+  /// Fair, 10 back at the Drive-Thru for the showdown. The story then moves
+  /// on three waves per place: 11-13 the Motel, 14-16 the Grocery Store,
+  /// 17-19 Area 57, 20-22 the Burger Factory, 23-25 Corporate, and then
+  /// (secretly) 26-30 the Mothership. Night Shift
+  /// (its own mode) cycles the original three every 3 waves.
+  static Location forWave(int wave, {bool night = false}) {
     if (wave <= 3) return fastFoodRestaurant;
     if (wave <= 6) return gasStation;
     if (wave <= 9) return countyFair;
     if (wave == 10) return fastFoodRestaurant;
-    return values[((wave - 11) ~/ 3) % values.length];
+    if (night) return classic[((wave - 11) ~/ 3) % classic.length];
+    if (wave > 25) return mothership; // the secret final chapter: 26-30
+    return const [motel, grocery, area57, factory, corporate][((wave - 11) ~/ 3)
+        .clamp(0, 4)];
   }
 }
 
@@ -193,6 +213,36 @@ class PropField {
       PropSpec(PropKind.barrel, 0.94, 0.4, 0.09, chance: 0.7),
       PropSpec(PropKind.barrel, 0.2, 0.78, 0.1, chance: 0.5),
     ],
+    // The extended story keeps its props to the edges too: the painted
+    // scenery already fills each place, so only a few breakables join it.
+    Location.motel: [
+      PropSpec(PropKind.sign, 0.9, 0.62, 0.16),
+      PropSpec(PropKind.barrel, 0.08, 0.72, 0.09, chance: 0.7),
+      PropSpec(PropKind.cactus, 0.93, 0.36, 0.09, chance: 0.6),
+    ],
+    Location.grocery: [
+      PropSpec(PropKind.sign, 0.1, 0.7, 0.16),
+      PropSpec(PropKind.barrel, 0.92, 0.74, 0.09, chance: 0.7),
+    ],
+    Location.area57: [
+      PropSpec(PropKind.sign, 0.9, 0.68, 0.16),
+      PropSpec(PropKind.barrel, 0.06, 0.6, 0.09),
+      PropSpec(PropKind.barrel, 0.14, 0.66, 0.09, chance: 0.7),
+      PropSpec(PropKind.tumbleweed, 0.35, 0.36, 0.08, chance: 0.5),
+    ],
+    Location.factory: [
+      PropSpec(PropKind.barrel, 0.9, 0.82, 0.1),
+      PropSpec(PropKind.barrel, 0.82, 0.86, 0.1, chance: 0.7),
+      PropSpec(PropKind.sign, 0.1, 0.82, 0.16, chance: 0.7),
+    ],
+    Location.corporate: [
+      PropSpec(PropKind.sign, 0.1, 0.72, 0.16),
+      PropSpec(PropKind.window, 0.9, 0.62, 0.16, chance: 0.6),
+    ],
+    Location.mothership: [
+      PropSpec(PropKind.barrel, 0.9, 0.84, 0.1, chance: 0.7),
+      PropSpec(PropKind.sign, 0.1, 0.8, 0.16, chance: 0.7),
+    ],
   };
 
   /// OSHA Nightmare stacks a few extra barrels by the road.
@@ -221,6 +271,42 @@ class PropField {
       'NO REFUNDS',
       'PIE CONTEST →',
       'FRIED EVERYTHING',
+    ],
+    Location.motel: [
+      'VACANCY (ALIENS)',
+      'NO LIFEGUARD',
+      'ICE MACHINE: ???',
+      'POOL CLOSED*',
+    ],
+    Location.grocery: [
+      'CLEANUP AISLE 5',
+      'NO REFUNDS',
+      'PICKLES ON SALE',
+      'ALL ORGANIC*',
+    ],
+    Location.area57: [
+      'NOTHING TO SEE',
+      'AUTHORIZED ONLY',
+      'NO PHOTOS',
+      'TOP SECRET',
+    ],
+    Location.factory: [
+      'HAIRNETS REQUIRED',
+      'DAYS SAFE: 0',
+      'TASTE NOTHING',
+      'NO PICKLE QUESTIONS',
+    ],
+    Location.corporate: [
+      'SYNERGY',
+      'NO REFUNDS',
+      'BOARDROOM →',
+      'WE ARE FAMILY*',
+    ],
+    Location.mothership: [
+      'DO NOT TAP THE GLASS',
+      'GRAVITY: OPTIONAL',
+      'CONTAINMENT →',
+      'NO PICKLES PAST HERE',
     ],
   };
 

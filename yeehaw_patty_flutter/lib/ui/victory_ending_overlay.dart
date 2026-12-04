@@ -99,6 +99,7 @@ class EndingScript {
       background: [Color(0xFF3A1A06), Color(0xFF070302)],
       cardMs: 2200,
     ),
+    // (Ending.corporate and Ending.mothership are TwistEndingOverlay's.)
   };
 }
 
@@ -262,10 +263,25 @@ class _VictoryEndingOverlayState extends State<VictoryEndingOverlay>
         KillCamShareButton(png: game.killCamPng.value!, width: 280),
         const SizedBox(height: 10),
       ],
-      NeonButton('KEEP BLASTING', onTap: game.keepBlasting, width: 280),
+      ...[
+        // The original endings are a milestone, not the end of the road.
+        NeonButton('CONTINUE THE STORY', onTap: game.continueStory, width: 280),
+        const SizedBox(height: 4),
+        Text(
+          'CHAPTER 5 · THE ROADSIDE MOTEL',
+          style: YP.body(12, color: YP.gold),
+        ),
+        const SizedBox(height: 10),
+        WoodButton(
+          'NIGHT SHIFT',
+          width: 280,
+          fontSize: 20,
+          onTap: game.keepBlasting,
+        ),
+      ],
       const SizedBox(height: 4),
       Text(
-        'WAVE 11+ · THE NEVER-ENDING SHIFT',
+        'WAVE 11+ · THE NEVER-ENDING SHIFT · 2X GOLD',
         style: YP.body(12, color: YP.gold),
       ),
       const SizedBox(height: 10),

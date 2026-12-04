@@ -146,6 +146,18 @@ class VoiceDirector {
     return _left;
   }
 
+  /// A cutscene line, now: whatever was playing stops first, so lines
+  /// never overlap. Returns how long it runs (0 if it has no recording).
+  double sayNow(Speaker speaker, String text) {
+    final takes = takesFor(speaker, text);
+    if (takes.isEmpty) {
+      stop();
+      return 0;
+    }
+    _play(takes.first, owner: key(speaker, text));
+    return _left;
+  }
+
   /// A shout with no bubble (Patty's "YEE-HAW."). Only into silence: it
   /// never talks over a line, a bubble or another shout.
   bool shout(String file) {

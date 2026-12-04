@@ -42,6 +42,8 @@ class GameArt {
     'weapon_ketchup_cannon',
     'weapon_mustard_repeater',
     'weapon_golden_spatula',
+    'weapon_relish_scattergun',
+    'weapon_secret_sauce_sprayer',
     'splat_ketchup',
     'splat_mustard',
     'splat_ranch_lens',
@@ -107,6 +109,23 @@ class GameArt {
     'story_gas_station',
     'story_fair_judging',
     'story_fair_ride',
+    // The extended story (Chapters 5-9): one painting per place, plus the
+    // Motel's postcard.
+    'bg_motel',
+    'bg_grocery',
+    'bg_area57',
+    'bg_factory',
+    'bg_corporate',
+    'story_motel_pool',
+    'story_grocery',
+    'story_area57',
+    'story_factory',
+    'story_corporate',
+    // Chapter 10 (secret): the Mothership, its breach, and its boss.
+    'bg_mothership',
+    'bg_mothership_breach',
+    'story_mothership',
+    'boss_final_pickle',
     // The After-Hours Special: the fair by night, glow-in-the-dark food.
     'bg_fair_night',
     'glow_burger',
@@ -216,6 +235,16 @@ class GameArt {
         name.startsWith('glow_') ||
         name.startsWith('amb_') ||
         name == 'bg_fair_night' ||
+        const {
+          'bg_motel',
+          'bg_grocery',
+          'bg_area57',
+          'bg_factory',
+          'bg_corporate',
+          'bg_mothership',
+          'bg_mothership_breach',
+          'boss_final_pickle',
+        }.contains(name) ||
         name == 'bg_county_fair') {
       _images.remove(name);
       return; // optional art has no placeholder

@@ -8,6 +8,7 @@ import 'game/game_data.dart';
 import 'game/motion.dart';
 import 'game/yeehaw_game.dart';
 import 'ui/badges_overlay.dart';
+import 'ui/chapters_overlay.dart';
 import 'ui/death_receipt_overlay.dart';
 import 'ui/drive_thru_gamble_overlay.dart';
 import 'ui/daily_special_overlay.dart';
@@ -20,6 +21,7 @@ import 'ui/settings_overlay.dart';
 import 'ui/theme.dart';
 import 'ui/title_overlay.dart';
 import 'ui/stats_overlay.dart';
+import 'ui/twist_ending_overlay.dart';
 import 'ui/victory_ending_overlay.dart';
 import 'ui/weapon_shop_overlay.dart';
 import 'ui/loading_screen.dart';
@@ -146,13 +148,18 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                       _MenuEntrance(child: BadgesOverlay(game: g)),
                   YeehawGame.ovSettings: (_, g) =>
                       _MenuEntrance(child: SettingsOverlay(game: g)),
-                  YeehawGame.ovVictory: (_, g) => VictoryEndingOverlay(game: g),
+                  YeehawGame.ovVictory: (_, g) =>
+                      TwistEndingOverlay.plays(g.ending)
+                      ? TwistEndingOverlay(game: g)
+                      : VictoryEndingOverlay(game: g),
                   YeehawGame.ovStats: (_, g) =>
                       _MenuEntrance(child: StatsOverlay(game: g)),
                   YeehawGame.ovDaily: (_, g) =>
                       _MenuEntrance(child: DailySpecialOverlay(game: g)),
                   YeehawGame.ovSecret: (_, g) =>
                       _MenuEntrance(child: SecretMenuOverlay(game: g)),
+                  YeehawGame.ovChapters: (_, g) =>
+                      _MenuEntrance(child: ChaptersOverlay(game: g)),
                   YeehawGame.ovShiftModifiers: (_, g) =>
                       _MenuEntrance(child: ShiftModifiersOverlay(game: g)),
                 },

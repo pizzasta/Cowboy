@@ -85,7 +85,8 @@ void main() {
       g.debugStartAtWave(8);
       speeds[d] = g.debugSpeed;
       gaps[d] = g.debugSpawnInterval;
-      for (var t = 0.0; t < 30 && widths[d] == null; t += 1 / 30) {
+      // Wave 8's mix is random: allow time for a plain burger to show up.
+      for (var t = 0.0; t < 90 && widths[d] == null; t += 1 / 30) {
         g.lives = 3;
         g.update(1 / 30);
         for (final x in g.targets) {
@@ -166,7 +167,14 @@ void main() {
     g.debugBot('human');
     var overlaps = 0, frames = 0, overCap = 0;
     final seen = <String>{};
-    for (var run = 0; run < 3; run++) {
+    // At least three runs; more (up to eight) until both kinds of event
+    // have shown up. A hazard comes about once a run, so three runs alone
+    // see none a few percent of the time.
+    for (
+      var run = 0;
+      run < 3 || (run < 8 && !seen.containsAll(['hazard', 'special']));
+      run++
+    ) {
       g.startRun();
       g.debugStartAtWave(4);
       for (var t = 0.0; t < 400 && g.wave <= 10; t += 1 / 30) {

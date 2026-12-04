@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'chapters.dart';
 import 'daily_special.dart';
 import 'employee_career.dart';
 import 'motion.dart';
@@ -86,6 +87,46 @@ enum Weapon {
     iconAsset: 'weapon_golden_spatula',
     fireRating: 3,
     messRating: 1,
+  ),
+
+  // Earned in the extended story, never sold.
+  relishScattergun(
+    title: 'Relish Scattergun',
+    tagline: 'Two for one. Every kill flings relish into the nearest burger and pops it too. Earned in Chapter 6.',
+    emoji: '🥒',
+    cost: 0,
+    cooldown: 0.16,
+    flashColor: Color(0xFF8CD448),
+    splat: SplatStyle.mustard,
+    splatScale: 0.8,
+    extraSplats: 1,
+    knockback: 0.05,
+    shake: 4,
+    soundRate: 0.9,
+    heatPerShot: 0.035,
+    iconAsset: 'weapon_relish_scattergun',
+    fireRating: 2,
+    messRating: 4,
+    earnedBy: Chapter.grocery,
+  ),
+  secretSauceSprayer(
+    title: 'Secret Sauce Sprayer',
+    tagline: 'The forgiving one. Generous aim, a quick trigger, and it hardly ever clogs. Earned in Chapter 8.',
+    emoji: '🧴',
+    cost: 0,
+    cooldown: 0.08,
+    flashColor: Color(0xFFFF9A4A),
+    splat: SplatStyle.ketchup,
+    splatScale: 0.7,
+    extraSplats: 1,
+    knockback: 0.04,
+    shake: 3,
+    soundRate: 1.15,
+    heatPerShot: 0.015,
+    iconAsset: 'weapon_secret_sauce_sprayer',
+    fireRating: 4,
+    messRating: 3,
+    earnedBy: Chapter.factory,
   );
 
   const Weapon({
@@ -105,6 +146,7 @@ enum Weapon {
     required this.iconAsset,
     required this.fireRating,
     required this.messRating,
+    this.earnedBy,
   });
 
   final String title;
@@ -126,6 +168,10 @@ enum Weapon {
   final int fireRating;
   final int messRating;
 
+  /// Story weapons: free, and unlocked by clearing this chapter (never
+  /// bought). Null for the shop's paid-in-gold weapons.
+  final Chapter? earnedBy;
+
   bool get canClog => heatPerShot > 0;
 
   /// Heavy shots trade firing speed for damage against bosses.
@@ -141,6 +187,8 @@ enum Weapon {
     Weapon.ketchupCannon => 4,
     Weapon.mustardRepeater => 14,
     Weapon.goldenSpatula => 10,
+    Weapon.relishScattergun => 6,
+    Weapon.secretSauceSprayer => 12,
   };
 }
 
@@ -260,7 +308,43 @@ enum Outfit {
     'Golden Hour Duster',
     'Catch the Golden Bun.',
     Color(0xFFFFE08A),
-  );
+  ),
+  // The extended story: one per new place, for clearing its chapter.
+  vacation(
+    'vacation',
+    'Questionable Vacation',
+    'Clear Chapter 5 (the Motel).',
+    Color(0xFF8FE0F0),
+  ),
+  groceryEmployee(
+    'grocer',
+    'Grocery Store Employee',
+    'Clear Chapter 6 (the Grocery Store).',
+    Color(0xFFFF9C8A),
+  ),
+  investigator(
+    'investigator',
+    'Classified Investigator',
+    'Clear Chapter 7 (Area 57).',
+    Color(0xFF9FB4A0),
+  ),
+  factoryWorker(
+    'factory',
+    'Factory Worker',
+    'Clear Chapter 8 (the Burger Factory).',
+    Color(0xFFFFC266),
+  ),
+  corporateExecutive(
+    'executive',
+    'Corporate Executive',
+    'Clear Chapter 9 (Corporate Headquarters).',
+    Color(0xFFA7B0D8),
+  ),
+  // Not listed anywhere until Chapter 10 is reached.
+  zeroGDeputy('zerog', 'Zero-G Deputy', 'Clear Chapter 10.', Color(0xFFC4ECFF));
+
+  /// Kept off every list until its chapter is reached (no spoilers).
+  bool get secret => this == zeroGDeputy;
 
   const Outfit(this.id, this.title, this.requirement, this.tint);
 
@@ -271,6 +355,56 @@ enum Outfit {
 
   /// Color treatment on Patty's sprite (null = none).
   final Color? tint;
+}
+
+/// Something for the three tiny aliens to wear, earned in the extended
+/// story (one per new place). Drawn over their unchanged sprites. Free.
+enum AlienAccessory {
+  none('none', 'Nothing', 'As they arrived.', null),
+  poolFloatie(
+    'floatie',
+    'Pool Floatie',
+    'Clear Chapter 5. The little one never took it off.',
+    Chapter.motel,
+  ),
+  nameTag(
+    'nametag',
+    'Name Tags',
+    'Clear Chapter 6. "HELLO MY NAME IS: ?"',
+    Chapter.grocery,
+  ),
+  shades(
+    'shades',
+    'Tiny Sunglasses',
+    'Clear Chapter 7. Classified.',
+    Chapter.area57,
+  ),
+  hardHat(
+    'hardhat',
+    'Hard Hats',
+    'Clear Chapter 8. Safety first. Eventually.',
+    Chapter.factory,
+  ),
+  necktie(
+    'necktie',
+    'Neckties',
+    'Clear Chapter 9. They have a seat on the board now.',
+    Chapter.corporate,
+  ),
+  fishbowl(
+    'fishbowl',
+    'Fishbowl Helmets',
+    'Clear Chapter 10. Pressurized. Mostly.',
+    Chapter.mothership,
+  );
+
+  const AlienAccessory(this.id, this.title, this.requirement, this.earnedBy);
+
+  /// Saved id. Never rename.
+  final String id;
+  final String title;
+  final String requirement;
+  final Chapter? earnedBy;
 }
 
 /// Absurd lifetime stats for the Employee of the Month wall.
@@ -412,8 +546,12 @@ class GameData extends ChangeNotifier {
       ...Weapon.values.where((w) => unlockedNames.contains(w.name)),
     };
     final equippedName = save.getString(_kEquipped);
+    final cleared = save.getStringList(SaveManager.kChaptersCleared);
     equipped = Weapon.values.firstWhere(
-      (w) => w.name == equippedName && unlocked.contains(w),
+      (w) =>
+          w.name == equippedName &&
+          (unlocked.contains(w) ||
+              (w.earnedBy != null && cleared.contains(w.earnedBy!.name))),
       orElse: () => Weapon.rustySixShooter,
     );
     final badgeNames = save.unlockedAchievements;
@@ -433,6 +571,15 @@ class GameData extends ChangeNotifier {
         .where((h) => h.name == hatName && unlockedHats.contains(h))
         .firstOrNull;
     highestWave = save.getInt(_kHighestWave);
+    chapterReached =
+        Chapter.byNumber(
+          save.getInt(SaveManager.kChapterReached, fallback: 1),
+        ) ??
+        Chapter.values.first;
+    final clearedNames = save.getStringList(SaveManager.kChaptersCleared);
+    chaptersCleared = Chapter.values
+        .where((c) => clearedNames.contains(c.name))
+        .toSet();
     runsCompleted = save.completedRuns;
     ratePromptDone = save.getBool(_kRatePrompt);
     catPetRewarded = save.getBool(_kCatPet);
@@ -706,6 +853,40 @@ class GameData extends ChangeNotifier {
   late int highestWave;
   late int runsCompleted;
 
+  /// The furthest story chapter reached: every chapter up to it can be
+  /// started (or replayed) from the chapter menu. Never goes back down.
+  late Chapter chapterReached;
+
+  /// Chapters whose last wave has been beaten (a check mark on the map).
+  late Set<Chapter> chaptersCleared;
+
+  List<Chapter> get unlockedChapters =>
+      Chapter.values.where((c) => c.index <= chapterReached.index).toList();
+
+  /// The extended story is open once the original ending has been seen.
+  bool get storyContinues => chapterReached.isExpansion;
+
+  /// Reaching a chapter's first wave unlocks it for good (a checkpoint).
+  /// Returns true the first time.
+  bool reachChapter(Chapter c) {
+    if (c.index <= chapterReached.index) return false;
+    chapterReached = c;
+    save.setInt(SaveManager.kChapterReached, c.number);
+    notifyListeners();
+    return true;
+  }
+
+  /// A chapter's last wave beaten. Returns true the first time.
+  bool clearChapter(Chapter c) {
+    if (!chaptersCleared.add(c)) return false;
+    save.setStringList(
+      SaveManager.kChaptersCleared,
+      chaptersCleared.map((x) => x.name),
+    );
+    notifyListeners();
+    return true;
+  }
+
   /// The first shift is deliberately small: burgers, one salad, a death
   /// receipt. Everything else (encounters, hazards, the speaker gamble,
   /// the Handbook, shift modifiers) arrives once they've laughed once.
@@ -752,6 +933,26 @@ class GameData extends ChangeNotifier {
     return true;
   }
 
+  static const _kAccessory = 'yp.alienAccessory';
+
+  bool accessoryEarned(AlienAccessory a) =>
+      a.earnedBy == null || chaptersCleared.contains(a.earnedBy);
+
+  /// What the tiny aliens are wearing (only ever an earned one).
+  AlienAccessory get alienAccessory {
+    final id = save.getString(_kAccessory);
+    return AlienAccessory.values.firstWhere(
+      (a) => a.id == id && accessoryEarned(a),
+      orElse: () => AlienAccessory.none,
+    );
+  }
+
+  void equipAccessory(AlienAccessory a) {
+    if (!accessoryEarned(a)) return;
+    save.setString(_kAccessory, a.id);
+    notifyListeners();
+  }
+
   void equipOutfit(Outfit outfit) {
     if (!unlockedOutfits.contains(outfit)) return;
     equippedOutfit = outfit;
@@ -773,6 +974,12 @@ class GameData extends ChangeNotifier {
       Outfit.lettuceTraitor => endingsSeen.contains('healthy'),
       Outfit.accountingAccomplice => found.contains('document.supplier_memo'),
       Outfit.goldenHour => found.contains('event.golden_bun_caught'),
+      Outfit.vacation => chaptersCleared.contains(Chapter.motel),
+      Outfit.groceryEmployee => chaptersCleared.contains(Chapter.grocery),
+      Outfit.investigator => chaptersCleared.contains(Chapter.area57),
+      Outfit.factoryWorker => chaptersCleared.contains(Chapter.factory),
+      Outfit.corporateExecutive => chaptersCleared.contains(Chapter.corporate),
+      Outfit.zeroGDeputy => chaptersCleared.contains(Chapter.mothership),
     };
   }
 
@@ -906,7 +1113,8 @@ class GameData extends ChangeNotifier {
     final burgers = stat(Stat.burgersBlasted);
     final goals = <(double, String)>[];
     for (final w in Weapon.values) {
-      if (unlocked.contains(w)) continue;
+      // Story weapons are earned by clearing a chapter, never bought.
+      if (w.earnedBy != null || isUnlocked(w)) continue;
       if (greasyGold >= w.cost) {
         return '${w.title.toUpperCase()}: AFFORDABLE NOW';
       }
@@ -976,11 +1184,15 @@ class GameData extends ChangeNotifier {
     return isNew;
   }
 
-  bool isUnlocked(Weapon weapon) => unlocked.contains(weapon);
+  bool isUnlocked(Weapon weapon) =>
+      unlocked.contains(weapon) ||
+      (weapon.earnedBy != null && chaptersCleared.contains(weapon.earnedBy));
   bool canAfford(Weapon weapon) => greasyGold >= weapon.cost;
 
   /// Buys (if needed) and equips. Returns false if the player is broke.
   bool purchase(Weapon weapon) {
+    // Story weapons are earned, never sold.
+    if (weapon.earnedBy != null && !isUnlocked(weapon)) return false;
     if (!isUnlocked(weapon)) {
       if (!canAfford(weapon)) return false;
       greasyGold -= weapon.cost;

@@ -36,8 +36,9 @@ void main() {
     }
   });
 
-  test('each location has rare sights, and each is reported once', () {
-    for (final where in Location.values) {
+  test('each original location has rare sights, and each is reported once', () {
+    // (The extended story's places tell their story with chapter scenes.)
+    for (final where in Location.classic) {
       expect(Sight.values.where((s) => s.location == where), isNotEmpty);
     }
     final seen = <Sight>[];

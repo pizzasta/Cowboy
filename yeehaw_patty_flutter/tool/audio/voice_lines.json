@@ -806,6 +806,316 @@
  },
  {
   "speaker": "patty",
+  "text": "Linda? Is that a pool party?",
+  "kind": "story"
+ },
+ {
+  "speaker": "linda",
+  "text": "I HAVE A RESERVATION.",
+  "kind": "story"
+ },
+ {
+  "speaker": "alvie",
+  "text": "I've seen better accommodations behind a dumpster.",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
+  "text": "Linda, how'd you get out of that UFO?",
+  "kind": "story"
+ },
+ {
+  "speaker": "linda",
+  "text": "THEY DROPPED ME OFF.",
+  "kind": "story"
+ },
+ {
+  "speaker": "alvie",
+  "text": "Like a taxi. With tentacles.",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
+  "text": "Is the little one stuck in the pool floatie?",
+  "kind": "story"
+ },
+ {
+  "speaker": "alvie",
+  "text": "Leave him. He's thriving.",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
+  "text": "Linda. There is a burger outbreak.",
+  "kind": "story"
+ },
+ {
+  "speaker": "linda",
+  "text": "I NEEDED EGGS.",
+  "kind": "story"
+ },
+ {
+  "speaker": "alvie",
+  "text": "Attention shoppers. Management has given up.",
+  "kind": "story"
+ },
+ {
+  "speaker": "alvie",
+  "text": "I'm the store manager now. Nobody stopped me.",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
+  "text": "Nobody could FIND you.",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
+  "text": "One of them is riding the checkout belt.",
+  "kind": "story"
+ },
+ {
+  "speaker": "alvie",
+  "text": "And the little one is in the claw machine. Again.",
+  "kind": "story"
+ },
+ {
+  "speaker": "linda",
+  "text": "HE'S ON BREAK.",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
+  "text": "The aliens were investigating the burgers too?",
+  "kind": "story"
+ },
+ {
+  "speaker": "linda",
+  "text": "I'LL BE RIGHT BACK.",
+  "kind": "story"
+ },
+ {
+  "speaker": "alvie",
+  "text": "Of course Linda has government clearance.",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
+  "text": "Is that an employee badge?",
+  "kind": "story"
+ },
+ {
+  "speaker": "linda",
+  "text": "NO FURTHER QUESTIONS.",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
+  "text": "Nobody is going to explain that?",
+  "kind": "story"
+ },
+ {
+  "speaker": "alvie",
+  "text": "The small one tried the scanner. It scanned him back.",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
+  "text": "Is he okay?",
+  "kind": "story"
+ },
+ {
+  "speaker": "alvie",
+  "text": "He is classified now.",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
+  "text": "So THIS is where the burgers come from.",
+  "kind": "story"
+ },
+ {
+  "speaker": "alvie",
+  "text": "This explains the employee turnover.",
+  "kind": "story"
+ },
+ {
+  "speaker": "linda",
+  "text": "THE PAPERWORK SAYS PICKLES.",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
+  "text": "The pickles?! It was always the pickles!",
+  "kind": "story"
+ },
+ {
+  "speaker": "alvie",
+  "text": "My raise was denied again. Signed: 'L.'",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
+  "text": "Lots of people start with L.",
+  "kind": "story"
+ },
+ {
+  "speaker": "alvie",
+  "text": "Name one.",
+  "kind": "story"
+ },
+ {
+  "speaker": "alvie",
+  "text": "Funny story. I worked for Corporate all along.",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
+  "text": "You WHAT?",
+  "kind": "story"
+ },
+ {
+  "speaker": "alvie",
+  "text": "I've reviewed my compensation. We need to talk.",
+  "kind": "story"
+ },
+ {
+  "speaker": "linda",
+  "text": "I BROUGHT THE EVIDENCE.",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
+  "text": "Linda, that is a receipt.",
+  "kind": "story"
+ },
+ {
+  "speaker": "linda",
+  "text": "THEY FORGOT THE RANCH.",
+  "kind": "story"
+ },
+ {
+  "speaker": "alvie",
+  "text": "The aliens are in the board meeting. They are winning.",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
+  "text": "Corporate. You wanted a word?",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
+  "text": "Is the building... flying?",
+  "kind": "story"
+ },
+ {
+  "speaker": "alvie",
+  "text": "I want hazard pay. Backdated.",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
+  "text": "That tank is full of PICKLES.",
+  "kind": "story"
+ },
+ {
+  "speaker": "linda",
+  "text": "DON'T TOUCH THE TANKS.",
+  "kind": "story"
+ },
+ {
+  "speaker": "alvie",
+  "text": "She said it calmly. That's worse.",
+  "kind": "story"
+ },
+ {
+  "speaker": "alvie",
+  "text": "Gravity's off. Aim where they're going.",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
+  "text": "My hat is floating away!",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
+  "text": "Every screen in here is watching a pickle.",
+  "kind": "story"
+ },
+ {
+  "speaker": "linda",
+  "text": "FOR YEARS.",
+  "kind": "story"
+ },
+ {
+  "speaker": "alvie",
+  "text": "Watching? Or farming?",
+  "kind": "story"
+ },
+ {
+  "speaker": "linda",
+  "text": "WHATEVER YOU DO, DON'T BREAK THE BIG TANK.",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
+  "text": "Define 'big.'",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
+  "text": "Linda...?",
+  "kind": "story"
+ },
+ {
+  "speaker": "linda",
+  "text": "YOU'RE ALL GETTING WRITTEN UP.",
+  "kind": "story"
+ },
+ {
+  "speaker": "alvie",
+  "text": "I KNEW accounting was corrupt.",
+  "kind": "story"
+ },
+ {
+  "speaker": "linda",
+  "text": "I WAS CONTAINING IT.",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
+  "text": "Containing WHAT?",
+  "kind": "story"
+ },
+ {
+  "speaker": "linda",
+  "text": "THE PICKLES. YOU KEPT BREAKING MY TANKS.",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
+  "text": "And the UFO?",
+  "kind": "story"
+ },
+ {
+  "speaker": "linda",
+  "text": "IT WAS MY RIDE.",
+  "kind": "story"
+ },
+ {
+  "speaker": "alvie",
+  "text": "So we've been making it worse? Fantastic.",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
+  "text": "You've got to be kidding me.",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
   "text": "Order up. Justice, extra crispy.",
   "kind": "story"
  },
@@ -857,6 +1167,26 @@
  {
   "speaker": "alvie",
   "text": "Oh no. She liked it.",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
+  "text": "Order up. Corporate, well done.",
+  "kind": "story"
+ },
+ {
+  "speaker": "alvie",
+  "text": "Now. About my unpaid wages.",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
+  "text": "That was the last pickle.",
+  "kind": "story"
+ },
+ {
+  "speaker": "alvie",
+  "text": "Was it, though?",
   "kind": "story"
  },
  {

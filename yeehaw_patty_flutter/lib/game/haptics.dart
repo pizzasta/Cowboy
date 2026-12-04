@@ -36,6 +36,10 @@ class Haptics {
         HapticFeedback.lightImpact();
       case Weapon.goldenSpatula:
         HapticFeedback.mediumImpact();
+      case Weapon.relishScattergun:
+        HapticFeedback.mediumImpact();
+      case Weapon.secretSauceSprayer:
+        HapticFeedback.selectionClick();
     }
   }
 

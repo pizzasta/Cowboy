@@ -187,6 +187,33 @@ class _TitleOverlayState extends State<TitleOverlay> {
                         'PULL UP TO\nTHE WINDOW',
                         onTap: game.startRun,
                       ),
+                      // Chapter checkpoints and Night Shift, once earned.
+                      if (data.chapterReached.number > 1 ||
+                          data.hasUnlockedNightShift) ...[
+                        const SizedBox(height: 10),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            if (data.chapterReached.number > 1)
+                              WoodButton(
+                                'CHAPTERS',
+                                width: 128,
+                                onTap: () =>
+                                    game.openOverlay(YeehawGame.ovChapters),
+                              ),
+                            if (data.chapterReached.number > 1 &&
+                                data.hasUnlockedNightShift)
+                              const SizedBox(width: 10),
+                            if (data.hasUnlockedNightShift)
+                              WoodButton(
+                                'NIGHT SHIFT',
+                                width: 128,
+                                fontSize: 16,
+                                onTap: game.startNightShift,
+                              ),
+                          ],
+                        ),
+                      ],
                       // Shift modifiers arrive after the first shift.
                       if (game.data.firstShiftDone) ...[
                         const SizedBox(height: 8),

@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'chapters.dart';
+
 /// The one place that touches SharedPreferences. 100% offline, on-device only.
 ///
 /// Non-destructive by design:
@@ -23,7 +25,7 @@ class SaveManager {
   final SharedPreferences prefs;
 
   /// Bump when a migration step is added below.
-  static const int currentVersion = 2;
+  static const int currentVersion = 3;
 
   // ---- Keys that already shipped (never rename these) ----
   static const kHighScore = 'yp.highScore';
@@ -63,6 +65,10 @@ class SaveManager {
   static const kModifierScores = 'yp.modifierHighScores';
   static const kActiveModifiers = 'yp.activeModifiers';
   static const kDifficulty = 'yp.difficulty';
+
+  /// Story chapters: the furthest one reached (1-9) and the ones finished.
+  static const kChapterReached = 'yp.chapterReached';
+  static const kChaptersCleared = 'yp.chaptersCleared';
 
   /// Settings survive a progress reset.
   static const settingsKeys = {
@@ -317,6 +323,27 @@ class SaveManager {
         recordShiftScore('day', best);
       }
       v = 2;
+    }
+    if (v < 3) {
+      // v3: story chapters. Nobody loses ground: the furthest original wave
+      // becomes the chapter they can resume from, and anyone who has beaten
+      // Wave 10 can go straight on to Chapter 5 (the Motel). Night Shift
+      // waves (11+) never count, they're a separate mode.
+      if (!prefs.containsKey(kChapterReached)) {
+        final beat = hasUnlockedNightShift;
+        final reached = Chapter.migrated(
+          highestWave: getInt(kHighestWave),
+          beatOriginal: beat,
+        );
+        setInt(kChapterReached, reached.number);
+        if (beat) {
+          setStringList(kChaptersCleared, [
+            for (final c in Chapter.values)
+              if (!c.isExpansion) c.name,
+          ]);
+        }
+      }
+      v = 3;
     }
     setInt(kVersion, v);
   }
