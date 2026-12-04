@@ -1113,7 +1113,8 @@ class GameData extends ChangeNotifier {
     final burgers = stat(Stat.burgersBlasted);
     final goals = <(double, String)>[];
     for (final w in Weapon.values) {
-      if (unlocked.contains(w)) continue;
+      // Story weapons are earned by clearing a chapter, never bought.
+      if (w.earnedBy != null || isUnlocked(w)) continue;
       if (greasyGold >= w.cost) {
         return '${w.title.toUpperCase()}: AFFORDABLE NOW';
       }
