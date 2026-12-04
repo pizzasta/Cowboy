@@ -16,6 +16,8 @@
 
 import 'dart:math' as math;
 
+import 'story_director.dart';
+
 import 'tiny_aliens.dart';
 
 enum AlienSceneKind { gasPump, judging, glowParty, curtainCall }
@@ -113,6 +115,20 @@ class AlienScene {
 
   double t = 0;
   bool done = false;
+
+  /// Where the scene is, for the Story Director: the walk-on builds, the
+  /// joke itself is the payoff (hats are safe while it plays), and
+  /// everyone wandering off is the resolve.
+  StoryStage get stage {
+    if (lindaLeaves) return StoryStage.resolve;
+    final len = switch (kind) {
+      AlienSceneKind.gasPump => gasPumpLength,
+      AlienSceneKind.judging => judgingLength,
+      AlienSceneKind.glowParty => glowPartyLength,
+      AlienSceneKind.curtainCall => 14.0,
+    };
+    return t < len * 0.3 ? StoryStage.buildup : StoryStage.payoff;
+  }
 
   // --- The gas pump --------------------------------------------------------
 

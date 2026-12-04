@@ -51,7 +51,7 @@ class Tuning {
     // The paintings themselves are quieter in the play area now
     // (tool/art/declutter_backdrops.py), so less dimming keeps them bright.
     Location.gasStation => 0.05,
-    Location.countyFair => 0.13,
+    Location.countyFair => 0.06, // open grass and a dirt path now
     // The extended story: bright places, a light touch ("nothing too dark").
     Location.motel => 0.05,
     Location.grocery => 0.08,
@@ -70,7 +70,10 @@ class Tuning {
 
   /// Wave 1 runs on for up to this long past its usual end while the
   /// story's abduction is owed or playing.
-  static const double storyUfoHold = 30;
+  static const double storyUfoHold = 40;
+
+  /// Hats stay safe this long after a story punchline (the Story Director).
+  static const double storyGrace = 1.5;
 
   /// The story's UFO waits for no more than this many burgers on the road,
   /// for up to [storyUfoQuietWait] seconds.

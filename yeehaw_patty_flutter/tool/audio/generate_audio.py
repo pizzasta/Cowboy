@@ -498,6 +498,17 @@ def strum(notes, d, spread=0.018, decay=0.996, bright=0.55, seed=0, down=True):
     return mix(*[(i * spread, pluck(midi(n), d, decay, bright, seed=seed + i) * 0.5) for i, n in enumerate(order)])
 
 
+def sfx_clock_in():
+    """PULL UP TO THE WINDOW: a lazy E-minor strum, a twangy low run, and
+    the open E ringing out. Another shift."""
+    em = strum([40, 47, 52, 55, 59, 64], 1.4, spread=0.026, decay=0.997, bright=0.6, seed=7)
+    run = mix(*[(i * 0.085, pluck(midi(n), 0.55, 0.993, 0.75, seed=30 + i) * 0.55)
+                for i, n in enumerate([40, 43, 45, 46, 47])])
+    e = strum([40, 47, 52, 56, 59, 64], 1.3, spread=0.012, decay=0.997, bright=0.5, seed=50, down=False)
+    x = reverb(mix((0, em), (0.48, run), (0.95, e * 0.85)), 0.28, 1.4)[:int(SR * 2.6)]
+    return fades(x, 0.002, 0.6)
+
+
 def sfx_wave_clear():
     gtr = mix((0, strum([40, 47, 52, 56, 59, 64], 1.4, 0.015, seed=3)),
               (0.25, strum([45, 52, 57, 61, 64], 1.3, 0.012, seed=9)))

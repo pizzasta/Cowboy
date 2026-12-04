@@ -12,3 +12,6 @@ Run on the actual release candidate; checkboxes are not claims of completed test
 - [ ] Verify daily rewards cannot be claimed twice and unlocked outfits remain equipped.
 - [ ] Verify store listing, privacy policy URL and neutral review prompt.
 - [ ] Confirm latest Android, iOS and web builds before merging.
+- [ ] Opening: desert fades in, portrait and title reveal in 3–5 s, a tap skips it; Reduced Motion keeps only the fades.
+- [ ] Main menu: key art uncropped where it matters (portrait ring, Patty) on small and large phones, tablets and desktop; no stretching; notch clear.
+- [ ] Pull Up to the Window: guitar sting, menu fades, push-in to the drive-thru, Wave 1 fades in, Alvie says "You're late." once.

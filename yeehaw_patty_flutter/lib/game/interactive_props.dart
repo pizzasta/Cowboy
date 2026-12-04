@@ -13,7 +13,7 @@ import 'motion.dart';
 enum Location {
   fastFoodRestaurant('THE DRIVE-THRU', 'bg_desert_sunset', 0.693, 0.266),
   gasStation('THE ABANDONED GAS STATION', 'bg_gas_station', 0.475, 0.18),
-  countyFair('THE COUNTY FAIR', 'bg_county_fair', 0.45, 0.5),
+  countyFair('THE COUNTY FAIR', 'bg_county_fair', 0.41, 0.51),
   // The extended story (Chapters 5-9, Waves 11-25).
   motel('THE ROADSIDE MOTEL', 'bg_motel', 0.44, 0.5),
   grocery('THE GROCERY STORE', 'bg_grocery', 0.47, 0.5),
