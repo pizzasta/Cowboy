@@ -503,18 +503,31 @@ class YeehawGame extends FlameGame {
   static const aliensEntry = 'story.aliens';
 
   /// The story's first chapter (the UFO takes Linda at the Drive-Thru) is
-  /// a sure thing the first time, from the second shift on: after that it's
-  /// back to a rare surprise.
+  /// a sure thing in the player's first Wave 1, the very first shift
+  /// included, and stays due until it has been seen (a shift lost before
+  /// the saucer came owes it to the next one). Wave 1 waits for it (see
+  /// [_storyUfoHolds]). After that it's back to a rare surprise.
   ///
   /// "Rare" used to mean never in practice: the rare-event timer starts at
   /// 150 s or more, and the Drive-Thru is over before then. So once the
   /// story has been told, each later shift rolls once (on the scenery
   /// stream, not the gameplay one) for an encore: about one shift in six.
+  /// Nothing in the difficulty settings or the event pacing touches either.
   bool get _storyUfoDue =>
       (!aliensKnown || _lindaUfoEncore) &&
-      !_firstShift &&
-      data.runsCompleted >= 1 &&
+      _ufoDemo == null && // the scripted QA scene runs its own saucer
       art.hasCustom('encounter_ufo');
+
+  /// Wave 1 doesn't end while the story's abduction is still owed or still
+  /// playing (the saucer, the tractor beam, the parade), up to
+  /// [Tuning.storyUfoHold] seconds past the usual length.
+  bool get _storyUfoHolds =>
+      _lindaUfoWave &&
+      ((_storyUfoDue && !_lindaUfoThisRun) || lindaShow) &&
+      waveClock < Tuning.waveLength + Tuning.storyUfoHold;
+
+  /// Time the story's countdown has spent waiting for a quiet road.
+  double _storyUfoWaited = 0;
   double? _storyUfoIn;
 
   /// This shift gets the abduction again (see [_storyUfoDue]).
@@ -1279,7 +1292,10 @@ class YeehawGame extends FlameGame {
   /// tutorial or endings (her timer holds there).
   bool get _lindaAllowed =>
       _inAction &&
-      (!_firstShift || (linda.visible && linda.isCameo)) &&
+      (!_firstShift ||
+          (linda.visible && linda.isCameo) ||
+          // Run one gets Linda back for the story's abduction.
+          (_storyUfoDue && _lindaUfoWave && !_lindaUfoThisRun)) &&
       gameOverCountdown == null &&
       state != GameState.tutorial;
 
@@ -2532,6 +2548,11 @@ class YeehawGame extends FlameGame {
 
   // Burger mechanics
   final List<Target> _spawnQueue = []; // targets born mid-update (mini sliders)
+
+  /// [_moveTargets] is walking [targets]: anything born now (a tutorial
+  /// burger's do-over) waits in [_spawnQueue].
+  bool _movingTargets = false;
+  void _addTarget(Target t) => (_movingTargets ? _spawnQueue : targets).add(t);
   final Set<int> _stampedesThatHit = {};
   int _nextGroup = 1;
 
@@ -3442,6 +3463,7 @@ class YeehawGame extends FlameGame {
     _scenesThisRun.clear();
     _lindaTakenThisRun = false;
     _storyUfoIn = null;
+    _storyUfoWaited = 0;
     // Rolled on the scenery stream so the gameplay stream is untouched.
     _lindaUfoEncore = aliensKnown && rand(0, 1) < Tuning.lindaUfoEncoreChance;
     _outroEnding = null;
@@ -3982,6 +4004,7 @@ class YeehawGame extends FlameGame {
         // into a fight.
         if (waveClock >= Tuning.waveLength &&
             !machineActive &&
+            !_storyUfoHolds &&
             !(_bossWave && alienScene != null)) {
           if (!_bossWave) {
             _waveCleared();
@@ -4272,7 +4295,7 @@ class YeehawGame extends FlameGame {
         t.x = vanishX;
         t.y = horizonY;
         t.scale = t.minScale;
-        targets.add(t);
+        _addTarget(t);
         _tutorialTarget = t;
       case 2:
         tutorialText =
@@ -4290,7 +4313,7 @@ class YeehawGame extends FlameGame {
               ..frequency = 2;
         t.x = -t.baseWidth;
         t.y = t.baseY;
-        targets.add(t);
+        _addTarget(t);
         _tutorialTarget = t;
       case 3:
         tutorialText = data.noShakeMode
@@ -5003,7 +5026,7 @@ class YeehawGame extends FlameGame {
     // other alien scenes get a thinner line too.
     spawnTimer -=
         dt *
-        (lindaShow
+        (lindaShow || _storyUfoIn != null
             ? Tuning.lindaShowSpawn
             : (alienScene != null ? Tuning.sceneSpawn : 1));
     if (spawnTimer > 0) return;
@@ -5429,6 +5452,7 @@ class YeehawGame extends FlameGame {
 
   void _moveTargets(double dt) {
     final w = size.x;
+    _movingTargets = true;
     for (final t in targets) {
       if (t.dead) {
         t.updateDeath(dt);
@@ -5608,6 +5632,7 @@ class YeehawGame extends FlameGame {
         t.swirlY *= k;
       }
     }
+    _movingTargets = false;
     targets.removeWhere((t) => t.finished); // off-screen / finished cleanup
     if (_spawnQueue.isNotEmpty) {
       targets.addAll(_spawnQueue);
@@ -7743,14 +7768,24 @@ class YeehawGame extends FlameGame {
         _rareKind == 0 &&
         !_vendingShowing &&
         !_hazardActive &&
+        !_specialOnScreen &&
         !isFever &&
         // Somewhere the saucer can reach her, not on her way out.
         linda.x > size.x * 0.12 &&
         linda.x < size.x * 0.88;
     if (!calm) return;
+    // A quiet road (spawning is already eased): wait for the last few
+    // burgers to clear, but never so long that the story is missed.
+    final busy = targets.where((t) => !t.dead && t.kind.isBurger).length;
+    _storyUfoWaited += dt;
+    if (busy > Tuning.storyUfoQuietBurgers &&
+        _storyUfoWaited < Tuning.storyUfoQuietWait) {
+      return;
+    }
     _storyUfoIn = due - dt;
     if (_storyUfoIn! > 0) return;
     _storyUfoIn = null;
+    _storyUfoWaited = 0;
     linda.isCameo = false; // the story beats the walk-by
     if (_startUfo(lindaOnly: true)) _rareKind = 1;
   }
@@ -7768,7 +7803,6 @@ class YeehawGame extends FlameGame {
   /// crowded out by a vending machine or a rare sight).
   bool get _scenePending {
     if (!aliensKnown ||
-        _firstShift ||
         wave > finalWave ||
         wavePart != WavePart.regular ||
         waveClock > Tuning.sceneLatestStart) {
@@ -7780,7 +7814,6 @@ class YeehawGame extends FlameGame {
 
   void _maybeStartScene() {
     if (!aliensKnown ||
-        _firstShift ||
         state != GameState.playing ||
         wavePart != WavePart.regular ||
         gameOverCountdown != null ||

@@ -2,7 +2,6 @@
 // calm: one special event at a time, a capped crowd, a hat back after each
 // boss, and text that never hides a target. Balance numbers come from the
 // realistic-player bot (docs/DIFFICULTY.md); these tests pin the rules.
-import 'dart:ui' show Rect;
 
 import 'package:flame/game.dart';
 import 'package:flutter/services.dart';

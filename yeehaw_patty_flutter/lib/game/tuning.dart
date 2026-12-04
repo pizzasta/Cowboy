@@ -61,6 +61,15 @@ class Tuning {
   /// abduction again (Wave 1 only): about one shift in six.
   static const double lindaUfoEncoreChance = 0.17;
 
+  /// Wave 1 runs on for up to this long past its usual end while the
+  /// story's abduction is owed or playing.
+  static const double storyUfoHold = 30;
+
+  /// The story's UFO waits for no more than this many burgers on the road,
+  /// for up to [storyUfoQuietWait] seconds.
+  static const int storyUfoQuietBurgers = 2;
+  static const double storyUfoQuietWait = 6;
+
   static const int sceneQuietBurgers = 3;
 
   /// The latest an alien scene starts in its wave (seconds in).

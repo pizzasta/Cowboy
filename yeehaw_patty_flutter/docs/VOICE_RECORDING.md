@@ -71,3 +71,19 @@ chest warmth without changing the pitch.
 - Patty and Karen can be the same person: Karen just needs a higher, tighter voice.
 - To try a different flavor, add `--character patty`, `--character karen` or `--character linda`.
 - To remove a line, delete its file from `assets/audio/` and that moment goes silent again.
+
+## Fixing a mispronounced generated line
+
+The generated voices read a respelled script; the captions never change.
+Add the word to `PHONETIC` in `tool/audio/make_voices.py` (plain respelling
+like `a ree-fund`, or exact phonemes in `[[ ... ]]`), then regenerate only
+the affected clips:
+
+```
+python3 tool/audio/make_voices.py --models <piper models> --redo vo_alvie_im_not_filing_that_176b,vo_alvie_im_not_filing_that_176b_late
+```
+
+Each take is scored by a speech recognizer against the caption, and words in
+`VOWELS` (currently "livestock" and "filing") must also measure the right
+first vowel (the "i" in "five", not "give"); a take that fails is redone.
+Every other clip is left untouched.
