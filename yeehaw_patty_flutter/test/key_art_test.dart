@@ -282,6 +282,10 @@ void main() {
       tester,
     ) async {
       final g = await _game(tester);
+      // A returning player (the UFO story told, no encore this shift):
+      // Wave 1 opens on Linda's corner cameo, whose line waits for Alvie.
+      g.data.save.discover(YeehawGame.aliensEntry);
+      g.debugEncoreRoll = 1;
       g.quitToMenu();
       expect(g.keyArt.value, KeyArtMode.reveal, reason: 'first time: opening');
       g.finishReveal();

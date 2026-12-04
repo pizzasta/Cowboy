@@ -54,6 +54,13 @@ class LindaEncounter {
 
   /// This appearance is the Wave 1 corner cameo.
   bool isCameo = false;
+
+  /// The story is moving her (see LindaWander): no random stops or
+  /// mutters of her own, so the scene plays as written.
+  bool scripted = false;
+
+  /// Her walking pace, as a multiple of [walkSpeed].
+  double pace = 1;
   double x = 0;
 
   /// +1 walking right, -1 walking left.
@@ -91,6 +98,8 @@ class LindaEncounter {
     wait = _range(firstMin, firstMax);
     taps = 0;
     line = null;
+    scripted = false;
+    pace = 1;
   }
 
   double _range(double a, double b) => a + _rng.nextDouble() * (b - a);
@@ -122,7 +131,7 @@ class LindaEncounter {
     age += dt;
     // Ease her pace: ~0.6 s to get going, ~0.4 s to settle to a stop.
     // Muttering: an occasional line to nobody, never over a tap reply.
-    mutterIn -= dt;
+    mutterIn -= scripted ? 0 : dt;
     if (mutterIn <= 0) {
       mutterIn = _range(7, 12);
       if (line == null && taps == 0 && _rng.nextDouble() < 0.55) {
@@ -139,7 +148,7 @@ class LindaEncounter {
         ? math.min(want, speed + rate)
         : math.max(want, speed - rate);
     final eased = speed * speed * (3 - 2 * speed); // smoothstep
-    final step = walkSpeed * eased * dt;
+    final step = walkSpeed * pace * eased * dt;
     x += dir * step;
     distance += step;
     // Head turns toward the player when she's poked, a bit slower back.
@@ -150,6 +159,7 @@ class LindaEncounter {
     graze = approach(graze, mode == LindaMode.chew ? 1 : 0, dt, 0.35);
     switch (mode) {
       case LindaMode.walk:
+        if (scripted) break;
         // Now and then she stops to chew grass, or stops dead and stares
         // at the player for an awkward beat before carrying on.
         final roll = _rng.nextDouble();
@@ -175,6 +185,8 @@ class LindaEncounter {
   void leave() {
     visible = false;
     isCameo = false;
+    scripted = false;
+    pace = 1;
     wait = _range(nextMin, nextMax);
   }
 
@@ -237,6 +249,22 @@ class LindaEncounter {
     line = null;
     lineT = 0;
     mutterIn = 14;
+  }
+
+  /// Wave 1's story: she ambles in from the edge of the field, slowly,
+  /// with no opener of her own (the story gives her a line later).
+  void stroll(double screenWidth, {required bool fromLeft}) {
+    _enter(screenWidth, random: false, fromLeft: fromLeft);
+    x = fromLeft ? -40 : screenWidth + 40;
+    scripted = true;
+    pace = 1.4;
+    sunglasses = false;
+    accounting = false;
+    if (!antenna) {
+      line = null;
+      lineT = 0;
+    }
+    mutterIn = 99;
   }
 
   /// The UFO took her: gone until her next (shaken) visit.

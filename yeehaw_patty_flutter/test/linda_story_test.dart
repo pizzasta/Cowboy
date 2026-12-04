@@ -15,6 +15,7 @@ void main() {
   Future<YeehawGame> game(
     WidgetTester tester, {
     bool firstShift = false,
+    bool storyTold = true,
   }) async {
     SoundManager.enabled = false;
     SharedPreferences.setMockInitialValues({
@@ -44,7 +45,13 @@ void main() {
       await g.art.load(g.images, manifest.listAssets());
     });
     g.onGameResize(Vector2(390, 844));
+    // Once the UFO story has been seen, Wave 1 opens with the corner cameo
+    // (bar the rare encore, which tells the story again: skip those here).
+    if (storyTold) g.data.save.discover(YeehawGame.aliensEntry);
     g.startRun();
+    for (var i = 0; i < 50 && storyTold && g.debugWander != null; i++) {
+      g.startRun();
+    }
     return g;
   }
 
@@ -56,17 +63,31 @@ void main() {
     }
   }
 
+  testWidgets('once the story is told, Wave 1 opens with Linda in a corner', (
+    tester,
+  ) async {
+    final g = await game(tester);
+    expect(g.wave, 1);
+    expect(g.debugWander, isNull);
+    expect(g.linda.visible, isTrue);
+    expect(g.linda.isCameo, isTrue);
+    expect(LindaEncounter.openers, contains(g.linda.line));
+    run(g, 2);
+    expect(g.linda.visible, isTrue, reason: 'she lingers, not a flash');
+  });
+
   for (final first in [true, false]) {
-    testWidgets('Wave 1 opens with Linda in a corner (first shift: $first)', (
-      tester,
-    ) async {
-      final g = await game(tester, firstShift: first);
+    testWidgets('until then, Wave 1 opens with the story: Linda wanders on '
+        'a few seconds in (first shift: $first)', (tester) async {
+      final g = await game(tester, firstShift: first, storyTold: false);
       expect(g.wave, 1);
-      expect(g.linda.visible, isTrue);
-      expect(g.linda.isCameo, isTrue);
-      expect(LindaEncounter.openers, contains(g.linda.line));
-      run(g, 2);
-      expect(g.linda.visible, isTrue, reason: 'she lingers, not a flash');
+      expect(g.debugWander, isNotNull);
+      expect(g.linda.visible, isFalse, reason: 'normal play first');
+      run(g, 4.5);
+      expect(g.linda.visible, isFalse);
+      run(g, 5);
+      expect(g.linda.visible, isTrue, reason: 'then she ambles in');
+      expect(g.linda.isCameo, isFalse);
     });
   }
 
@@ -89,8 +110,14 @@ void main() {
     expect(g.state, GameState.tutorial);
     g.debugFinishTutorial();
     expect(g.wave, 1);
+    // Their first Wave 1 tells the story: she wanders on after a few
+    // seconds of normal play.
+    expect(g.debugWander, isNotNull);
+    for (var t = 0.0; t < 12 && !g.linda.visible; t += 1 / 30) {
+      g.targets.clear();
+      g.update(1 / 30);
+    }
     expect(g.linda.visible, isTrue);
-    expect(g.linda.isCameo, isTrue);
   });
 
   testWidgets('the UFO takes Linda completely, flies off, and she returns', (

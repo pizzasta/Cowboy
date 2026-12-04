@@ -41,6 +41,7 @@ import 'motion.dart';
 import 'shift_modifiers.dart';
 import 'sound_manager.dart';
 import 'sprite_loader.dart';
+import 'story_director.dart';
 import 'tiny_aliens.dart';
 import 'tuning.dart';
 import 'ufo.dart';
@@ -545,7 +546,9 @@ class YeehawGame extends FlameGame {
   /// [Tuning.storyUfoHold] seconds past the usual length.
   bool get _storyUfoHolds =>
       _lindaUfoWave &&
-      ((_storyUfoDue && !_lindaUfoThisRun) || lindaShow) &&
+      ((_storyUfoDue && !_lindaUfoThisRun) ||
+          lindaShow ||
+          (_wander != null && !_wander!.finished)) &&
       waveClock < Tuning.waveLength + Tuning.storyUfoHold;
 
   /// Time the story's countdown has spent waiting for a quiet road.
@@ -554,6 +557,214 @@ class YeehawGame extends FlameGame {
 
   /// This shift gets the abduction again (see [_storyUfoDue]).
   bool _lindaUfoEncore = false;
+
+  /// Tests: fixes the encore's roll (0 always, 1 never).
+  @visibleForTesting
+  double? debugEncoreRoll;
+
+  // ---- The Story Director (see story_director.dart) ----
+
+  /// Wave 1's story this shift: Linda wanders on, looks around, wanders
+  /// back, and (in a lull) the UFO comes for her. Null when not due.
+  LindaWander? _wander;
+
+  /// Tests: every story moment that began this session, and the state of
+  /// play when it did (the campaign audit reads it).
+  @visibleForTesting
+  final List<Map<String, Object>> debugStoryLog = [];
+
+  /// Tests: where the story is (pacing, hats).
+  @visibleForTesting
+  StoryStage get debugStoryStage => _storyStage;
+
+  void _logStory(String what, {bool fallback = false}) {
+    if (!_botHarness) return;
+    final m = _storyMoment;
+    debugStoryLog.add({
+      'wave': wave,
+      'what': what,
+      'clock': waveClock,
+      'part': wavePart.name,
+      'fallback': fallback,
+      'enemies': m.enemies,
+      'hazard': m.hazard,
+      'boss': _isBossOnScreen,
+      'announcing': m.announcing,
+      'fever': m.fever,
+    });
+  }
+
+  /// Tests: the bot hears the story's conversations too (the balance
+  /// simulations leave them out).
+  @visibleForTesting
+  bool debugStoryInHarness = false;
+
+  /// Tests: whether Wave [n] has a story conversation to tell.
+  @visibleForTesting
+  bool debugHasStoryBeat(int n) => _storyBeat(n) != null;
+
+  /// Tests: Wave 1's story, if it's on this shift.
+  @visibleForTesting
+  LindaWander? get debugWander => _wander;
+
+  /// Recent shooting (shots in about the last two seconds).
+  double _shotHeat = 0;
+
+  /// Hats are safe until then (the end of a moment worth watching).
+  double _storyGraceUntil = 0;
+
+  /// This frame's step (the story's waits count in it).
+  double _lastDt = 0;
+
+  /// Seconds the next scene / conversation has waited for a lull.
+  double _sceneWaited = 0, _beatWaited = 0;
+
+  /// The conversation now playing is one of the story's (and how much it
+  /// matters), until it has been said.
+  StoryWeight? _beatPlaying;
+
+  /// The game as the Story Director sees it right now.
+  StoryMoment get _storyMoment => StoryMoment(
+    enemies: targets.where((t) => !t.dead && t.kind.isBurger).length,
+    cap: _targetCap,
+    spawnPressure: (0.7 / math.max(0.2, _spawnInterval)).clamp(0.0, 1.0),
+    shotHeat: _shotHeat,
+    hazard: _hazardActive,
+    special: _specialOnScreen,
+    boss:
+        _isBossOnScreen ||
+        wavePart == WavePart.bossWarning ||
+        state == GameState.boss,
+    talking:
+        !banter.idle ||
+        voice.speaking ||
+        _alvieLineT > 0 ||
+        _pattyLineT > 0 ||
+        linda.line != null,
+    announcing:
+        intercom.value != null ||
+        _announceBusy > 0 ||
+        postcard != null ||
+        _cardIn != null,
+    fever: isFever,
+    waveLeft: Tuning.waveLength - waveClock,
+  );
+
+  /// Where the story is, for pacing (the line thins out) and for hats.
+  StoryStage get _storyStage {
+    final w = _wander;
+    if (w != null && w.active) return w.stage;
+    if (lindaShow) return StoryStage.payoff;
+    final sc = alienScene;
+    if (sc != null) return sc.stage;
+    final b = _beatPlaying;
+    if (b != null) {
+      return b == StoryWeight.major ? StoryStage.payoff : StoryStage.buildup;
+    }
+    return StoryStage.none;
+  }
+
+  /// The story is on: nothing else special starts meanwhile.
+  bool get _storyBusy {
+    final w = _wander;
+    return (w != null && w.active) || lindaShow;
+  }
+
+  /// Whatever reaches Patty while the player is meant to be watching splats
+  /// on the counter instead of costing a hat (and for a moment after).
+  bool get _storyGrace => realTime < _storyGraceUntil;
+
+  /// Wave 1's story is due this shift: replace the corner cameo with it.
+  void _openWaveOneStory() {
+    _wander = null;
+    if (!hasLayout) return;
+    if (wave == 1 &&
+        propField.location == Location.fastFoodRestaurant &&
+        _storyUfoDue &&
+        !_lindaUfoThisRun) {
+      _wander = LindaWander(
+        aliensKnown
+            ? WanderPlan.encore(_sceneryRng, const [
+                ...LindaEncounter.openers,
+                ...LindaEncounter.mutters,
+              ])
+            : WanderPlan.first,
+      );
+      return;
+    }
+    linda.cameo(size.x);
+  }
+
+  void _updateWander(double dt) {
+    final w = _wander;
+    if (w == null || w.finished || !_inAction || !hasLayout) return;
+    if (wave != 1 ||
+        propField.location != Location.fastFoodRestaurant ||
+        _ufoDemo != null) {
+      _wander = null; // the shift moved on (it ends with the wave anyway)
+      return;
+    }
+    final plan = w.plan;
+    final frac = (linda.x / size.x).clamp(-0.2, 1.2);
+    final across = plan.fromLeft ? frac : 1 - frac;
+    final ufoOut = _ufo != null && _ufo!.variant == UfoVariant.linda;
+    // She wandered off before her moment (she shouldn't): back she comes.
+    if (w.active && w.phase.index < WanderPhase.ufo.index && !linda.visible) {
+      linda.stroll(size.x, fromLeft: plan.fromLeft);
+    }
+    final cues = w.update(
+      dt,
+      _storyMoment,
+      clock: waveClock,
+      lindaX: across,
+      launched: ufoOut || aliens != null || _lindaUfoThisRun,
+      showing: lindaShow,
+    );
+    final ahead = plan.fromLeft ? 1 : -1;
+    for (final c in cues) {
+      switch (c) {
+        case WanderCue.enter:
+          linda.leave();
+          linda.stroll(size.x, fromLeft: plan.fromLeft);
+        case WanderCue.stop:
+          linda
+            ..mode = LindaMode.look
+            ..modeT = 99;
+        case WanderCue.lookLeft:
+          linda.dir = -ahead; // a glance back the way she came...
+        case WanderCue.lookRight:
+          linda.dir = ahead; // ...and on ahead
+        case WanderCue.say:
+          // Her line, if nobody else has the floor (never over anyone).
+          if (linda.line == null &&
+              banter.idle &&
+              !voice.speaking &&
+              _alvieLineT <= 0 &&
+              _pattyLineT <= 0) {
+            linda
+              ..line = plan.line
+              ..lineT = 3.0;
+            w.lineSaid = true;
+          }
+        case WanderCue.turn:
+          linda.dir = -ahead;
+        case WanderCue.walk:
+          linda
+            ..mode = LindaMode.walk
+            ..modeT = 0;
+        case WanderCue.chew:
+          linda
+            ..mode = LindaMode.chew
+            ..modeT = 99;
+        case WanderCue.launch:
+          linda.isCameo = false;
+          if (_startUfo(lindaOnly: true)) {
+            _rareKind = 1;
+            _logStory('ufo');
+          }
+      }
+    }
+  }
 
   /// Linda is only ever taken in Wave 1, at the Drive-Thru.
   bool get _lindaUfoWave =>
@@ -596,7 +807,8 @@ class YeehawGame extends FlameGame {
       (except != 'rare' && _rareKind != 0) ||
       _ufo != null ||
       aliens != null ||
-      alienScene != null;
+      alienScene != null ||
+      _storyBusy;
 
   /// The "UFO takes Linda" QA scene, when it's running.
   UfoLindaDemo? _ufoDemo;
@@ -1060,8 +1272,9 @@ class YeehawGame extends FlameGame {
       }
       return;
     }
-    // Run one never starts a new one.
-    if (_firstShift) return;
+    // Run one never starts a new one, nor does anything while the story
+    // has the floor.
+    if (_firstShift || _storyBusy) return;
     _rareWait -= dt;
     if (_rareWait > 0 || wavePart != WavePart.regular) return;
     _rareAge = 0;
@@ -1320,6 +1533,7 @@ class YeehawGame extends FlameGame {
       _inAction &&
       (!_firstShift ||
           (linda.visible && linda.isCameo) ||
+          (_wander?.active ?? false) ||
           // Run one gets Linda back for the story's abduction.
           (_storyUfoDue && _lindaUfoWave && !_lindaUfoThisRun)) &&
       gameOverCountdown == null &&
@@ -1380,6 +1594,7 @@ class YeehawGame extends FlameGame {
       if (_ranchLead && linda.wait > 25) linda.wait = 25;
       // So does the story, while there's still time at the Drive-Thru.
       if (_storyUfoDue &&
+          _wander == null &&
           _lindaUfoWave &&
           !_lindaUfoThisRun &&
           linda.wait > 4) {
@@ -1391,6 +1606,7 @@ class YeehawGame extends FlameGame {
     // story gives her a few seconds, then the UFO comes. Re-armed if it
     // couldn't.
     if (_storyUfoIn == null &&
+        _wander == null &&
         (!linda.isCameo || linda.age > 6) &&
         _storyUfoDue &&
         _lindaUfoWave &&
@@ -3791,8 +4007,16 @@ class YeehawGame extends FlameGame {
     _lindaTakenThisRun = false;
     _storyUfoIn = null;
     _storyUfoWaited = 0;
+    _wander = null;
+    _shotHeat = 0;
+    _storyGraceUntil = 0;
+    _sceneWaited = 0;
+    _beatWaited = 0;
+    _beatPlaying = null;
     // Rolled on the scenery stream so the gameplay stream is untouched.
-    _lindaUfoEncore = aliensKnown && rand(0, 1) < Tuning.lindaUfoEncoreChance;
+    _lindaUfoEncore =
+        aliensKnown &&
+        (debugEncoreRoll ?? rand(0, 1)) < Tuning.lindaUfoEncoreChance;
     _outroEnding = null;
     banter.clear();
     pattySays = null;
@@ -3981,8 +4205,13 @@ class YeehawGame extends FlameGame {
         firstWave,
         subtitle: night ? 'NIGHT SHIFT. 2X GREASY GOLD.' : null,
       );
-      // Every shift opens with Linda in the corner.
-      if (hasLayout) linda.cameo(size.x);
+      // Every shift opens with Linda in the corner (or, when Wave 1's
+      // story is due, with her wandering on a few seconds in).
+      if (firstWave == 1) {
+        _openWaveOneStory();
+      } else if (hasLayout) {
+        linda.cameo(size.x);
+      }
     }
   }
 
@@ -4818,7 +5047,7 @@ class YeehawGame extends FlameGame {
     _enter(GameState.playing);
     _beginWave(1, subtitle: "YOU'RE READY, PARTNER.");
     // A brand-new player's real Wave 1 opens with Linda too.
-    if (hasLayout) linda.cameo(size.x);
+    _openWaveOneStory();
   }
 
   @visibleForTesting
@@ -4856,6 +5085,7 @@ class YeehawGame extends FlameGame {
     _adaptEffects(dt);
     dt = dt.clamp(0.0, 1 / 20) * _simSpeed;
     realTime += dt;
+    _lastDt = dt;
     _updateLinda(dt);
     _updateUfoLindaDemo(dt);
     _updateRare(dt);
@@ -5422,6 +5652,7 @@ class YeehawGame extends FlameGame {
   bool get _eventCalm =>
       !_eventActive &&
       !_scenePending &&
+      !_storyBusy &&
       realTime - _lastEventAt >= Tuning.eventGap * _diff.eventGap;
 
   bool get _specialOnScreen => targets.any(
@@ -5486,11 +5717,14 @@ class YeehawGame extends FlameGame {
     _updateAssembly(dt);
     // Linda's abduction plays on a quiet road, so it can be seen; the
     // other alien scenes get a thinner line too.
+    // The Story Director thins the line while a story moment plays:
+    // a little while it builds, a trickle at the punchline.
+    final stage = _storyStage;
     spawnTimer -=
         dt *
-        (lindaShow || _storyUfoIn != null
-            ? Tuning.lindaShowSpawn
-            : (alienScene != null ? Tuning.sceneSpawn : 1));
+        (stage != StoryStage.none
+            ? StoryDirector.spawnPace(stage)
+            : (_storyUfoIn != null ? Tuning.lindaShowSpawn : 1));
     if (spawnTimer > 0) return;
 
     final base =
@@ -7374,6 +7608,13 @@ class YeehawGame extends FlameGame {
       _splat('splat_ketchup', Offset(t.x, groundY), 0.8);
       return;
     }
+    // Watching the story never costs a hat: the punchline (and a moment
+    // after it) splats on the counter instead.
+    if (_storyGrace && t.kind != TargetKind.boss) {
+      t.kill();
+      _splat('splat_ketchup', Offset(t.x, groundY), 0.8);
+      return;
+    }
     switch (t.kind) {
       case TargetKind.debris:
         return _debrisHitPatty(t);
@@ -7568,6 +7809,7 @@ class YeehawGame extends FlameGame {
     _bufferedTarget = null;
     _shotGap = realTime - lastShotTime;
     lastShotTime = realTime;
+    _shotHeat += 1; // the Story Director reads how hard she's shooting
     _lastShotX = p.dx;
 
     if (frozen > 0) {
@@ -8443,6 +8685,11 @@ class YeehawGame extends FlameGame {
             linda.line != null ||
             _announceBusy > 0 ||
             _quiet ||
+            // The story has the floor (a hat lost still gets its line).
+            (_wander?.phase == WanderPhase.lookAround) ||
+            (StoryDirector.protects(_storyStage) &&
+                moment != AlvieMoment.hatLost &&
+                moment != AlvieMoment.nearDeath) ||
             // Commentary waits for a quieter moment (a hat lost or the
             // last hat still gets its line).
             (_busyScreen &&
@@ -8779,8 +9026,21 @@ class YeehawGame extends FlameGame {
   double speakCutsceneLine(BanterLine line) =>
       voice.sayNow(line.speaker, line.text);
 
+  /// How much this wave's conversation matters: Corporate and the
+  /// Mothership tell the big reveals, and get the floor for them.
+  StoryWeight get _beatWeight =>
+      propField.location == Location.corporate ||
+          propField.location == Location.mothership
+      ? StoryWeight.major
+      : StoryWeight.essential;
+
   void _maybeStoryBeat() {
-    if (!storyExpansion || _botHarness || _beatWave == wave || inOutro) return;
+    if (!storyExpansion ||
+        (_botHarness && !debugStoryInHarness) ||
+        _beatWave == wave ||
+        inOutro) {
+      return;
+    }
     if (postcard != null || _cardIn != null || !banter.idle) return;
     if (gameOverCountdown != null || !_inAction) return;
     final lines = _storyBeat(wave);
@@ -8798,13 +9058,21 @@ class YeehawGame extends FlameGame {
       // A boss wave talks before the boss; the others once things settle.
       final at = _bossWave ? 3.0 : (_chapterStep == 0 ? 6.0 : 7.0);
       if (wavePart != WavePart.regular || waveClock < at) return;
-      final alive = targets.where((t) => !t.dead).length;
-      final quiet = waveClock > Tuning.waveLength * 0.5
-          ? Tuning.storyBeatLate
-          : Tuning.storyBeatQuiet;
-      if (alive > quiet || _hazardActive || _isBossOnScreen) return;
+      // The Story Director waits for a lull (the big reveals wait for the
+      // road to clear); never forever.
+      _beatWaited += _lastDt;
+      if (!StoryDirector.mayBegin(
+        _storyMoment,
+        _beatWeight,
+        waited: _beatWaited,
+      )) {
+        return;
+      }
     }
     _beatWave = wave;
+    _beatWaited = 0;
+    _beatPlaying = _beatWeight;
+    _logStory('beat', fallback: fallback);
     if (lines.any((x) => x.speaker == Speaker.linda)) linda.storyVisit(size.x);
     banter.exchange(lines);
   }
@@ -8881,6 +9149,14 @@ class YeehawGame extends FlameGame {
 
   void _updateStory(double dt) {
     if (state == GameState.paused) return;
+    _shotHeat *= math.exp(-dt / 1.2);
+    if (StoryDirector.protects(_storyStage)) {
+      _storyGraceUntil = realTime + Tuning.storyGrace;
+    }
+    if (_beatPlaying != null && banter.idle && !voice.speaking) {
+      _beatPlaying = null;
+    }
+    _updateWander(dt);
     _updateChapterCard(dt);
     _maybeStoryBeat();
     if (postcard != null) {
@@ -8996,17 +9272,19 @@ class YeehawGame extends FlameGame {
     // its moment.
     if (waveClock < 2.5 || waveClock > Tuning.sceneLatestStart) return;
     if (_encounterBusy() || _hazardActive || isFever) return;
-    // Wait for a lull so the story plays in a quiet moment, not mid-swarm;
-    // but never so long that the scene gets skipped.
-    final busy = targets.where((t) => !t.dead && t.kind.isBurger).length;
-    if ((busy > Tuning.sceneQuietBurgers || _specialOnScreen) &&
-        waveClock < Tuning.sceneQuietWait) {
+    // The Story Director picks the moment: a lull (few burgers, little
+    // shooting, nobody talking, nothing announced). The longer it has
+    // waited the less choosy it is, so the scene is never skipped.
+    _sceneWaited += _lastDt;
+    if (!StoryDirector.mayBegin(
+      _storyMoment,
+      StoryWeight.essential,
+      waited: _sceneWaited,
+    )) {
       return;
     }
-    // Let the wave's opening chatter finish (the scene has its own), but
-    // don't wait on it forever.
-    // (Nor cut off whoever is mid-sentence: Linda's hello, say.)
-    if ((!banter.idle || voice.speaking) && waveClock < 7) return;
+    _sceneWaited = 0;
+    _logStory('scene:${kind.name}');
     startAlienScene(kind);
   }
 

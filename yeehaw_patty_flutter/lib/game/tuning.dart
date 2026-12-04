@@ -70,7 +70,10 @@ class Tuning {
 
   /// Wave 1 runs on for up to this long past its usual end while the
   /// story's abduction is owed or playing.
-  static const double storyUfoHold = 30;
+  static const double storyUfoHold = 40;
+
+  /// Hats stay safe this long after a story punchline (the Story Director).
+  static const double storyGrace = 1.5;
 
   /// The story's UFO waits for no more than this many burgers on the road,
   /// for up to [storyUfoQuietWait] seconds.
