@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../build_info.dart';
+import '../game/game_data.dart' show Difficulty;
 import '../game/tuning.dart';
+import '../game/voice_bank.dart';
 import '../game/yeehaw_game.dart';
 import 'theme.dart';
 
@@ -27,6 +29,7 @@ class SettingsOverlay extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  _DifficultyPicker(game: game),
                   _slider(
                     'Banjo Intensity',
                     'Music',
@@ -288,7 +291,7 @@ class _TestVoiceButtonState extends State<_TestVoiceButton> {
     final data = widget.game.data;
     widget.game.sound.playVoice(
       _TestVoiceButton.file,
-      const Duration(milliseconds: 1400),
+      Duration(milliseconds: voiceClipMs[_TestVoiceButton.file] ?? 1400),
     );
     setState(() => _showing = true);
     Future<void>.delayed(const Duration(milliseconds: 2600), () {
@@ -322,6 +325,88 @@ class _TestVoiceButtonState extends State<_TestVoiceButton> {
               textAlign: TextAlign.center,
               style: YP.body(13, color: const Color(0xFFFFE3A3)),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Settings > Difficulty: Casual, Classic or Outlaw. Every story scene,
+/// ending and unlock is on all three; it takes effect on the next shift.
+class _DifficultyPicker extends StatelessWidget {
+  const _DifficultyPicker({required this.game});
+  final YeehawGame game;
+
+  @override
+  Widget build(BuildContext context) {
+    final data = game.data;
+    final current = data.difficulty;
+    final midRun = game.inRun && game.difficulty != current;
+    return Padding(
+      padding: const EdgeInsets.only(top: 4, bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text('Difficulty', style: YP.title(20)),
+              const SizedBox(width: 8),
+              const Icon(Icons.tune, color: YP.parchment, size: 20),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              for (final d in Difficulty.values) ...[
+                if (d != Difficulty.values.first) const SizedBox(width: 6),
+                Expanded(
+                  child: Semantics(
+                    button: true,
+                    selected: d == current,
+                    label: '${d.label} difficulty',
+                    child: GestureDetector(
+                      key: ValueKey('difficulty-${d.id}'),
+                      onTap: () {
+                        data.difficulty = d;
+                        game.haptics.tap();
+                      },
+                      child: Container(
+                        constraints: const BoxConstraints(minHeight: 44),
+                        alignment: Alignment.center,
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        decoration: BoxDecoration(
+                          color: d == current
+                              ? const Color(0xFF3FA34D)
+                              : Colors.black.withValues(alpha: 0.25),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: YP.parchment.withValues(
+                              alpha: d == current ? 1 : 0.4,
+                            ),
+                            width: 1.5,
+                          ),
+                        ),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            d.label.toUpperCase(),
+                            style: YP.title(16),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            midRun
+                ? '${current.blurb} Starts next shift.'
+                : '${current.blurb} Every story scene and ending is on all three.',
+            style: YP.body(12, color: YP.parchment.withValues(alpha: 0.75)),
           ),
         ],
       ),

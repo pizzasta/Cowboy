@@ -313,10 +313,24 @@ class GameBanner {
     return age < duration + 0.25;
   }
 
-  void render(Canvas canvas, Size screen) {
+  /// Roughly the screen area the banner covers (its band, or its text).
+  Rect area(Size screen) {
+    final lines = '\n'.allMatches(title).length + 1;
+    final h = size * 1.3 * lines + (subtitle == null ? 40 : 76);
+    final center = Offset(screen.width / 2, screen.height * y);
+    return Rect.fromCenter(
+      center: center + Offset(0, subtitle == null ? 0 : 12),
+      width: band != null ? screen.width : screen.width - 32,
+      height: h,
+    );
+  }
+
+  /// [see] < 1 fades the banner back so a target behind it stays visible.
+  void render(Canvas canvas, Size screen, {double see = 1}) {
     var opacity = age < 0.15
         ? age / 0.15
         : (age > duration ? (1 - (age - duration) / 0.25) : 1.0);
+    opacity *= see;
     if (blink) {
       opacity *= 0.35 + 0.65 * (0.5 + 0.5 * math.cos(age * math.pi * 2 / 0.36));
     }

@@ -131,6 +131,30 @@ GIBBERISH = [
 ]
 SQUEAKS = ['Eep!', 'Meep!', 'Yip!', 'Eek!', 'Wheep!', 'Pip!']
 
+# Words the voice gets wrong, respelled for the voice only (the caption
+# keeps the real word). [[ ... ]] is raw phonemes (eSpeak IPA, as Piper
+# reads them). Found by tool/audio/review_voices.py and by ear.
+PHONETIC = [
+    # "LIVE-stock" rhymes with five: the model said "liv-stock" from the
+    # plain spelling; a slightly longer /a/ opens the diphthong.
+    (r"\blivestock\b", '[[ lˈaːɪvstˌɑːk ]]'),
+    # Dropping the g broke the stem: "sig-nin", "rittin", "fillin", "comm-in".
+    (r"\bsignin'", '[[ sˈaɪnɪn ]]'),
+    (r"\bwritin'", "wrytin'"),
+    (r"\bfilin'", '[[ fˈaːɪlɪn ]]'),
+    (r"\bcomin'", "cummin'"),
+    # The noun: "a REE-fund", "a buh-FAY".
+    (r"\ba refund\b", 'a ree-fund'),
+    (r"\bbuffet\b", '[[ bʌfˈeɪ ]]'),
+    # A purr-meow, not the letters M-R-R.
+    (r"\bmrrrow\b", '[[ mˈɜːɹaʊ ]]'),
+    # The letters, said clearly (it came out "however").
+    (r"\bHR\b", 'H. R.'),
+]
+
+# Words that keep their g in the drawl ("accountin'" was heard as "a count").
+DRAWL_KEEP = {'accounting'}
+
 NUMBERS = {'1987': 'nineteen eighty-seven', '400': 'four hundred',
            '4.5': 'four point five', '3': 'three', '2': 'two'}
 
@@ -150,10 +174,32 @@ def spoken(speaker, text):
         t = re.sub(r"\bi\b", 'I', t)
     if speaker in ('alvie', 'patty'):
         # A little drawl: droppin' the g.
-        t = re.sub(r"\b(\w{3,})ing\b", r"\1in'", t)
+        t = re.sub(r"\b(\w{3,})ing\b",
+                   lambda m: m.group(0) if m.group(0).lower() in DRAWL_KEEP
+                   else m.group(1) + "in'", t)
     if speaker == 'patty':
         t = re.sub(r'(?<!\.)\.$', '!', t.strip())
+    for pat, sub in PHONETIC:
+        t = re.sub(pat, sub, t, flags=re.I)
     return t.strip()
+
+
+def readable(say):
+    """The spoken text with phonemes turned back into words, for the
+    speech-recognizer check."""
+    back = {'lˈaːɪvstˌɑːk': 'livestock', 'sˈaɪnɪn': 'signing',
+            'fˈaːɪlɪn': 'filing',
+            'ɹˈiːfʌnd': 'refund', 'bʌfˈeɪ': 'buffet', 'mˈɜːɹaʊ': ''}
+    return re.sub(r'\[\[\s*(.*?)\s*\]\]', lambda m: back.get(m.group(1), ''),
+                  say).replace('H. R.', 'HR').replace("wrytin'", "writing") \
+        .replace("fylin'", 'filing').replace("cummin'", 'coming') \
+        .replace('ree-fund', 'refund')
+
+
+# Vowel checks: (word as heard, lowest F1 in Hz at the start of its first
+# vowel). /aI/ opens wide (~1000 Hz in Patty's voice, as in "five"); the
+# wrong /I/ stays near 450 Hz.
+VOWELS = {'livestock': ('stock', 800), 'filing': ('fil', 650)}
 
 
 def slug(speaker, text):
@@ -247,15 +293,68 @@ def score(said, wanted):
     return SequenceMatcher(None, words(said), words(wanted)).ratio()
 
 
-def render_line(models, cfg, text, out, check=True, tries=5):
-    """Synthesizes until the recognizer understands it (keeps the best)."""
+_asr_words = None
+
+
+def first_vowel_f1(path, word):
+    """F1 (Hz) near the start of the first vowel of [word] (or of the word
+    before it, when the recognizer splits "lyve stock")."""
+    global _asr_words
+    import librosa
+    import numpy as np
+    from faster_whisper import WhisperModel
+    if _asr_words is None:
+        # The small model places word boundaries far better than base.en.
+        _asr_words = WhisperModel('small.en', device='cpu', compute_type='int8')
+    y, sr = librosa.load(str(path), sr=16000)
+    segs, _ = _asr_words.transcribe(y, language='en', word_timestamps=True)
+    ws = [w for s in segs for w in s.words]
+    start = None
+    for i, w in enumerate(ws):
+        t = w.word.lower().strip(" .,?!'-")
+        if word in t:
+            split = t.startswith(word) and i > 0 and len(t) <= len(word) + 2
+            start = ws[i - 1].start if split else w.start
+            break
+    if start is None:
+        return None
+    seg = y[int(start * sr):int((start + 0.3) * sr)]
+    hop, win = int(0.01 * sr), int(0.025 * sr)
+    e = np.array([np.sqrt(np.mean(seg[i:i + win] ** 2))
+                  for i in range(0, max(0, len(seg) - win), hop)])
+    if not len(e):
+        return None
+    loud = np.where(e > e.max() * 0.35)[0]
+    if not len(loud):
+        return None
+    f1s, k = [], loud[0]
+    while k < len(e) and e[k] > e.max() * 0.35 and k < loud[0] + 15:
+        fr = seg[k * hop:k * hop + win] * np.hamming(win)
+        fr = np.append(fr[0], fr[1:] - 0.63 * fr[:-1])
+        roots = [z for z in np.roots(librosa.lpc(fr, order=12)) if np.imag(z) >= 0]
+        fs = sorted(x for x in np.angle(roots) * sr / (2 * np.pi) if 250 < x < 3500)
+        if fs:
+            f1s.append(fs[0])
+        k += 1
+    return float(np.percentile(f1s, 75)) if f1s else None
+
+
+def render_line(models, cfg, text, out, check=True, tries=5, good=0.8):
+    """Synthesizes until the recognizer understands it (keeps the best), and
+    any vowel listed in VOWELS comes out right."""
     best = None
+    words_ = readable(text)
     for _ in range(tries):
         ms = encode(synth(models, cfg, text), out, cfg.get('pitch', 0), cfg.get('eq'))
-        s = score(heard(out), text) if check else 1.0
+        s = score(heard(out), words_) if check else 1.0
+        for w, (part, low) in VOWELS.items():
+            if check and w in words_.lower():
+                f1 = first_vowel_f1(out, part)
+                if f1 is None or f1 < low:
+                    s = min(s, 0.3)  # the very thing we're fixing: reject
         if best is None or s > best[0]:
             best = (s, out.read_bytes(), ms)
-        if s >= 0.8:
+        if s >= good:
             break
     out.write_bytes(best[1])
     return best[2], best[0]
@@ -279,6 +378,8 @@ def main():
     ap.add_argument('--only-missing', action='store_true',
                     help='keep every vo_ file that already exists and only '
                          'synthesize lines that have none (new dialogue)')
+    ap.add_argument('--redo', help='comma-separated vo_ names (or @file) to '
+                    're-synthesize; every other file is kept')
     ap.add_argument('--index', help='write the web playtest voice page index '
                     '(JSON) here, from the bank and --preview samples')
     args = ap.parse_args()
@@ -294,7 +395,15 @@ def main():
         return preview(args.models, Path(args.preview), check)
 
     lines = json.loads(LINES.read_text())
-    keep = args.only_missing
+    keep = args.only_missing or bool(args.redo)
+    redo = set()
+    if args.redo:
+        spec = args.redo
+        if spec.startswith('@'):
+            spec = Path(spec[1:]).read_text()
+        redo = {n.strip() for n in re.split(r'[,\s]+', spec) if n.strip()}
+        for n in redo:
+            (AUDIO / f'{n}.mp3').unlink(missing_ok=True)
     if not keep:
         for old in AUDIO.glob('vo_*.mp3'):
             old.unlink()
@@ -305,7 +414,9 @@ def main():
         if keep and out.exists():
             clips[name] = duration_ms(out)
             return
-        ms, s = render_line(args.models, cfg, say, out, check)
+        ms, s = render_line(args.models, cfg, say, out, check,
+                            tries=12 if name in redo else 5,
+                            good=0.85 if name in redo else 0.8)
         clips[name] = ms
         report.append((s, name, say))
         print(f'  new: {name}', file=sys.stderr)

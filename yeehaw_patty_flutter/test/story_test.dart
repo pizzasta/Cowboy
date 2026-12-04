@@ -353,7 +353,8 @@ void main() {
         if (g.wave > 9) g.debugStartAtWave(7);
       }
       expect(scenes[AlienSceneKind.judging], 1);
-      expect(scenes[AlienSceneKind.glowParty] ?? 0, lessThanOrEqualTo(1));
+      // Each plays exactly once: a scene due in its wave has the stage.
+      expect(scenes[AlienSceneKind.glowParty], 1);
     });
 
     testWidgets('moving on to the gas station sends a postcard, between '

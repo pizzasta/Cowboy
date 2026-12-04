@@ -36,7 +36,8 @@ class Tuning {
 
   // Difficulty curve (see docs/AUDIT_REPORT.md §10)
   /// Burger speed added per wave (Wave 10 = 1.5x Wave 1).
-  static const double speedPerWave = 0.055;
+  /// (It was 0.055: with realistic reaction times Waves 8-10 were a wall.)
+  static const double speedPerWave = 0.03;
 
   /// Each wave after the first opens this much sparser and ramps to its
   /// full pace over [waveWarmUp] seconds: a recovery beat between waves.
@@ -61,6 +62,9 @@ class Tuning {
   static const double lindaUfoEncoreChance = 0.17;
 
   static const int sceneQuietBurgers = 3;
+
+  /// The latest an alien scene starts in its wave (seconds in).
+  static const double sceneLatestStart = 15;
   static const double sceneQuietWait = 10;
 
   /// Where the broken ice cream machine lands (fraction of the screen from
@@ -107,6 +111,34 @@ class Tuning {
       : wave >= 4
       ? 0.35
       : 0.2;
+
+  /// Seconds of quiet after any special event (hazard, special target,
+  /// encounter, boss) before the next one may start (x Difficulty.eventGap).
+  static const double eventGap = 5;
+
+  /// Wave 7's Stampede: the second burger of a pair follows this late.
+  static const double stampedeStagger = 0.6;
+
+  /// Spawn rate while an alien scene plays (fraction of normal): the story
+  /// gets the stage, the line doesn't stop.
+  static const double sceneSpawn = 0.55;
+
+  /// Late-game calm: from this wave a crowded screen (4+ burgers), a boss
+  /// or a hazard thins the particles, caps floating text and holds Alvie's
+  /// idle commentary.
+  static const int busyFromWave = 6;
+  static const double busyParticles = 0.55;
+  static const int maxPopups = 7;
+  static const int busyPopups = 4;
+
+  /// How much the scenery's motion slows, and the painting dims, in a busy
+  /// moment; and the extra dimming from Wave 7 on.
+  static const double busySceneMotion = 0.5;
+  static const double busyDim = 0.06;
+  static const double lateWaveDim = 0.05;
+
+  /// Opacity of a banner or speech bubble while a live target is behind it.
+  static const double textOverTarget = 0.35;
 
   /// Spawn-interval multiplier while a hazard is in play.
   static const double hazardSpawnEase = 1.35;
@@ -162,7 +194,12 @@ class Tuning {
   /// Her return on Wave 9 is one step up from Wave 5, not a wall: it was 12
   /// throws, 3-fry volleys and a hat per 5 complaints, and 72% of average
   /// players died there (docs/AUDIT_REPORT.md §11).
-  static const int customerThrows = 10;
+  static const int customerThrows = 9;
+
+  /// Seconds between her throws (the first visit is 0.1 s slower), and
+  /// the spawn-interval multiplier while she's in the lot.
+  static const (double, double) customerGap = (1.55, 1.9);
+  static const double customerSpawnEase = 3.5;
   static const int complaintsPerHat = 6;
 
   /// Seconds she winds up (arm back, a "!") before each throw.
@@ -170,18 +207,19 @@ class Tuning {
 
   /// Her first visit (Wave 5) was the wall in the bot runs (5 of 7 average
   /// players died there): fewer throws, more patience per hat.
-  static const int customerFirstThrows = 10;
+  static const int customerFirstThrows = 8;
   static const int complaintsPerHatFirst = 6;
   static const int customerBaseGold = 20;
   static const int customerCalmBonusGold = 30;
 
   // Drive-thru speaker gamble
   static const int supersizeGold = 3;
-  static const double supersizePace = 1.1;
+  static const double supersizePace = 1.05;
 
   /// Spawn-interval multiplier while supersized (0.78 = ~1.3x the burgers).
-  /// Tuned with the human-like bot: 0.5 + 1.35x pace made YES nearly fatal.
-  static const double supersizeSpawn = 0.78;
+  /// Tuned with the human-like bot: 0.5 + 1.35x pace made YES nearly fatal,
+  /// and with the realistic-player bot 0.78 + 1.1x still was (docs/DIFFICULTY.md).
+  static const double supersizeSpawn = 0.88;
   static const int revengeSalads = 4;
 
   // Chaos guardrails
