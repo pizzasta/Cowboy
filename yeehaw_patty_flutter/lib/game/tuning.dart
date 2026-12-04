@@ -136,17 +136,21 @@ class Tuning {
 
   // ---- The extended story (Chapters 5-9): one idea per place ----
   /// Each chapter starts a little easier than the one before ended (an
-  /// intensity reset at every new place) and tightens 0.04 s a wave.
-  static const chapterIntervals = [1.5, 1.47, 1.44, 1.42, 1.4];
-  static const double chapterStep = 0.04;
+  /// intensity reset at every new place) and tightens 0.05 s a wave.
+  /// Corporate gets a roomier line: its formations bring three at once.
+  static const chapterIntervals = [1.62, 1.6, 1.57, 1.55, 1.6];
+  static const double chapterStep = 0.05;
 
-  /// Speed: each place starts at Wave 6 speed and climbs to Wave 8.
-  static const int chapterSpeedFromWave = 6;
+  /// Speed: each place starts at Wave 5 speed and climbs to Wave 7.
+  static const int chapterSpeedFromWave = 5;
 
   /// Motel: share of lobbed burgers on pool floats, and how much slower
   /// (floatier) they fly.
-  static const double floatieChance = 0.4;
+  static const double floatieChance = 0.3;
   static const double floatieFlight = 1.35;
+
+  /// A float takes two taps: the next burger waits this much longer.
+  static const double floatieRest = 1.4;
 
   /// Grocery: share of burgers that come down the checkout lanes.
   static const double laneChance = 0.6;
@@ -166,11 +170,19 @@ class Tuning {
 
   /// Corporate: now and then the board arrives in formation (three at once,
   /// landing one after another), then a long gap (as above).
-  static const double formationChance = 0.35;
-  static const double formationRest = 2.4;
+  static const double formationChance = 0.2;
+  static const double formationRest = 2.8;
+
+  /// The formation's landings are this share of a flight apart (about
+  /// 0.9 s: time to tap one and find the next).
+  static const double formationStagger = 0.35;
 
   /// Expansion bosses: HP by chapter (Chapters 5-9), before difficulty.
-  static const chapterBossHp = [18, 20, 22, 24, 27];
+  static const chapterBossHp = [16, 17, 18, 19, 20];
+
+  /// While a place's boss is up, how often its side order is the place's
+  /// idea (single burgers only: no batches or formations mid-fight).
+  static const double bossIdeaChance = 0.3;
 
   /// Spawn rate while an alien scene plays (fraction of normal): the story
   /// gets the stage, the line doesn't stop.

@@ -3912,7 +3912,9 @@ class YeehawGame extends FlameGame {
     // machine waits for the next wave instead of stacking on top of it.
     final machineDue = _iceCreamOwed || n == Tuning.iceCreamFromWave;
     _iceCreamOwed = machineDue && supersized;
-    iceCreamAt = (_firstShift || supersized)
+    // A new place's first wave belongs to its own idea: no machine.
+    iceCreamAt =
+        (_firstShift || supersized || (storyExpansion && _chapterStep == 0))
         ? null
         : (machineDue ||
               (_mod(ShiftModifier.oshaNightmare) &&
@@ -5207,6 +5209,26 @@ class YeehawGame extends FlameGame {
     }
     if (wavePart == WavePart.managersSpecial) {
       if (_firstShift) return _spawn(TargetKind.classic);
+      // In the extended story the boss brings the place's idea along
+      // (still one thing at a time: no hazards while it's up).
+      if (storyExpansion && _rng.nextDouble() < Tuning.bossIdeaChance) {
+        switch (propField.location) {
+          case Location.motel:
+            _spawnFloatie();
+          case Location.grocery:
+            _spawnLane();
+          case Location.area57:
+            _spawnScanned();
+          // Mid-fight the line sends one at a time.
+          case Location.factory:
+            _roadBurger(lane: _rng.nextBool() ? -1 : 1);
+          case Location.corporate:
+            _roadBurger().flag = 'INTERN';
+          default:
+            _spawn(TargetKind.classic);
+        }
+        return;
+      }
       // No ranch on the lens while a boss is up: one threat at a time.
       final sides = [TargetKind.salad, TargetKind.curlyFry];
       _spawn(sides[_rng.nextInt(sides.length)]);
@@ -5454,6 +5476,7 @@ class YeehawGame extends FlameGame {
       ..tauntUsed =
           true // far too relaxed to taunt
       ..spin *= 0.4;
+    spawnTimer *= Tuning.floatieRest; // two taps: a little more room
   }
 
   void _popFloatie(Target t, Offset p) {
@@ -5504,8 +5527,7 @@ class YeehawGame extends FlameGame {
   void _updateAssembly(double dt) {
     if (_assemblyLeft <= 0) return;
     if (!storyExpansion ||
-        wavePart != WavePart.regular ||
-        state != GameState.playing) {
+        (state != GameState.playing && state != GameState.boss)) {
       _assemblyLeft = 0;
       return;
     }
@@ -5527,7 +5549,7 @@ class YeehawGame extends FlameGame {
     for (var i = 0; i < 3; i++) {
       _lobBurger(
           fromLeft: fromLeft,
-          flightScale: 1 + i * 0.2,
+          flightScale: 1 + i * Tuning.formationStagger,
           y0: h * (0.3 + i * 0.07),
           apex: h * (0.2 + i * 0.06),
         )
@@ -9593,7 +9615,7 @@ class YeehawGame extends FlameGame {
 
   void _announceBoss() {
     sound.play(Sfx.orderBell); // order up
-    _secretBoss = wave > finalWave && _rng.nextDouble() < 0.25
+    _secretBoss = nightShift && _rng.nextDouble() < 0.25
         ? 1 + _rng.nextInt(3)
         : 0;
     _secretPhase = 0;
@@ -9610,12 +9632,15 @@ class YeehawGame extends FlameGame {
       haptics.warning();
       return;
     }
+    final themed = _placeBoss;
+    if (themed != null) data.save.discover('boss.${propField.location.name}');
     banners.add(
       GameBanner(
-        wave == finalWave
-            ? 'THE FINAL ORDER\nAPPROACHES.'
-            : "THE MANAGER'S SPECIAL\nAPPROACHES.",
-        subtitle: '$_bossHp TAPS. NO SUBSTITUTIONS.',
+        themed?.name ??
+            (wave == finalWave
+                ? 'THE FINAL ORDER\nAPPROACHES.'
+                : "THE MANAGER'S SPECIAL\nAPPROACHES."),
+        subtitle: themed?.subtitle ?? '$_bossHp TAPS. NO SUBSTITUTIONS.',
         size: 26,
         duration: Tuning.bossWarning,
         blink: true,
@@ -9650,9 +9675,63 @@ class YeehawGame extends FlameGame {
       ..x = vanishX
       ..y = horizonY
       ..scale = t.minScale;
+    // The extended story's places each dress the Triple-Decker their way.
+    final themed = _placeBoss;
+    if (themed != null) {
+      t
+        ..flag = themed.flag
+        ..tint = themed.tint
+        ..tintAmount = themed.tint == null ? 0 : 0.28
+        ..floatie = propField.location == Location.motel;
+      if (propField.location == Location.area57) {
+        t
+          ..scanAt = Tuning.scanAt
+          ..scanHold = Tuning.scanHold * 2; // a long look, a free volley
+      }
+    }
     targets.add(t);
     boss = t;
   }
+
+  /// The boss each extended-story place sends on its third wave: the same
+  /// Triple-Decker the player knows (same taps, same rules), in costume,
+  /// bringing the place's idea along as its side order.
+  ({String name, String subtitle, String flag, Color? tint})? get _placeBoss =>
+      !storyExpansion
+      ? null
+      : switch (propField.location) {
+          Location.motel => (
+            name: 'THE DEEP END\nCHECKS IN.',
+            subtitle: 'A TRIPLE-DECKER ON A POOL FLOAT. $_bossHp TAPS.',
+            flag: 'DO NOT DISTURB',
+            tint: const Color(0xFF6FD3FF),
+          ),
+          Location.grocery => (
+            name: 'CLEANUP ON\nAISLE FIVE.',
+            subtitle: 'THE BULK BUY. $_bossHp TAPS. NO COUPONS.',
+            flag: 'BULK',
+            tint: null,
+          ),
+          Location.area57 => (
+            name: 'SUBJECT 57\nHAS ESCAPED.',
+            subtitle: 'IT STOPS AT THE SCANNER. $_bossHp TAPS.',
+            flag: 'CLASSIFIED',
+            tint: const Color(0xFF9DFF9A),
+          ),
+          Location.factory => (
+            name: 'THE PICKLE PRESS\nIS ONLINE.',
+            subtitle: 'FAILED QUALITY CONTROL. $_bossHp TAPS.',
+            flag: 'QA FAIL',
+            tint: const Color(0xFF7FCB4A),
+          ),
+          Location.corporate => (
+            name: 'THE EXECUTIVE\nWILL SEE YOU NOW.',
+            subtitle: 'FINAL REVIEW. $_bossHp TAPS. NO APPEALS.',
+            flag: 'CEO',
+            tint: const Color(0xFFFFD36B),
+          ),
+          _ => null,
+        };
 
   @visibleForTesting
   void debugDefeatBoss() {
