@@ -272,8 +272,6 @@ class Tuning {
   static const double ranchScrubEffort = 2.2;
 
   // Broken ice cream machine
-  static const double iceCreamChancePerWave = 0.15;
-  static const int iceCreamFromWave = 6;
   static const int unplugTaps = 5;
   static const double freezeSeconds = 1.5;
   static const double machineMaxLife = 15;
