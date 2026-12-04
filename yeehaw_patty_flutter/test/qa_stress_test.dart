@@ -237,6 +237,11 @@ void main() {
     // Saves clamp currency to a 32-bit range so it can never overflow.
     expect(g.data.greasyGold, 2147483647);
     for (final w in Weapon.values) {
+      if (w.earnedBy != null) {
+        // Earned in the story, never sold: no amount of gold buys it.
+        expect(g.data.purchase(w), isFalse);
+        g.data.clearChapter(w.earnedBy!);
+      }
       expect(g.data.purchase(w), isTrue);
       g.data.equip(w);
       expect(g.data.equipped, w);

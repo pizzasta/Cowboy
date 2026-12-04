@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart' hide Badge;
 
+import '../game/chapters.dart';
 import '../game/game_data.dart';
 import '../game/motion.dart';
 import '../game/sound_manager.dart';
@@ -27,6 +28,10 @@ class _WeaponShopOverlayState extends State<WeaponShopOverlay> {
       : const Duration(milliseconds: 180);
   _Tab _tab = _Tab.weapons;
   bool get _hatsTab => _tab != _Tab.weapons; // either cosmetics tab
+
+  /// Chapter 10's rewards stay off the shelf until it's been reached.
+  bool _secretsOpen(GameData data) =>
+      data.chapterReached.index >= Chapter.mothership.index;
 
   void _buy(Weapon weapon) {
     final data = widget.game.data;
@@ -130,8 +135,20 @@ class _WeaponShopOverlayState extends State<WeaponShopOverlay> {
                 if (_tab == _Tab.hats) ...[
                   _hatRow(data, null),
                   for (final hat in Hat.values) _hatRow(data, hat),
-                ] else
-                  for (final outfit in Outfit.values) _outfitRow(data, outfit),
+                ] else ...[
+                  for (final outfit in Outfit.values)
+                    if (!outfit.secret || _secretsOpen(data))
+                      _outfitRow(data, outfit),
+                  const SizedBox(height: 6),
+                  Text(
+                    'FOR THE TINY ALIENS',
+                    style: YP.title(15, color: YP.gold),
+                  ),
+                  const SizedBox(height: 6),
+                  for (final a in AlienAccessory.values)
+                    if (a.earnedBy != Chapter.mothership || _secretsOpen(data))
+                      _accessoryRow(data, a),
+                ],
               ] else
                 for (final weapon in Weapon.values) _row(data, weapon),
               Text(
@@ -163,6 +180,18 @@ class _WeaponShopOverlayState extends State<WeaponShopOverlay> {
         data.equip(weapon);
         widget.game.haptics.tap();
       });
+    } else if (weapon.earnedBy != null) {
+      // Story weapons are earned, never sold.
+      action = Semantics(
+        label: 'Locked. Clear Chapter ${weapon.earnedBy!.number} to earn it.',
+        child: ExcludeSemantics(
+          child: Text(
+            'CLEAR\nCH. ${weapon.earnedBy!.number}',
+            textAlign: TextAlign.center,
+            style: YP.title(12, color: YP.ink).copyWith(shadows: []),
+          ),
+        ),
+      );
     } else {
       action = _pill(
         '${weapon.cost}\nGOLD',
@@ -438,6 +467,69 @@ class _WeaponShopOverlayState extends State<WeaponShopOverlay> {
                 ),
                 const SizedBox(height: 2),
                 Text(outfit.requirement, style: YP.body(11, color: YP.ink)),
+              ],
+            ),
+          ),
+          const SizedBox(width: 6),
+          action,
+        ],
+      ),
+    );
+  }
+
+  Widget _accessoryRow(GameData data, AlienAccessory a) {
+    final earned = data.accessoryEarned(a);
+    final worn = data.alienAccessory == a;
+    final Widget action;
+    if (worn) {
+      action = Text(
+        'WEARING',
+        style: YP
+            .title(12, color: const Color(0xFF3E7A1E))
+            .copyWith(shadows: []),
+      );
+    } else if (earned) {
+      action = _pill('EQUIP', YP.woodLight, () {
+        data.equipAccessory(a);
+        widget.game.haptics.tap();
+        setState(() {});
+      });
+    } else {
+      action = const Icon(Icons.lock, color: Color(0xFF6B6B6B), size: 30);
+    }
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [YP.parchment, YP.parchmentDark],
+        ),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: worn ? YP.gold : YP.woodDark,
+          width: worn ? 3 : 2,
+        ),
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 40,
+            height: 48,
+            child: Opacity(
+              opacity: earned ? 1 : 0.5,
+              child: const ArtImage('alien_think', fit: BoxFit.contain),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  a.title.toUpperCase(),
+                  style: YP.title(13, color: YP.ink).copyWith(shadows: []),
+                ),
+                Text(a.requirement, style: YP.body(11, color: YP.ink)),
               ],
             ),
           ),

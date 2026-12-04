@@ -73,6 +73,47 @@ class _DeathReceiptOverlayState extends State<DeathReceiptOverlay>
     super.dispose();
   }
 
+  /// RIDE AGAIN from Wave 1, or (past Chapter 1) RETRY CHAPTER first, so
+  /// losing at Wave 24 never means starting over at Wave 1.
+  List<Widget> _retryButtons() {
+    final game = widget.game;
+    final chapter = game.lastChapter;
+    if (game.lastRunNight) {
+      return [
+        NeonButton(
+          'NIGHT SHIFT AGAIN',
+          onTap: game.startNightShift,
+          width: 260,
+        ),
+        const SizedBox(height: 8),
+        WoodButton('RIDE AGAIN · WAVE 1', width: 260, onTap: game.startRun),
+        const SizedBox(height: 12),
+      ];
+    }
+    if (chapter == null || chapter.number <= 1) {
+      return [
+        NeonButton('RIDE AGAIN', onTap: game.startRun, width: 260),
+        const SizedBox(height: 12),
+      ];
+    }
+    return [
+      NeonButton(
+        'RETRY CHAPTER ${chapter.number}',
+        onTap: game.retryChapter,
+        width: 260,
+      ),
+      const SizedBox(height: 4),
+      Text(
+        'FROM WAVE ${chapter.startWave} · ${chapter.title.toUpperCase()}',
+        textAlign: TextAlign.center,
+        style: YP.body(12, color: YP.gold),
+      ),
+      const SizedBox(height: 8),
+      WoodButton('RIDE AGAIN · WAVE 1', width: 260, onTap: game.startRun),
+      const SizedBox(height: 12),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final run = widget.game.lastRun;
@@ -87,14 +128,7 @@ class _DeathReceiptOverlayState extends State<DeathReceiptOverlay>
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 30),
             child: Column(
               children: [
-                if (!_hideButtons) ...[
-                  NeonButton(
-                    'RIDE AGAIN',
-                    onTap: widget.game.startRun,
-                    width: 260,
-                  ),
-                  const SizedBox(height: 12),
-                ],
+                if (!_hideButtons) ..._retryButtons(),
                 // Printer slot
                 Container(
                   width: 330,

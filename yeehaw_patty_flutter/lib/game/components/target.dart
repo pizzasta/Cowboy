@@ -207,6 +207,18 @@ class Target {
   /// Optional toothpick flag stuck in the bun (e.g. "99¢").
   String? flag;
 
+  // ---- The extended story's place mechanics (one per location) ----
+  /// Motel: riding a pool float. The first hit pops the float.
+  bool floatie = false;
+
+  /// Mothership, zero gravity: sways and bobs on a steady sine (Waves 28+).
+  bool zeroG = false;
+
+  /// Area 57: stops at the security scanner (road progress) for a beat.
+  double scanAt = -1;
+  double scanHold = 0;
+  bool scanned = false;
+
   /// Which Slider Stampede box a mini slider came out of.
   int group = 0;
 
@@ -370,7 +382,37 @@ class Target {
       );
     }
     if (flag != null && !dead) _drawFlag(canvas, flag!, w, h, drawAlpha);
+    if (floatie && !dead) _drawFloat(canvas, w, h, drawAlpha);
     canvas.restore();
+  }
+
+  /// The Motel's pool float: a striped pink donut around the burger's
+  /// middle (front half only, so the burger sits inside it).
+  void _drawFloat(Canvas canvas, double w, double h, double a) {
+    final ring = Rect.fromCenter(
+      center: Offset(0, h * 0.18),
+      width: w * 1.12,
+      height: h * 0.42,
+    );
+    final tube = math.max(3.0, h * 0.11);
+    final ink = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = tube + 3
+      ..color = Color.fromRGBO(74, 46, 32, a);
+    final pink = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = tube
+      ..color = Color.fromRGBO(255, 128, 176, a);
+    final stripe = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = tube
+      ..color = Color.fromRGBO(255, 246, 236, a);
+    // The front half of the ring (0..pi is the lower arc).
+    canvas.drawArc(ring, 0, math.pi, false, ink);
+    canvas.drawArc(ring, 0, math.pi, false, pink);
+    for (var i = 0; i < 3; i++) {
+      canvas.drawArc(ring, 0.35 + i * 0.95, 0.28, false, stripe);
+    }
   }
 
   /// The closed box split in two: the lid (top 40%) swings open on its back hinge.

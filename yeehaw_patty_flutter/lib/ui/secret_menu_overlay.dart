@@ -15,6 +15,8 @@ class SecretMenuOverlay extends StatelessWidget {
     Ending.healthy: 'Eat your greens. Three helpings. One run.',
     Ending.alvie: 'He likes chin scratches. Ten of them. Then win.',
     Ending.flawless: "Don't get hit. Don't touch the salad. Win anyway.",
+    Ending.corporate: 'Finish the story. Corporate wants a word.',
+    Ending.mothership: 'Follow that building.',
   };
 
   @override
@@ -34,7 +36,11 @@ class SecretMenuOverlay extends StatelessWidget {
                 style: YP.body(13, color: YP.gold),
               ),
               const SizedBox(height: 12),
-              for (final e in Ending.values) _endingRow(data, e),
+              for (final e in Ending.values)
+                // The last ending isn't even listed until the twist is seen.
+                if (e != Ending.mothership ||
+                    data.endingsSeen.contains(Ending.corporate.name))
+                  _endingRow(data, e),
               const SizedBox(height: 4),
               _line(
                 "Alvie's Crown",

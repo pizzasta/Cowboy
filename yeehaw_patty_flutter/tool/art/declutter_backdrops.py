@@ -35,6 +35,32 @@ LOOKS = {
                           keep=[(.82, .20, .22, .12)]),
     'bg_fever': dict(sigma=1.6, soften=.55, desat=.22, flatten=.16,
                      haze=.0, horizon=.5, band=(.36, .50, .10, .95)),
+    # Story expansion (chapters 5-9).
+    'bg_motel': dict(sigma=2.2, soften=.70, desat=.22, flatten=.18,
+                     haze=.06, horizon=.43, band=(.30, .48, .30, .92),
+                     keep=[(.12, .17, .14, .09)]),  # the MOTEL sign
+    'bg_grocery': dict(sigma=2.4, soften=.75, desat=.24, flatten=.20,
+                       haze=.0, horizon=.45, band=(.30, .48, .30, .92),
+                       keep=[(.5, .27, .14, .06)]),  # today's special
+    'bg_area57': dict(sigma=2.2, soften=.70, desat=.22, flatten=.18,
+                      haze=.06, horizon=.42, band=(.30, .48, .30, .92),
+                      keep=[(.62, .30, .12, .06)]),  # the AREA 57 door
+    'bg_factory': dict(sigma=1.4, soften=.45, desat=.12, flatten=.10,
+                       haze=.0, horizon=.47, band=(.30, .48, .30, .92)),
+    'bg_corporate': dict(sigma=2.4, soften=.75, desat=.24, flatten=.20,
+                         haze=.0, horizon=.50, band=(.30, .48, .30, .92),
+                         keep=[(.5, .26, .12, .06)]),  # the golden burger crest
+    # The secret final chapter (Chapter 10). The pickle tank breaks open
+    # when the Final Pickle gets out (Wave 30), so there are two paintings.
+    'bg_mothership': dict(sigma=1.8, soften=.55, desat=.14, flatten=.12,
+                          haze=.0, horizon=.46, band=(.30, .48, .34, .92),
+                          keep=[(.42, .28, .30, .14),     # Earth, out the window
+                                (.82, .43, .09, .14)]),  # the pickle tank
+    'bg_mothership_breach': dict(sigma=1.8, soften=.55, desat=.14, flatten=.12,
+                                 haze=.0, horizon=.46, band=(.30, .48, .34, .92),
+                                 keep=[(.42, .28, .30, .14),
+                                       (.62, .40, .12, .15),   # the broken tank
+                                       (.82, .43, .09, .14)]),
 }
 
 
@@ -84,5 +110,8 @@ def process(name, look):
 
 
 if __name__ == '__main__':
+    import sys
+    only = set(sys.argv[1:])  # optional: just these backdrops
     for n, l in LOOKS.items():
-        process(n, l)
+        if not only or n in only:
+            process(n, l)

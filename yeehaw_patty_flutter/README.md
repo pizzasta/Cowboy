@@ -162,4 +162,8 @@ How the two branches stay in step:
 
 - **Privacy:** declare **Data Not Collected** (App Store) and **No data collected** (Play Data safety). Everything stays on the device.
 - **Fonts:** Rye, Special Elite and Courier Prime are bundled under permissive licenses.
+- **Art:** the place paintings (`bg_motel`, `bg_grocery`, `bg_area57`, `bg_corporate`, `bg_mothership`, `bg_mothership_breach`) were supplied by the owner; sources are in `tool/art/src/backdrops/`, decluttered by `tool/art/declutter_backdrops.py`. The Burger Factory is a procedural stand-in. The twist and finale art (`tool/art/twist_art.py`) is composited from those paintings and the game's own sprites with Pillow. Condiment weapon icons come from `tool/art/condiment_icons.py`.
+- **Music and ambience:** synthesized by `tool/audio/generate_audio.py` and `tool/audio/make_ambience.sh` (SoX). No samples, nothing to license.
+- **Voices:** Piper with the LibriTTS-R model (CC BY 4.0); see `docs/VOICE_CREDITS.md` for the required credit line.
+- **No spoilers:** the store listing and screenshots never show Chapter 10, the Mothership or the Linda twist. Keep it that way.
 - **Content rating:** cartoon violence against food.
