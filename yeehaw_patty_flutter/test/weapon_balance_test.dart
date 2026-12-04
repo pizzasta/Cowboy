@@ -40,6 +40,26 @@ void main() {
   });
 
   test('prices follow the simulated economy (docs/AUDIT_REPORT.md)', () {
-    expect(Weapon.values.map((w) => w.cost).toList(), [0, 120, 550, 1500]);
+    final shop = Weapon.values.where((w) => w.earnedBy == null);
+    expect(shop.map((w) => w.cost).toList(), [0, 120, 550, 1500]);
+  });
+
+  test('story weapons are earned by clearing a chapter, never sold, and '
+      'never out-do a shop weapon at its own job', () {
+    final story = Weapon.values.where((w) => w.earnedBy != null).toList();
+    expect(story, [Weapon.relishScattergun, Weapon.secretSauceSprayer]);
+    for (final w in story) {
+      expect(w.cost, 0);
+      expect(w.earnedBy!.isExpansion, isTrue);
+      expect(w.bossDamage, 1);
+    }
+    // The Sauce Sprayer is forgiving, but the Mustard Repeater stays the
+    // precise one and the fastest; the spatula still hits hardest.
+    expect(
+      Weapon.secretSauceSprayer.burgerAimBonus,
+      greaterThan(Weapon.ketchupCannon.burgerAimBonus),
+    );
+    expect(Weapon.secretSauceSprayer.heatPerShot, lessThan(0.02));
+    expect(Weapon.relishScattergun.canClog, isTrue);
   });
 }

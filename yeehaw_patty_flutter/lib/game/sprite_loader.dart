@@ -42,6 +42,8 @@ class GameArt {
     'weapon_ketchup_cannon',
     'weapon_mustard_repeater',
     'weapon_golden_spatula',
+    'weapon_relish_scattergun',
+    'weapon_secret_sauce_sprayer',
     'splat_ketchup',
     'splat_mustard',
     'splat_ranch_lens',

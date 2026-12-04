@@ -178,6 +178,9 @@ class Tuning {
   static const double formationStagger = 0.35;
 
   /// Expansion bosses: HP by chapter (Chapters 5-9), before difficulty.
+  /// Relish Scattergun: how far (fraction of screen width) the relish
+  /// reaches for a second burger.
+  static const relishRadius = 0.16;
   static const chapterBossHp = [16, 17, 18, 19, 20];
 
   /// While a place's boss is up, how often its side order is the place's

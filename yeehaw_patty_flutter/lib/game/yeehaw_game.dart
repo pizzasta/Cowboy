@@ -4352,7 +4352,12 @@ class YeehawGame extends FlameGame {
     _bossBeaten = false;
     // Chapter done: a check mark on the map.
     final c = chapter;
-    if (c != null && wave == c.endWave && !_botHarness) data.clearChapter(c);
+    if (c != null &&
+        wave == c.endWave &&
+        !_botHarness &&
+        data.clearChapter(c)) {
+      _chapterRewards(c);
+    }
     if (_bossWave &&
         won &&
         (wave < finalWave || (storyExpansion && wave < storyFinale)) &&
@@ -4534,6 +4539,7 @@ class YeehawGame extends FlameGame {
     machine = null; // shot to pieces along with everything else
     machineSwitch = null;
     targets.clear();
+    ranchGlobs.clear(); // and the lens wiped
   }
 
   // ------------------------------------------------------------------
@@ -5499,7 +5505,96 @@ class YeehawGame extends FlameGame {
     spawnTimer *= Tuning.floatieRest; // two taps: a little more room
   }
 
+  /// The extended story's hidden encounters, found by shooting the right
+  /// thing at the right moment.
+  void _storyKill(Target t) {
+    switch (t.flag) {
+      case 'INTERN':
+        _lindaFound(
+          'award.unpaid_internship',
+          'UNPAID INTERNSHIP',
+          'You fired the intern. Corporate approves.',
+        );
+      case 'VP' || 'CFO' || 'HR':
+        _formationDown.add(t.flag!);
+        if (_formationDown.length == 3) {
+          _lindaFound(
+            'award.restructuring',
+            'RESTRUCTURING',
+            'The whole leadership team, in one meeting.',
+          );
+        }
+    }
+    if (t.scanAt >= 0 && !t.scanned && t.progress >= t.scanAt) {
+      _lindaFound(
+        'award.tampering',
+        'TAMPERING WITH EVIDENCE',
+        'Blasted a burger mid-scan. Area 57 saw nothing.',
+      );
+    }
+  }
+
+  /// Which of the current formation's executives are down.
+  final Set<String> _formationDown = {};
+
+  static const _chapterAwards = {
+    Chapter.motel: (
+      'award.chapter_motel',
+      'CHECKED OUT',
+      'Survived the Questionable Vacation.',
+    ),
+    Chapter.grocery: (
+      'award.chapter_grocery',
+      'PRICE CHECK',
+      'Cleaned up aisle five. And four. And six.',
+    ),
+    Chapter.area57: (
+      'award.chapter_area57',
+      'NEED TO KNOW',
+      'Absolutely nothing suspicious happened.',
+    ),
+    Chapter.factory: (
+      'award.chapter_factory',
+      'QUALITY CONTROL',
+      'Shut down the Burger Factory.',
+    ),
+    Chapter.corporate: (
+      'award.chapter_corporate',
+      'HOSTILE TAKEOVER',
+      'Corporate got its word.',
+    ),
+  };
+
+  /// A chapter cleared for the first time: its achievement, and whatever
+  /// it earns (outfit, alien accessory, condiment weapon). All free.
+  void _chapterRewards(Chapter c) {
+    final award = _chapterAwards[c];
+    if (award != null) _lindaFound(award.$1, award.$2, award.$3);
+    _checkOutfits();
+    for (final w in Weapon.values.where((w) => w.earnedBy == c)) {
+      _announce(
+        'WEAPON EARNED: ${w.title.toUpperCase()}',
+        'Equip it in the shop. Free, forever.',
+        news: true,
+      );
+    }
+    for (final a in AlienAccessory.values.where((a) => a.earnedBy == c)) {
+      _announce(
+        'FOR THE ALIENS: ${a.title.toUpperCase()}',
+        'Dress them up in the shop.',
+        news: true,
+      );
+    }
+  }
+
   void _popFloatie(Target t, Offset p) {
+    if (storyExpansion) {
+      _lindaFound(
+        'award.no_lifeguard',
+        'NO LIFEGUARD ON DUTY',
+        'Popped a pool floatie. The little one is fine.',
+      );
+    }
     t
       ..floatie = false
       ..hp = 1;
@@ -5563,6 +5658,7 @@ class YeehawGame extends FlameGame {
   /// Corporate: the board arrives in formation. Three at once from one
   /// side, landing one after another.
   void _spawnFormation() {
+    _formationDown.clear();
     final fromLeft = _rng.nextBool();
     final h = size.y;
     const titles = ['VP', 'CFO', 'HR'];
@@ -6427,6 +6523,10 @@ class YeehawGame extends FlameGame {
         if (prop.kind != PropKind.vehicle) {
           sound.play(Sfx.metalHit, volume: 0.35, rate: rand(1.5, 1.7));
         }
+      case Weapon.relishScattergun:
+        stain('splat_mustard', 0.06, const Color(0xFF6DAF3A));
+      case Weapon.secretSauceSprayer:
+        stain('splat_ketchup', 0.05, const Color(0xFFD9692A));
       case Weapon.rustySixShooter:
         break;
     }
@@ -7181,6 +7281,8 @@ class YeehawGame extends FlameGame {
       Weapon.ketchupCannon => (1.0, 0.86, 0.14, 13.0),
       Weapon.mustardRepeater => (0.76, 1.12, 0.075, 5.5),
       Weapon.goldenSpatula => (0.95, 0.94, 0.13, 11.0),
+      Weapon.relishScattergun => (1.0, 0.8, 0.13, 12.0),
+      Weapon.secretSauceSprayer => (0.7, 1.2, 0.07, 5.0),
     };
     sound.play(
       weapon == Weapon.goldenSpatula ? Sfx.spatulaClang : Sfx.revolver,
@@ -7211,6 +7313,8 @@ class YeehawGame extends FlameGame {
       Weapon.ketchupCannon => (0.46, 0.22),
       Weapon.mustardRepeater => (0.26, 0.09),
       Weapon.goldenSpatula => (0.38, 0.2),
+      Weapon.relishScattergun => (0.36, 0.16),
+      Weapon.secretSauceSprayer => (0.26, 0.09),
     };
     final lightColor = isFever ? _neon() : weapon.flashColor;
     if (_effectsTier > 0) {
@@ -7322,6 +7426,10 @@ class YeehawGame extends FlameGame {
   /// Hazards (salads, the customer) are never affected.
   void _weaponSplash(Target dead) {
     if (_clanging) return; // a CLANG kill doesn't CLANG again
+    if (weapon == Weapon.relishScattergun) {
+      _relishPop(dead);
+      return;
+    }
     final mustard = weapon == Weapon.mustardRepeater;
     final spatula = weapon == Weapon.goldenSpatula;
     if (!mustard && !spatula) return;
@@ -7379,6 +7487,44 @@ class YeehawGame extends FlameGame {
         ),
       );
     }
+  }
+
+  /// The Relish Scattergun: the kill flings relish into the one nearest
+  /// burger close by and pops it too (never a boss, never a hazard, and
+  /// never a chain: the popped one doesn't fling again).
+  void _relishPop(Target dead) {
+    final r = size.x * Tuning.relishRadius;
+    final from = Offset(dead.x, dead.y);
+    Target? best;
+    var bestD = r * r;
+    for (final t in targets) {
+      if (t == dead || t.dead || !t.kind.isBurger) continue;
+      if (t.kind == TargetKind.boss) continue;
+      final d = (Offset(t.x, t.y) - from).distanceSquared;
+      if (d <= bestD) {
+        bestD = d;
+        best = t;
+      }
+    }
+    final t = best;
+    if (t == null) return;
+    tracers.add(
+      _obtainTracer(from, Offset(t.x, t.y), const Color(0xFF8CD448), 5),
+    );
+    _clanging = true;
+    _hit(t, Offset(t.x, t.y));
+    _clanging = false;
+    if (realTime - _perkShownAt < 1.0) return;
+    _perkShownAt = realTime;
+    popups.add(
+      _obtainPopup(
+        'RELISHED!',
+        dead.x,
+        dead.y - 40,
+        size: 14,
+        color: const Color(0xFF8CD448),
+      ),
+    );
   }
 
   /// A burger that only counted because of the weapon's aim forgiveness:
@@ -7561,6 +7707,7 @@ class YeehawGame extends FlameGame {
     if (t.kind.isBurger && t.kind != TargetKind.boss && _inAction) {
       _weaponSplash(t);
     }
+    if (storyExpansion && _inAction) _storyKill(t);
     if (t.kind.isBurger) {
       data.bump(Stat.burgersBlasted);
       if (_inAction &&
@@ -8263,18 +8410,26 @@ class YeehawGame extends FlameGame {
       _beatWave = wave;
       return;
     }
-    // A boss wave talks before the boss; the others once things settle.
-    final at = switch (_chapterStep) {
-      0 => 6.0,
-      2 => 3.0,
-      _ => 7.0,
-    };
-    if (wavePart != WavePart.regular || waveClock < at) return;
-    final alive = targets.where((t) => !t.dead).length;
-    final quiet = waveClock > Tuning.waveLength * 0.5
-        ? Tuning.storyBeatLate
-        : Tuning.storyBeatQuiet;
-    if (alive > quiet || _hazardActive || isFever || _isBossOnScreen) return;
+    if (isFever) return;
+    // A wave that never settled (ranch on the lens, a busy boss wave) still
+    // gets its conversation: in the quiet before the boss, or in the break
+    // after the wave. The story is never skipped.
+    final fallback =
+        wavePart == WavePart.bossWarning || wavePart == WavePart.cleared;
+    if (!fallback) {
+      // A boss wave talks before the boss; the others once things settle.
+      final at = switch (_chapterStep) {
+        0 => 6.0,
+        2 => 3.0,
+        _ => 7.0,
+      };
+      if (wavePart != WavePart.regular || waveClock < at) return;
+      final alive = targets.where((t) => !t.dead).length;
+      final quiet = waveClock > Tuning.waveLength * 0.5
+          ? Tuning.storyBeatLate
+          : Tuning.storyBeatQuiet;
+      if (alive > quiet || _hazardActive || _isBossOnScreen) return;
+    }
     _beatWave = wave;
     if (lines.any((x) => x.speaker == Speaker.linda)) linda.storyVisit(size.x);
     banter.exchange(lines);
@@ -9179,6 +9334,7 @@ class YeehawGame extends FlameGame {
       canvas.rotate(waddle + lean + fidget);
       canvas.scale(a.facing.toDouble(), 1); // the art walks to the right
       _drawImage(canvas, img, Rect.fromLTWH(-w / 2, -h, w, h));
+      _drawAccessory(canvas, a, w, h);
       if (afterHours) {
         // Antenna tip, glowing; and a glow stick, waved his own way.
         _glowBead(
@@ -9250,6 +9406,111 @@ class YeehawGame extends FlameGame {
       tp.paint(canvas, r.center - Offset(tp.width / 2, tp.height / 2));
     }
   }
+
+  static const _accessoryInk = Color(0xFF2B1A0E);
+
+  /// The aliens' earned accessory, drawn over the unchanged sprite in its
+  /// own space (feet at 0, head at -h, facing right). Upright poses only.
+  void _drawAccessory(Canvas canvas, TinyAlien a, double w, double h) {
+    final acc = _accessory;
+    if (acc == AlienAccessory.none) return;
+    final ink = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = math.max(0.8, h * 0.018)
+      ..color = _accessoryInk;
+    switch (acc) {
+      case AlienAccessory.none:
+        break;
+      case AlienAccessory.poolFloatie:
+        // Only the smallest (the nervous one) wears it. He insists.
+        if (a.role != AlienRole.nervous) return;
+        final r = Rect.fromCenter(
+          center: Offset(0, -h * 0.3),
+          width: w * 1.05,
+          height: h * 0.16,
+        );
+        canvas.drawOval(
+          r,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = h * 0.08
+            ..color = const Color(0xFFFF8AB8),
+        );
+        for (var i = 0; i < 4; i++) {
+          canvas.drawArc(
+            r,
+            i * math.pi / 2,
+            0.45,
+            false,
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = h * 0.08
+              ..color = const Color(0xFFFFF4F8),
+          );
+        }
+      case AlienAccessory.nameTag:
+        final r = Rect.fromLTWH(-w * 0.12, -h * 0.5, w * 0.3, h * 0.1);
+        canvas.drawRect(r, Paint()..color = const Color(0xFFFFFDF5));
+        canvas.drawRect(
+          Rect.fromLTWH(r.left, r.top, r.width, r.height * 0.35),
+          Paint()..color = const Color(0xFFD23C30),
+        );
+        canvas.drawRect(r, ink);
+      case AlienAccessory.shades:
+        final y = -h * 0.66;
+        final p = Paint()..color = const Color(0xFF15161A);
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(-w * 0.12, y, w * 0.26, h * 0.07),
+            Radius.circular(h * 0.03),
+          ),
+          p,
+        );
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(w * 0.18, y, w * 0.26, h * 0.07),
+            Radius.circular(h * 0.03),
+          ),
+          p,
+        );
+        canvas.drawLine(
+          Offset(w * 0.12, y + h * 0.02),
+          Offset(w * 0.2, y + h * 0.02),
+          p..strokeWidth = math.max(0.8, h * 0.015),
+        );
+      case AlienAccessory.hardHat:
+        final r = Rect.fromCenter(
+          center: Offset(w * 0.08, -h * 0.84),
+          width: w * 0.62,
+          height: h * 0.26,
+        );
+        final hat = Paint()..color = const Color(0xFFFFC832);
+        canvas.drawArc(r, math.pi, math.pi, true, hat);
+        canvas.drawArc(r, math.pi, math.pi, true, ink);
+        final brim = Rect.fromLTWH(
+          r.left - w * 0.06,
+          r.center.dy - h * 0.01,
+          r.width + w * 0.12,
+          h * 0.035,
+        );
+        canvas.drawRect(brim, hat);
+        canvas.drawRect(brim, ink);
+      case AlienAccessory.necktie:
+        final top = -h * 0.5;
+        final tie = Path()
+          ..moveTo(w * 0.02, top)
+          ..lineTo(w * 0.1, top)
+          ..lineTo(w * 0.12, top + h * 0.17)
+          ..lineTo(w * 0.06, top + h * 0.22)
+          ..lineTo(0, top + h * 0.17)
+          ..close();
+        canvas.drawPath(tie, Paint()..color = const Color(0xFFC0282E));
+        canvas.drawPath(tie, ink);
+    }
+  }
+
+  /// Read once per frame from the save (cheap: a prefs lookup).
+  AlienAccessory get _accessory => data.alienAccessory;
 
   void _drawAlienScene(Canvas canvas) {
     final s = alienScene;
