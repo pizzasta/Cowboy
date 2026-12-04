@@ -4,7 +4,7 @@
 // Not part of a plain `flutter test` (the file name has no _test suffix). Run:
 //   SIM_SKILL=average SIM_RUNS=40 SIM_OUT=/tmp/avg.json \
 //     flutter test test/balance/balance_sim.dart
-// Optional: SIM_WEAPON=mustardRepeater, SIM_START_WAVE=11 (Night Shift),
+// Optional: SIM_DIFFICULTY=casual|classic|outlaw, SIM_WEAPON=mustardRepeater, SIM_START_WAVE=11 (Night Shift),
 //           SIM_SEED=7, SIM_CAP=1500 (seconds of game time per run).
 import 'dart:convert';
 import 'dart:io';
@@ -65,6 +65,7 @@ void main() {
       game.data.equip(w);
     }
     if (startWave != null && startWave > 10) game.data.unlockNightShift();
+    game.data.difficulty = Difficulty.fromId(env['SIM_DIFFICULTY']);
     game.debugBot(skill);
 
     final results = <Map<String, Object>>[];
@@ -94,6 +95,7 @@ void main() {
       results.add({
         'run': r,
         'skill': skill,
+        'difficulty': game.difficulty.id,
         'weapon': game.data.equipped.name,
         'startWave': startWave ?? 1,
         'maxWave': maxWave,
@@ -114,6 +116,9 @@ void main() {
         'unclogs': game.unclogs,
         'maxHeat': maxHeat,
         'salads': game.saladsShot,
+        'custShot': game.customerShotDown,
+        'custThrows': game.customerThrowTotal,
+        'complaints': game.complaintsTotal,
       });
     }
     File(out).writeAsStringSync(jsonEncode(results));

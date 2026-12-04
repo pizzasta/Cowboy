@@ -87,10 +87,12 @@ void main() {
     expect(iv.first, 1.65, reason: 'Wave 1 plays as before');
     for (var w = 1; w < iv.length; w++) {
       final step = iv[w] / iv[w - 1];
-      expect(step, inInclusiveRange(0.90, 0.96), reason: 'Wave ${w + 1}');
+      // About 3% more burgers a wave (it was 7%: with realistic reaction
+      // times Waves 5-9 were walls; docs/DIFFICULTY.md).
+      expect(step, inInclusiveRange(0.95, 0.99), reason: 'Wave ${w + 1}');
     }
-    // Speed climbs by the same amount every wave: Wave 10 is 1.5x Wave 1.
-    expect(1 + 9 * Tuning.speedPerWave, closeTo(1.5, 0.01));
+    // Speed climbs by the same amount every wave: Wave 10 is ~1.27x Wave 1.
+    expect(1 + 9 * Tuning.speedPerWave, closeTo(1.27, 0.01));
   });
 
   test("a rhythm wave's busiest moment is never denser than two waves on", () {

@@ -62,6 +62,7 @@ class SaveManager {
   static const kReducedMotion = 'yp.reducedMotion';
   static const kModifierScores = 'yp.modifierHighScores';
   static const kActiveModifiers = 'yp.activeModifiers';
+  static const kDifficulty = 'yp.difficulty';
 
   /// Settings survive a progress reset.
   static const settingsKeys = {
@@ -72,6 +73,7 @@ class SaveManager {
     kShakeScale,
     kReducedFlashing,
     kReducedMotion,
+    kDifficulty,
   };
 
   // ------------------------------------------------------------------
@@ -260,6 +262,10 @@ class SaveManager {
   set screenShakeScale(double v) => setDouble(kShakeScale, v.clamp(0.0, 1.0));
 
   /// Tones down white hit-flashes and the FEVER-DREAM strobe.
+  String? get difficulty => getString(kDifficulty);
+  set difficulty(String? v) =>
+      v == null ? prefs.remove(kDifficulty) : prefs.setString(kDifficulty, v);
+
   bool get reducedFlashing => getBool(kReducedFlashing);
   set reducedFlashing(bool v) => setBool(kReducedFlashing, v);
 
