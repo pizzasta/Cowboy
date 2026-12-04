@@ -107,6 +107,14 @@ class GameArt {
     'story_gas_station',
     'story_fair_judging',
     'story_fair_ride',
+    // The extended story (Chapters 5-9): one painting per place, plus the
+    // Motel's postcard.
+    'bg_motel',
+    'bg_grocery',
+    'bg_area57',
+    'bg_factory',
+    'bg_corporate',
+    'story_motel_pool',
     // The After-Hours Special: the fair by night, glow-in-the-dark food.
     'bg_fair_night',
     'glow_burger',
@@ -216,6 +224,13 @@ class GameArt {
         name.startsWith('glow_') ||
         name.startsWith('amb_') ||
         name == 'bg_fair_night' ||
+        const {
+          'bg_motel',
+          'bg_grocery',
+          'bg_area57',
+          'bg_factory',
+          'bg_corporate',
+        }.contains(name) ||
         name == 'bg_county_fair') {
       _images.remove(name);
       return; // optional art has no placeholder

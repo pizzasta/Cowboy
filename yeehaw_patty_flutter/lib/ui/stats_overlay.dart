@@ -742,6 +742,36 @@ class _EmployeeHandbook extends StatelessWidget {
       'The County Fair',
       'Funnel cake. Ferris wheel. Fury.',
     ),
+    (
+      'Locations',
+      'location.motel',
+      'The Roadside Motel',
+      'I\'ve seen better accommodations behind a dumpster.',
+    ),
+    (
+      'Locations',
+      'location.grocery',
+      'The Grocery Store',
+      'Attention shoppers. Management has given up.',
+    ),
+    (
+      'Locations',
+      'location.area57',
+      'Area 57',
+      'Absolutely nothing suspicious.',
+    ),
+    (
+      'Locations',
+      'location.factory',
+      'The Burger Factory',
+      'Where the burgers come from. Hairnets required.',
+    ),
+    (
+      'Locations',
+      'location.corporate',
+      'Corporate Headquarters',
+      'Corporate wants a word.',
+    ),
   ];
 
   @override

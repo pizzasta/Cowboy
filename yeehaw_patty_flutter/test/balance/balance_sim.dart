@@ -4,7 +4,7 @@
 // Not part of a plain `flutter test` (the file name has no _test suffix). Run:
 //   SIM_SKILL=average SIM_RUNS=40 SIM_OUT=/tmp/avg.json \
 //     flutter test test/balance/balance_sim.dart
-// Optional: SIM_DIFFICULTY=casual|classic|outlaw, SIM_WEAPON=mustardRepeater, SIM_START_WAVE=11 (Night Shift),
+// Optional: SIM_DIFFICULTY=casual|classic|outlaw, SIM_WEAPON=mustardRepeater, SIM_START_WAVE=11 (the extended story; add SIM_NIGHT=1 for Night Shift),
 //           SIM_SEED=7, SIM_CAP=1500 (seconds of game time per run).
 import 'dart:convert';
 import 'dart:io';
@@ -77,7 +77,13 @@ void main() {
       if (Platform.environment['SIM_ASSIST'] == '0') {
         game.data.save.setInt('yp.roughShifts', 0);
       }
-      game.startRun();
+      // SIM_NIGHT=1 plays Night Shift (its own mode); otherwise a start
+      // wave past 10 is the extended story.
+      if (Platform.environment['SIM_NIGHT'] == '1') {
+        game.startNightShift();
+      } else {
+        game.startRun();
+      }
       if (startWave != null) game.debugStartAtWave(startWave);
       var t = 0.0;
       final burgers0 = game.data.stat(Stat.burgersBlasted);
@@ -102,7 +108,8 @@ void main() {
         'endWave': game.wave,
         'part': game.wavePart.name,
         'cause': game.lastDeathCause.name,
-        'clearedW10': game.debugClears.isNotEmpty,
+        'clearedW10': game.debugClears.contains(10),
+        'clears': List.of(game.debugClears),
         'healthyEnding': game.traitor,
         'timedOut': !ended(),
         'seconds': t.round(),

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'chapters.dart';
 import 'daily_special.dart';
 import 'employee_career.dart';
 import 'motion.dart';
@@ -433,6 +434,15 @@ class GameData extends ChangeNotifier {
         .where((h) => h.name == hatName && unlockedHats.contains(h))
         .firstOrNull;
     highestWave = save.getInt(_kHighestWave);
+    chapterReached =
+        Chapter.byNumber(
+          save.getInt(SaveManager.kChapterReached, fallback: 1),
+        ) ??
+        Chapter.values.first;
+    final clearedNames = save.getStringList(SaveManager.kChaptersCleared);
+    chaptersCleared = Chapter.values
+        .where((c) => clearedNames.contains(c.name))
+        .toSet();
     runsCompleted = save.completedRuns;
     ratePromptDone = save.getBool(_kRatePrompt);
     catPetRewarded = save.getBool(_kCatPet);
@@ -705,6 +715,40 @@ class GameData extends ChangeNotifier {
   Hat? equippedHat;
   late int highestWave;
   late int runsCompleted;
+
+  /// The furthest story chapter reached: every chapter up to it can be
+  /// started (or replayed) from the chapter menu. Never goes back down.
+  late Chapter chapterReached;
+
+  /// Chapters whose last wave has been beaten (a check mark on the map).
+  late Set<Chapter> chaptersCleared;
+
+  List<Chapter> get unlockedChapters =>
+      Chapter.values.where((c) => c.index <= chapterReached.index).toList();
+
+  /// The extended story is open once the original ending has been seen.
+  bool get storyContinues => chapterReached.isExpansion;
+
+  /// Reaching a chapter's first wave unlocks it for good (a checkpoint).
+  /// Returns true the first time.
+  bool reachChapter(Chapter c) {
+    if (c.index <= chapterReached.index) return false;
+    chapterReached = c;
+    save.setInt(SaveManager.kChapterReached, c.number);
+    notifyListeners();
+    return true;
+  }
+
+  /// A chapter's last wave beaten. Returns true the first time.
+  bool clearChapter(Chapter c) {
+    if (!chaptersCleared.add(c)) return false;
+    save.setStringList(
+      SaveManager.kChaptersCleared,
+      chaptersCleared.map((x) => x.name),
+    );
+    notifyListeners();
+    return true;
+  }
 
   /// The first shift is deliberately small: burgers, one salad, a death
   /// receipt. Everything else (encounters, hazards, the speaker gamble,

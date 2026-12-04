@@ -20,7 +20,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / 'tool' / 'art' / 'src' / 'backdrops' / 'bg_factory.jpg'
-SIZE = (960, 1720)  # same as the other painted backdrops
+SIZE = (828, 1484)  # same as the other expansion backdrops
 FONT = ROOT / 'assets' / 'fonts'
 
 W, H = 1200, 2150

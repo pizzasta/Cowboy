@@ -115,6 +115,13 @@ class Ambience {
       Location.fastFoodRestaurant => (3, 0.12, 0.42),
       Location.gasStation => (4, 0.05, 0.3),
       Location.countyFair => afterHours ? (2, 0.04, 0.14) : (3, 0.03, 0.18),
+      // Outdoors in the expansion: a little desert sky above the buildings.
+      Location.motel => (3, 0.03, 0.12),
+      Location.area57 => (3, 0.03, 0.1),
+      // Indoors: no sky, no clouds.
+      Location.grocery ||
+      Location.factory ||
+      Location.corporate => (0, 0.0, 0.0),
     };
     for (var i = 0; i < count; i++) {
       _clouds.add(
@@ -179,7 +186,9 @@ class Ambience {
     _balloons.removeWhere((b) => b.done);
     final busy = _crossers.length >= 2;
     // A car now and then (not while a sight is crossing: one thing at once).
-    if (location != Location.countyFair && sight == null) {
+    if ((location == Location.fastFoodRestaurant ||
+            location == Location.gasStation) &&
+        sight == null) {
       _carIn -= dt;
       if (_carIn <= 0 && !busy) {
         _carIn = 14 + _rng.nextDouble() * 22;
@@ -250,11 +259,13 @@ class Ambience {
       Location.gasStation => const Color(0xFFFFFFFF),
       Location.countyFair =>
         afterHours ? const Color(0xFF8C93C8) : const Color(0xFFFFE2B0),
+      _ => const Color(0xFFFFE6C8),
     };
     final strength = switch (location) {
       Location.fastFoodRestaurant => 0.32,
       Location.gasStation => 0.62,
       Location.countyFair => afterHours ? 0.22 : 0.4,
+      _ => 0.4,
     };
     for (final c in _clouds) {
       final img = art('amb_cloud_${c.sprite + 1}');
@@ -289,6 +300,9 @@ class Ambience {
         for (final b in quality > 0 ? _balloons : const <_Balloon>[]) {
           _drawBalloon(canvas, bg, b);
         }
+      default:
+        // The expansion's places animate through their own story props.
+        break;
     }
     for (final c in _crossers) {
       _drawCrosser(canvas, bg, c);

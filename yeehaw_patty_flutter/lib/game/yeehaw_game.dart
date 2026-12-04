@@ -23,6 +23,7 @@ export 'game_state.dart';
 import 'components/effects.dart';
 import 'components/game_text.dart';
 import 'targets.dart';
+import 'chapters.dart';
 import 'alien_scenes.dart';
 import 'ambience.dart';
 import 'lighting.dart';
@@ -64,7 +65,9 @@ enum Ending {
   justice('Justice Was Served'),
   healthy('Healthy Choices'),
   alvie('Alvie Takes Over'),
-  flawless('Flawless Order');
+  flawless('Flawless Order'),
+  // The extended story's finale: Wave 25 at Corporate.
+  corporate('Corporate Wants a Word');
 
   const Ending(this.title);
   final String title;
@@ -1802,6 +1805,7 @@ class YeehawGame extends FlameGame {
   static const ovDaily = 'daily';
   static const ovSecret = 'secret';
   static const ovShiftModifiers = 'shiftModifiers';
+  static const ovChapters = 'chapters';
 
   // 5-star polish pack
   bool lowBatteryOutlaw = false;
@@ -1838,7 +1842,30 @@ class YeehawGame extends FlameGame {
 
   /// True when the victory overlay was opened from Settings ("Replay Ending").
   bool victoryReplay = false;
-  bool get nightShift => wave > finalWave;
+
+  /// Night Shift: the separate survival mode (Waves 11+ at the original
+  /// three places, 2x gold). Chosen from the title screen or the ending.
+  bool nightRun = false;
+  bool get nightShift => nightRun && wave > finalWave;
+
+  /// The extended story: Chapters 5-9, Waves 11-25 (see [Chapter]).
+  bool get storyExpansion => !nightRun && wave > finalWave;
+
+  /// The last story wave (Corporate's boss).
+  static const storyFinale = Chapter.finaleWave;
+
+  /// The story chapter this wave belongs to (null in Night Shift).
+  Chapter? get chapter => nightRun ? null : Chapter.forWave(math.max(1, wave));
+
+  /// 0, 1 or 2: how far into its chapter an expansion wave is.
+  int get _chapterStep => storyExpansion ? Chapter.waveInChapter(wave) : 0;
+
+  /// The chapter the last run ended in, for RETRY CHAPTER (null after a
+  /// Night Shift run).
+  Chapter? lastChapter;
+
+  /// Whether the last run was Night Shift (the receipt offers it again).
+  bool lastRunNight = false;
 
   /// The After-Hours Special: the fair's last wave, after closing time,
   /// lit by its own neon. Only the look changes: same pace, same rules.
@@ -3349,6 +3376,7 @@ class YeehawGame extends FlameGame {
     ovDaily,
     ovSecret,
     ovShiftModifiers,
+    ovChapters,
   ];
   GameState _resumeTo = GameState.playing;
 
@@ -3445,6 +3473,9 @@ class YeehawGame extends FlameGame {
   /// Everything a run touches, back to factory settings. Used by RIDE AGAIN,
   /// MENU and CASH OUT so nothing leaks from one run into the next.
   void _resetRunState() {
+    nightRun = false;
+    _assemblyLeft = 0;
+    _laneNext = 0;
     _pairIn = null;
     hatsRefilled = 0;
     _bossBeaten = false;
@@ -3634,7 +3665,26 @@ class YeehawGame extends FlameGame {
     _enter(GameState.intro);
   }
 
-  void startRun() {
+  /// RIDE AGAIN: a new shift from Wave 1.
+  void startRun() => _startRunAt(1);
+
+  /// A new shift from a chapter's first wave (the chapter menu, or RETRY
+  /// CHAPTER on the receipt). Only chapters already reached can start.
+  void startChapter(Chapter c) {
+    if (c.index > data.chapterReached.index) return;
+    _startRunAt(c.startWave);
+  }
+
+  /// RETRY CHAPTER: back to the start of the chapter the last run ended in.
+  void retryChapter() => startChapter(lastChapter ?? Chapter.values.first);
+
+  /// Night Shift from the title screen (once unlocked).
+  void startNightShift() {
+    if (!data.hasUnlockedNightShift) return;
+    _startRunAt(finalWave + 1, night: true);
+  }
+
+  void _startRunAt(int firstWave, {bool night = false}) {
     _runSerial++;
     _rankAtStart = data.employeeRank;
     if (_botHarness) _botHits.clear();
@@ -3652,7 +3702,11 @@ class YeehawGame extends FlameGame {
           ? data.roughPatchAssist
           : 0;
       _enter(GameState.playing);
-      _beginWave(1);
+      nightRun = night;
+      _beginWave(
+        firstWave,
+        subtitle: night ? 'NIGHT SHIFT. 2X GREASY GOLD.' : null,
+      );
       // Every shift opens with Linda in the corner.
       if (hasLayout) linda.cameo(size.x);
     }
@@ -3789,7 +3843,13 @@ class YeehawGame extends FlameGame {
     data.recordWave(n);
     _checkDaily();
     _checkOutfits();
-    final loc = Location.forWave(n);
+    final loc = Location.forWave(n, night: nightRun);
+    // Story checkpoints: reaching a chapter's first wave saves it for good.
+    var checkpoint = false;
+    if (!nightRun && !_botHarness) {
+      final c = Chapter.forWave(n);
+      if (n == c.startWave && data.reachChapter(c)) checkpoint = true;
+    }
     if (loc != propField.location) {
       _setLocation(loc);
       _visitLocation(loc);
@@ -3805,6 +3865,10 @@ class YeehawGame extends FlameGame {
                 n == finalWave
                     ? 'Back where it started. Final showdown.'
                     : 'Back to the Drive-Thru.',
+              // The extended story: the chapter's name.
+              _ =>
+                'CHAPTER ${Chapter.forWave(n).number}: '
+                    '${Chapter.forWave(n).title.toUpperCase()}',
             },
             size: 22,
             color: const Color(0xFFFFCC4D),
@@ -3882,10 +3946,14 @@ class YeehawGame extends FlameGame {
         subtitle: supersized
             ? 'SUPERSIZED. 3X GREASY GOLD.'
             : (subtitle ??
-                  (n == 1 && roughPatch > 0
+                  (checkpoint && n > 1
+                      ? 'CHECKPOINT SAVED'
+                      : n == 1 && roughPatch > 0
                       ? 'SLOW LUNCH: AN EASIER LINE UNTIL WAVE 7'
                       : (_firstShift || _mod(ShiftModifier.blackFriday)
                             ? null
+                            : storyExpansion
+                            ? _expansionRhythm
                             : waveRhythms[n]))),
         font: GameText.western,
         size: 46,
@@ -3927,6 +3995,11 @@ class YeehawGame extends FlameGame {
   double get _baseSpawnInterval {
     if (wave <= 0) return _waveIntervals.first;
     if (wave <= finalWave) return _waveIntervals[wave - 1];
+    if (storyExpansion) {
+      // A fresh start at every new place, then 0.04 s tighter a wave.
+      return Tuning.chapterIntervals[_expansionChapter] -
+          Tuning.chapterStep * _chapterStep;
+    }
     // Night Shift opens at Wave 9 density (the bot runs showed Wave 11 at
     // full Wave 10 pressure was a wall) and tightens 0.03 s a wave.
     return math.max(0.9, 1.3 - (wave - finalWave - 1) * 0.03);
@@ -3976,7 +4049,12 @@ class YeehawGame extends FlameGame {
   /// Target speed: gentle on Wave 1, sweaty by Wave 10, still creeping up in endless.
   double get _speed =>
       (1 +
-          (wave > finalWave
+          (storyExpansion
+              // The extended story: each place starts at Wave 6 speed and
+              // climbs to Wave 8. Patterns get harder, not the speed.
+              ? (Tuning.chapterSpeedFromWave - 1 + _chapterStep) *
+                    Tuning.speedPerWave
+              : wave > finalWave
               // Night Shift: back to Wave 8 speed, creeping up each wave.
               ? 7 * Tuning.speedPerWave +
                     math.min(0.4, (wave - finalWave - 1) * 0.02)
@@ -3986,25 +4064,36 @@ class YeehawGame extends FlameGame {
       _diff.speed *
       (1 - Tuning.roughPatchSpeed * _assist);
 
-  /// Bosses on Waves 3, 5, 7, 9 and 10; every wave in endless.
-  bool get _bossWave =>
-      wave > finalWave || const {3, 5, 7, 9, 10}.contains(wave);
+  /// Bosses on Waves 3, 5, 7, 9 and 10; every wave in endless; the last
+  /// wave of each extended-story chapter (13, 16, 19, 22, 25).
+  bool get _bossWave => nightShift
+      ? true
+      : storyExpansion
+      ? _chapterStep == 2
+      : const {3, 5, 7, 9, 10}.contains(wave);
 
-  /// Angry Customer on 5 and 9 (and even endless waves); Triple-Decker otherwise.
+  /// Angry Customer on 5 and 9 (and even endless waves); Triple-Decker
+  /// otherwise. The extended story's places each have their own boss.
   bool get _customerWave =>
       !_firstShift &&
-      (wave > finalWave ? wave.isEven : (wave == 5 || wave == 9));
+      (nightShift ? wave.isEven : !storyExpansion && (wave == 5 || wave == 9));
+
+  /// 0-4: which extended-story chapter (Motel .. Corporate).
+  int get _expansionChapter =>
+      (Chapter.forWave(wave).index - Chapter.motel.index).clamp(0, 4);
 
   int get _bossHp =>
-      (switch (wave) {
-                // (12/18/28 with realistic tapping and the side orders was
-                // too tight for the walk-in: docs/DIFFICULTY.md)
-                3 => 10,
-                7 => 15,
-                10 => 23,
-                _ => math.min(30, 20 + math.max(0, wave - finalWave - 1)),
-              } *
-              _diff.bossHp)
+      (storyExpansion
+              ? Tuning.chapterBossHp[_expansionChapter] * _diff.bossHp
+              : switch (wave) {
+                      // (12/18/28 with realistic tapping and the side orders was
+                      // too tight for the walk-in: docs/DIFFICULTY.md)
+                      3 => 10,
+                      7 => 15,
+                      10 => 23,
+                      _ => math.min(30, 20 + math.max(0, wave - finalWave - 1)),
+                    } *
+                    _diff.bossHp)
           .round();
 
   void _updateWave(double dt) {
@@ -4076,9 +4165,16 @@ class YeehawGame extends FlameGame {
               (wave == finalWave && !data.hasUnlockedNightShift)) {
             _partTimer = 999; // the lead-in takes it from here
             _beginOutro(secret ?? Ending.justice);
-          } else if (_bossWave && !_firstShift && wave != finalWave - 1) {
+          } else if (storyExpansion && wave == storyFinale) {
+            _partTimer = 999; // Corporate wanted a word. It got one.
+            _beginOutro(Ending.corporate);
+          } else if (_bossWave &&
+              !_firstShift &&
+              (nightShift || wave < finalWave - 1)) {
             // The speaker only talks after a boss, and never right before
             // the finale: a Supersized Wave 10 was the wall in the bot runs.
+            // Not in the extended story either: every boss there is the end
+            // of a chapter, and a new place starts fresh (no Supersizing).
             _showGamble();
           } else {
             _beginWave(wave + 1);
@@ -4120,7 +4216,9 @@ class YeehawGame extends FlameGame {
     _enter(GameState.victory);
     if (_botHarness) {
       debugClears.add(wave);
-      keepBlasting(); // straight on into Night Shift
+      // On into the extended story (the bot plays the whole campaign),
+      // and into Night Shift after the finale.
+      which == Ending.corporate ? keepBlasting() : continueStory();
       return;
     }
     if (_demoHuman) {
@@ -4130,7 +4228,10 @@ class YeehawGame extends FlameGame {
       );
     }
     if (_demoSoak || _demoHuman) {
-      Future<void>.delayed(const Duration(seconds: 4), keepBlasting);
+      Future<void>.delayed(
+        const Duration(seconds: 4),
+        which == Ending.corporate ? keepBlasting : continueStory,
+      );
     }
   }
 
@@ -4188,7 +4289,16 @@ class YeehawGame extends FlameGame {
   /// KEEP BLASTING: straight into Wave 11, streak intact, Night Shift on.
   void keepBlasting() {
     _enter(GameState.playing);
+    nightRun = true;
     _beginWave(finalWave + 1, subtitle: 'NIGHT SHIFT. 2X GREASY GOLD.');
+  }
+
+  /// CONTINUE THE STORY: on from the ending into Chapter 5 (the Motel),
+  /// streak intact.
+  void continueStory() {
+    _enter(GameState.playing);
+    nightRun = false;
+    _beginWave(finalWave + 1);
   }
 
   /// CASH OUT: bank the run and ride home to the title screen.
@@ -4226,9 +4336,12 @@ class YeehawGame extends FlameGame {
     // Only a fight actually won: a boss that walked into Patty took its hat.
     final won = _customerWave || _bossBeaten;
     _bossBeaten = false;
+    // Chapter done: a check mark on the map.
+    final c = chapter;
+    if (c != null && wave == c.endWave && !_botHarness) data.clearChapter(c);
     if (_bossWave &&
         won &&
-        wave < finalWave &&
+        (wave < finalWave || (storyExpansion && wave < storyFinale)) &&
         _diff.bossRefill &&
         lives < maxLives &&
         !_mod(ShiftModifier.noRefunds) &&
@@ -5050,6 +5163,7 @@ class YeehawGame extends FlameGame {
         }
       }
     }
+    _updateAssembly(dt);
     // Linda's abduction plays on a quiet road, so it can be seen; the
     // other alien scenes get a thinner line too.
     spawnTimer -=
@@ -5142,6 +5256,8 @@ class YeehawGame extends FlameGame {
       return _spawn(TargetKind.classic);
     }
 
+    if (storyExpansion) return _spawnExpansion(activeCount);
+
     final rhythm = _rhythmOn ? wave : 0;
     if (rhythm == 7 && activeCount < _targetCap - 1) {
       // Stampede: a second burger follows each one a beat later (two at
@@ -5199,6 +5315,256 @@ class YeehawGame extends FlameGame {
       return _spawn(TargetKind.doubleBacon);
     }
     _spawn(TargetKind.classic);
+  }
+
+  // ------------------------------------------------------------------
+  // The extended story: one idea per place (Chapters 5-9)
+  // ------------------------------------------------------------------
+
+  /// The line under WAVE n in the extended story: the place's idea, named
+  /// on its chapter's first wave (one new thing at a time).
+  String? get _expansionRhythm => _chapterStep != 0
+      ? null
+      : switch (propField.location) {
+          Location.motel => 'POOL FLOATS: POP THE FLOAT, THEN THE BURGER',
+          Location.grocery => 'CHECKOUT LANES: LEFT, RIGHT, LEFT...',
+          Location.area57 => 'SECURITY SCAN: THEY STOP AT THE SCANNER',
+          Location.factory => 'ASSEMBLY LINE: BATCHES OF THREE',
+          Location.corporate => 'BOARD MEETING: THEY ARRIVE IN FORMATION',
+          _ => null,
+        };
+
+  int _assemblyLeft = 0;
+  double _assemblyIn = 0;
+  bool _assemblyLeftSide = false;
+  int _laneNext = 0;
+
+  /// The extended story's line: the place's own idea, plus a few of the
+  /// regulars. A place's first wave keeps the old specials out, so the new
+  /// idea has the stage to itself.
+  void _spawnExpansion(int activeCount) {
+    final step = _chapterStep;
+    final roll = _rng.nextDouble();
+    var acc = 0.0;
+    bool pick(double chance) => roll < (acc += chance);
+    final calm = _specialsClear;
+    final sp = _diff.specials;
+    if (step >= 1 && calm && pick(0.04 * sp)) {
+      return _spawn(TargetKind.ranch);
+    }
+    if (step >= 1 && calm && pick(0.02 * sp)) {
+      return _spawn(TargetKind.ghostPepper);
+    }
+    if (step >= 2 && calm && pick(0.03 * sp)) {
+      return _spawn(TargetKind.sliderBox);
+    }
+    if (pick(0.12 * math.sqrt(sp))) return _spawn(TargetKind.salad);
+    if (pick(0.07)) return _spawn(TargetKind.curlyFry);
+    if (pick(Tuning.ninetyNineChance)) return _spawn(TargetKind.ninetyNine);
+    final idea = _rng.nextDouble();
+    switch (propField.location) {
+      case Location.motel when idea < Tuning.floatieChance:
+        return _spawnFloatie();
+      case Location.grocery when idea < Tuning.laneChance:
+        return _spawnLane();
+      case Location.area57 when idea < Tuning.scanChance:
+        return _spawnScanned();
+      case Location.factory when activeCount < _targetCap - 2:
+        return _startAssembly();
+      case Location.corporate
+          when activeCount < _targetCap - 2 && idea < Tuning.formationChance:
+        return _spawnFormation();
+      default:
+        break;
+    }
+    _spawn(
+      step >= 1 && _rng.nextDouble() < 0.22 * math.sqrt(sp)
+          ? TargetKind.doubleBacon
+          : TargetKind.classic,
+    );
+  }
+
+  /// A classic burger down the road. [lane]: -1 left, 1 right, null beside
+  /// Patty at random.
+  Target _roadBurger({TargetKind kind = TargetKind.classic, int? lane}) {
+    final w = size.x;
+    final isDouble = kind == TargetKind.doubleBacon;
+    final t =
+        _makeTarget(
+            kind,
+            TargetSprites.of(kind).normal,
+            w * (isDouble ? 0.3 : 0.25),
+            motion: Motion.road,
+            hp: isDouble ? 2 : 1,
+          )
+          ..startX = lane == null
+              ? vanishX + rand(-w * 0.04, w * 0.04)
+              : vanishX + lane * w * 0.05
+          ..endX = lane == null ? _besidePatty() : w / 2 + lane * w * 0.31
+          ..duration = 5.2 / _speed * (isDouble ? 1.2 : 1) / pace;
+    t
+      ..x = t.startX
+      ..y = horizonY
+      ..scale = t.minScale;
+    targets.add(t);
+    return t;
+  }
+
+  /// A classic lobbed in from one side on a gentle arc.
+  Target _lobBurger({
+    required bool fromLeft,
+    double flightScale = 1,
+    double y0 = -1,
+    double apex = -1,
+  }) {
+    final w = size.x, h = size.y;
+    const kind = TargetKind.classic;
+    final width = w * 0.25;
+    final t = _makeTarget(
+      kind,
+      TargetSprites.of(kind).normal,
+      width,
+      motion: Motion.lob,
+    );
+    _launchLob(
+      t,
+      x0: fromLeft ? -width * 0.6 : w + width * 0.6,
+      y0: y0 >= 0 ? y0 : h * rand(0.3, 0.45),
+      x1: _besidePatty(),
+      apexY: _safeTop + (apex >= 0 ? apex : h * rand(0.2, 0.32)),
+      flight: 3.7 / _speed / pace * flightScale,
+    );
+    t
+      ..spin = (_rng.nextBool() ? 1 : -1) * rand(0.6, 1.5)
+      ..z = 12;
+    targets.add(t);
+    return t;
+  }
+
+  /// Motel: a burger on a pool float, slow and bobbing. Two hits: the float
+  /// first (PFFFT), then the burger.
+  void _spawnFloatie() {
+    final t = _lobBurger(
+      fromLeft: _rng.nextBool(),
+      flightScale: Tuning.floatieFlight,
+    );
+    t
+      ..floatie = true
+      ..hp = 2
+      ..tauntUsed =
+          true // far too relaxed to taunt
+      ..spin *= 0.4;
+  }
+
+  void _popFloatie(Target t, Offset p) {
+    t
+      ..floatie = false
+      ..hp = 1;
+    t.hitReact(p.dx);
+    t.freeze = 0.04; // hit-stop
+    _flashTarget(t);
+    _weaponSplat(p, 0.4);
+    popups.add(
+      _obtainPopup(
+        'PFFFT!',
+        t.x,
+        t.y - 34,
+        color: const Color(0xFFFF80B0),
+        size: 20,
+      ),
+    );
+    sound.play(Sfx.foilRip, volume: 0.6, rate: 1.5);
+    haptics.splat();
+  }
+
+  /// Grocery: the checkout lanes, strictly left, right, left, right.
+  void _spawnLane() {
+    final left = _laneNext.isEven;
+    _laneNext++;
+    _roadBurger(lane: left ? -1 : 1).flag = left ? 'LANE 1' : 'LANE 2';
+  }
+
+  /// Area 57: a burger that stops at the security scanner for a beat.
+  void _spawnScanned() {
+    final dbl = _chapterStep >= 1 && _rng.nextDouble() < 0.25;
+    _roadBurger(kind: dbl ? TargetKind.doubleBacon : TargetKind.classic)
+      ..scanAt = Tuning.scanAt
+      ..scanHold = Tuning.scanHold;
+  }
+
+  /// Factory: a batch of three, evenly spaced down one lane.
+  void _startAssembly() {
+    _assemblyLeftSide = !_assemblyLeftSide;
+    _assemblyLeft = Tuning.assemblyBatch - 1;
+    _assemblyIn = Tuning.assemblyGap;
+    _roadBurger(lane: _assemblyLeftSide ? -1 : 1);
+    spawnTimer *= Tuning.assemblyRest; // then the line rests
+  }
+
+  void _updateAssembly(double dt) {
+    if (_assemblyLeft <= 0) return;
+    if (!storyExpansion ||
+        wavePart != WavePart.regular ||
+        state != GameState.playing) {
+      _assemblyLeft = 0;
+      return;
+    }
+    _assemblyIn -= dt;
+    if (_assemblyIn > 0) return;
+    _assemblyLeft--;
+    _assemblyIn = Tuning.assemblyGap;
+    if (targets.where((t) => !t.dead).length < _targetCap) {
+      _roadBurger(lane: _assemblyLeftSide ? -1 : 1);
+    }
+  }
+
+  /// Corporate: the board arrives in formation. Three at once from one
+  /// side, landing one after another.
+  void _spawnFormation() {
+    final fromLeft = _rng.nextBool();
+    final h = size.y;
+    const titles = ['VP', 'CFO', 'HR'];
+    for (var i = 0; i < 3; i++) {
+      _lobBurger(
+          fromLeft: fromLeft,
+          flightScale: 1 + i * 0.2,
+          y0: h * (0.3 + i * 0.07),
+          apex: h * (0.2 + i * 0.06),
+        )
+        ..flag = titles[i]
+        ..tauntUsed = true; // they're in a meeting
+    }
+    spawnTimer *= Tuning.formationRest;
+  }
+
+  /// Area 57's scanner: a soft green line across the road where burgers
+  /// stop. Steady (no flashing).
+  void _drawScanner(Canvas canvas) {
+    if (!storyExpansion || propField.location != Location.area57) return;
+    final at = Tuning.scanAt;
+    final y = horizonY + (groundY - horizonY) * math.pow(at, 1.4).toDouble();
+    final cx = vanishX + (size.x / 2 - vanishX) * at;
+    final half = size.x * 0.17;
+    final glow = Paint()
+      ..color = const Color(0x557CFF8A)
+      ..strokeWidth = 9
+      ..strokeCap = StrokeCap.round;
+    final line = Paint()
+      ..color = const Color(0xCC7CFF8A)
+      ..strokeWidth = 2.5
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(Offset(cx - half, y), Offset(cx + half, y), glow);
+    canvas.drawLine(Offset(cx - half, y), Offset(cx + half, y), line);
+    final post = Paint()..color = const Color(0xFF4A4E56);
+    for (final x in [cx - half - 6, cx + half + 6]) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(center: Offset(x, y - 14), width: 8, height: 34),
+          const Radius.circular(3),
+        ),
+        post,
+      );
+    }
   }
 
   bool _isBurgerish(Target t) =>
@@ -5508,6 +5874,16 @@ class YeehawGame extends FlameGame {
 
       switch (t.motion) {
         case Motion.road:
+          // Area 57: a stop at the security scanner (a free shot).
+          if (t.scanAt >= 0 && !t.scanned && t.progress >= t.scanAt) {
+            t.scanHold -= mdt;
+            if (t.scanHold > 0) {
+              t.poseLift = 0;
+              t.poseStretch = 1;
+              continue;
+            }
+            t.scanned = true;
+          }
           t.progress = math.min(1, t.progress + mdt / t.duration);
           final p = t.progress;
           final eased = math.pow(p, 1.4).toDouble();
@@ -6134,7 +6510,7 @@ class YeehawGame extends FlameGame {
   void _visitLocation(Location l) {
     data.save.discover('location.${l.name}');
     final seen = data.save.handbookDiscoveries;
-    if (Location.values.every((x) => seen.contains('location.${x.name}'))) {
+    if (Location.classic.every((x) => seen.contains('location.${x.name}'))) {
       _lindaFound(
         'award.road_trip',
         'ROAD TRIP',
@@ -7040,6 +7416,8 @@ class YeehawGame extends FlameGame {
         if (weapon.heavy) t.mustard = Tuning.ketchupStagger;
       case TargetKind.classic when t.taunting:
         _pettyCrit(t, p);
+      case TargetKind.classic when t.floatie:
+        _popFloatie(t, p);
       case TargetKind.sliderBox:
         _popSliderBox(t, shot: true);
       case TargetKind.ranch:
@@ -7675,7 +8053,7 @@ class YeehawGame extends FlameGame {
       Location.gasStation => 'story_gas_station',
       Location.countyFair =>
         _rng.nextBool() ? 'story_fair_judging' : 'story_fair_ride',
-      Location.fastFoodRestaurant => null,
+      _ => null, // the extended story tells its own (chapter scenes)
     };
     if (card == null || !art.hasCustom(card)) return;
     postcard = card;
@@ -7823,7 +8201,7 @@ class YeehawGame extends FlameGame {
     Location.gasStation => AlienSceneKind.gasPump,
     Location.countyFair =>
       afterHours ? AlienSceneKind.glowParty : AlienSceneKind.judging,
-    Location.fastFoodRestaurant => null,
+    _ => null, // the extended story stages its own chapter scenes
   };
 
   /// This wave still owes the story its scene: nothing else special
@@ -8253,6 +8631,11 @@ class YeehawGame extends FlameGame {
               Location.fastFoodRestaurant => 'amb_desert',
               Location.gasStation => 'amb_gas',
               Location.countyFair => 'amb_fair',
+              Location.motel => 'amb_motel',
+              Location.grocery => 'amb_grocery',
+              Location.area57 => 'amb_area57',
+              Location.factory => 'amb_factory',
+              Location.corporate => 'amb_corporate',
             },
     );
     lights.update(dt);
@@ -8408,6 +8791,11 @@ class YeehawGame extends FlameGame {
       Ending.healthy => [
         l(Speaker.patty, 'Huh. That salad was... crunchy.'),
         l(Speaker.alvie, 'Oh no. She liked it.'),
+      ],
+      Ending.corporate => [
+        l(Speaker.patty, 'Order up. Corporate, well done.'),
+        l(Speaker.alvie, 'Back pay. Every cent. In writing.'),
+        if (aliensKnown) l(Speaker.linda, 'MEETING ADJOURNED.'),
       ],
     });
   }
@@ -8814,6 +9202,8 @@ class YeehawGame extends FlameGame {
         _runStartedAt = realTime;
       });
     }
+    lastChapter = chapter; // RETRY CHAPTER starts here
+    lastRunNight = nightRun;
     _checkOutfits();
     final rankNow = data.employeeRank;
     if (rankNow != _rankAtStart) {
@@ -10789,6 +11179,9 @@ class YeehawGame extends FlameGame {
             Location.fastFoodRestaurant => 0.45,
             Location.gasStation => 0.7,
             Location.countyFair => 1.0,
+            // Busy interiors (shelves, a lobby) get the fair's halo.
+            Location.grocery || Location.corporate => 0.9,
+            Location.motel || Location.area57 || Location.factory => 0.7,
           };
     Target.haloColor = isFever
         ? const Color(0xFFFFF4D6)
@@ -10811,6 +11204,7 @@ class YeehawGame extends FlameGame {
         ? const Color(0xFFFFD36B)
         : const Color(0xFFFFF1CF);
     Target.rimSaladColor = const Color(0xFF8DFF7A);
+    _drawScanner(canvas); // under the burgers it scans
     for (final t in sorted) {
       t.render(canvas, art[t.asset]);
     }

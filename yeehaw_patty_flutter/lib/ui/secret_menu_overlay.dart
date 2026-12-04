@@ -15,6 +15,7 @@ class SecretMenuOverlay extends StatelessWidget {
     Ending.healthy: 'Eat your greens. Three helpings. One run.',
     Ending.alvie: 'He likes chin scratches. Ten of them. Then win.',
     Ending.flawless: "Don't get hit. Don't touch the salad. Win anyway.",
+    Ending.corporate: 'Finish the story. Corporate wants a word.',
   };
 
   @override

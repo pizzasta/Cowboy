@@ -52,6 +52,12 @@ class Tuning {
     // (tool/art/declutter_backdrops.py), so less dimming keeps them bright.
     Location.gasStation => 0.05,
     Location.countyFair => 0.13,
+    // The extended story: bright places, a light touch ("nothing too dark").
+    Location.motel => 0.05,
+    Location.grocery => 0.08,
+    Location.area57 => 0.05,
+    Location.factory => 0.03,
+    Location.corporate => 0.08,
   };
   static const double feverBackdropDim = 0.12;
 
@@ -127,6 +133,44 @@ class Tuning {
 
   /// Wave 7's Stampede: the second burger of a pair follows this late.
   static const double stampedeStagger = 0.6;
+
+  // ---- The extended story (Chapters 5-9): one idea per place ----
+  /// Each chapter starts a little easier than the one before ended (an
+  /// intensity reset at every new place) and tightens 0.04 s a wave.
+  static const chapterIntervals = [1.5, 1.47, 1.44, 1.42, 1.4];
+  static const double chapterStep = 0.04;
+
+  /// Speed: each place starts at Wave 6 speed and climbs to Wave 8.
+  static const int chapterSpeedFromWave = 6;
+
+  /// Motel: share of lobbed burgers on pool floats, and how much slower
+  /// (floatier) they fly.
+  static const double floatieChance = 0.4;
+  static const double floatieFlight = 1.35;
+
+  /// Grocery: share of burgers that come down the checkout lanes.
+  static const double laneChance = 0.6;
+
+  /// Area 57: share of road burgers that stop at the scanner, where on the
+  /// road, and for how long (a free shot, not a trick).
+  static const double scanChance = 0.55;
+  static const double scanAt = 0.42;
+  static const double scanHold = 0.9;
+
+  /// Factory: the assembly line sends burgers in batches of three, evenly
+  /// spaced down one lane, then a long gap (the next spawn waits this many
+  /// times longer), so it's about the same burgers a minute as a flat line.
+  static const int assemblyBatch = 3;
+  static const double assemblyGap = 0.55;
+  static const double assemblyRest = 2.2;
+
+  /// Corporate: now and then the board arrives in formation (three at once,
+  /// landing one after another), then a long gap (as above).
+  static const double formationChance = 0.35;
+  static const double formationRest = 2.4;
+
+  /// Expansion bosses: HP by chapter (Chapters 5-9), before difficulty.
+  static const chapterBossHp = [18, 20, 22, 24, 27];
 
   /// Spawn rate while an alien scene plays (fraction of normal): the story
   /// gets the stage, the line doesn't stop.
