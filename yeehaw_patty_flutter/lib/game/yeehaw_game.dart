@@ -499,7 +499,22 @@ class YeehawGame extends FlameGame {
 
   /// The aliens have landed in some run: from then on they turn up at the
   /// gas station and the fair.
-  bool get aliensKnown => data.save.handbookDiscoveries.contains(aliensEntry);
+  bool get aliensKnown =>
+      _demoAliens || data.save.handbookDiscoveries.contains(aliensEntry);
+
+  /// The aliens have landed. A demo or playtest scene (?encounter=...)
+  /// only pretends so for its own page: it never writes story progress to
+  /// the player's real save, or the normal game would think the story had
+  /// been told and the first UFO would never come.
+  void _aliensLanded() {
+    if (_demoScene.isEmpty) {
+      data.save.discover(aliensEntry);
+    } else {
+      _demoAliens = true;
+    }
+  }
+
+  bool _demoAliens = false;
   static const aliensEntry = 'story.aliens';
 
   /// The story's first chapter (the UFO takes Linda at the Drive-Thru) is
@@ -751,7 +766,7 @@ class YeehawGame extends FlameGame {
       }
       if (aliens == null && tucked >= UfoEncounter.lindaTroubleTime) {
         _lindaTakenThisRun = true;
-        data.save.discover(aliensEntry);
+        _aliensLanded();
         aliens = AlienParade(
           hatchX: u.x,
           hatchY: _ufoHatchY,
@@ -2651,6 +2666,9 @@ class YeehawGame extends FlameGame {
   /// Demo mode for screenshots / App Store previews:
   ///   flutter run --dart-define=YP_DEMO=victory   (or night, gamble, customer, machine, fever, receipt)
   /// Does nothing in normal builds.
+  @visibleForTesting
+  void debugRunDemo(String demo) => _runDemo(demo);
+
   void _runDemo(String demo) {
     _demoScene = demo;
     data.markIntroSeen();
@@ -2739,7 +2757,7 @@ class YeehawGame extends FlameGame {
       case 'after_hours':
         // The aliens' story after the UFO: they've landed (as if the
         // Drive-Thru chapter already happened), and the shift moves on.
-        data.save.discover(aliensEntry);
+        _aliensLanded();
         startRun();
         _beginWave(switch (demo) {
           'aliens_gas' => 4,
@@ -2902,7 +2920,7 @@ class YeehawGame extends FlameGame {
     if (playDemo != null) {
       // e.g. YP_DEMO=play9: a real, hand-played run from that wave (the
       // aliens already part of the story), for playtesting late waves.
-      data.save.discover(aliensEntry);
+      _aliensLanded();
       startRun();
       _beginWave(int.parse(playDemo.group(1)!).clamp(1, finalWave));
       return;

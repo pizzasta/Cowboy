@@ -154,4 +154,18 @@ void main() {
     expect(fresh.tutorialStep, 1);
     expect(fresh.targets.where((x) => !x.dead), isNotEmpty);
   });
+
+  testWidgets('playtest scene links never tell the story for the normal '
+      'game', (tester) async {
+    for (final demo in const ['aliens_gas', 'aliens_fair', 'play9']) {
+      final g = await newPlayer(tester, Difficulty.classic);
+      g.debugRunDemo(demo);
+      expect(g.aliensKnown, isTrue, reason: '$demo plays as if they landed');
+      expect(
+        g.data.save.handbookDiscoveries,
+        isNot(contains(YeehawGame.aliensEntry)),
+        reason: '$demo must not write it to the real save',
+      );
+    }
+  });
 }
