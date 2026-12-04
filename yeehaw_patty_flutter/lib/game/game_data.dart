@@ -286,6 +286,117 @@ enum Stat {
 }
 
 /// Everything saved on the device, via SharedPreferences. 100% offline.
+/// How hard a shift is (Settings > Difficulty). Locked in when a run
+/// starts. Every story scene, ending and unlock is the same on all three:
+/// only the pressure changes. Tuned with the realistic-player bot
+/// (docs/DIFFICULTY.md).
+enum Difficulty {
+  /// Fewer, slower, bigger burgers; five hats; gentler bosses; longer
+  /// breathers between special events.
+  casual(
+    'casual',
+    'Casual',
+    'Fewer, slower, bigger burgers. Five hats. For the story.',
+    spawn: 1.45,
+    speed: 0.8,
+    size: 1.15,
+    extraHats: 2,
+    bossHp: 0.65,
+    customerThrows: 7,
+    complaintsPerHat: 8,
+    eventGap: 1.6,
+    maxTargets: 5,
+    specials: 0.7,
+    bossRefill: true,
+  ),
+
+  /// The intended game: fair for a first-time player with real reactions.
+  classic(
+    'classic',
+    'Classic',
+    'The intended shift. Three hats.',
+    spawn: 1,
+    speed: 1,
+    size: 1,
+    extraHats: 0,
+    bossHp: 1,
+    customerThrows: 0,
+    complaintsPerHat: 0,
+    eventGap: 1,
+    maxTargets: 6,
+    specials: 1,
+    bossRefill: true,
+  ),
+
+  /// Harder through patterns, not speed: more Double Bacons, salads and
+  /// specials mixed in, tougher bosses, less patience per hat.
+  outlaw(
+    'outlaw',
+    'Outlaw',
+    'More tricks, tougher bosses, same speed. For the sharp-eyed.',
+    spawn: 0.92,
+    speed: 1,
+    size: 1,
+    extraHats: 0,
+    bossHp: 1.25,
+    customerThrows: 12,
+    complaintsPerHat: 5,
+    eventGap: 0.8,
+    maxTargets: 8,
+    specials: 1.4,
+    bossRefill: false,
+  );
+
+  const Difficulty(
+    this.id,
+    this.label,
+    this.blurb, {
+    required this.spawn,
+    required this.speed,
+    required this.size,
+    required this.extraHats,
+    required this.bossHp,
+    required this.customerThrows,
+    required this.complaintsPerHat,
+    required this.eventGap,
+    required this.maxTargets,
+    required this.specials,
+    required this.bossRefill,
+  });
+  final String id, label, blurb;
+
+  /// Spawn-interval multiplier (>1 = fewer burgers).
+  final double spawn;
+
+  /// Burger speed multiplier.
+  final double speed;
+
+  /// Target size multiplier (burgers, salads, specials and thrown things).
+  final double size;
+  final int extraHats;
+  final double bossHp;
+
+  /// The Angry Customer's throws and complaints per hat (0 = Classic's).
+  final int customerThrows, complaintsPerHat;
+
+  /// Multiplier on the quiet gap between special events.
+  final double eventGap;
+
+  /// Most live targets on screen in a regular wave.
+  final int maxTargets;
+
+  /// Multiplier on the chance of specials (ranch, ghost peppers, slider
+  /// boxes) and Outlaw's extra Double Bacons.
+  final double specials;
+
+  /// Clearing a boss (or the Angry Customer) before Wave 10 gives back
+  /// one lost hat: the breather after each demanding fight.
+  final bool bossRefill;
+
+  static Difficulty fromId(String? id) =>
+      values.firstWhere((d) => d.id == id, orElse: () => classic);
+}
+
 class GameData extends ChangeNotifier {
   GameData._(this.save) : _prefs = save.prefs {
     _readAll();
@@ -735,6 +846,13 @@ class GameData extends ChangeNotifier {
   set screenShakeScale(double value) {
     _shakeScale = value.clamp(0.0, 1.0);
     save.screenShakeScale = _shakeScale;
+    notifyListeners();
+  }
+
+  /// Settings > Difficulty (takes effect on the next shift).
+  Difficulty get difficulty => Difficulty.fromId(save.difficulty);
+  set difficulty(Difficulty value) {
+    save.difficulty = value.id;
     notifyListeners();
   }
 

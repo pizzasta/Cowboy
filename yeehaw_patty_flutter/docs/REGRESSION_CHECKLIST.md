@@ -23,6 +23,11 @@ Each row has an **automated** guard (run on every push by `flutter test` in CI) 
 | No unavoidable hat loss: nothing spawns while clogged or 1.5 s after; hits while clogged splat harmlessly | `wave2_fairness_test.dart` | Clog the ketchup cannon in Wave 3+, and count the hats while you clear it. |
 | The starter weapon is enough for early waves | `weapon_balance_test.dart`; balance sim with `SIM_WEAPON` unset | |
 | All endings reachable | `progression_test.dart`, `story_test.dart` | |
+| Casual, Classic and Outlaw: saved, kept through a progress reset, locked in when a shift starts; Casual is fewer, slower and bigger; Outlaw is never faster; a hat back after each boss win on Casual and Classic | `difficulty_test.dart` | Settings → Difficulty, then start a shift on each. |
+| Realistic-player balance (0.45–0.75 s to notice, thumb travel, 12% misses, starter weapon, no assist): Casual clears Wave 10 in about 90% of runs, Classic about 40%, Outlaw rarely | `SIM_SKILL=human SIM_DIFFICULTY=<level> flutter test test/balance/balance_sim.dart`; see `DIFFICULTY.md` | A first-time player on Casual reaches the ending. |
+| Late waves: never two special events at once (hazard, special, boss, story scene), a breather after each, the crowd capped | `difficulty_test.dart` | Waves 7–13: count what's happening at once. |
+| Banners and speech bubbles fade to see-through over a live target | `difficulty_test.dart` | |
+| A tutorial burger that reaches Patty starts the step over (no crash) | `ufo_first_shift_test.dart` | Let the first tutorial burger walk all the way in. |
 
 ## 2. Touch
 
@@ -43,8 +48,8 @@ Each row has an **automated** guard (run on every push by `flutter test` in CI) 
 
 | Check | Automated | Manual |
 |---|---|---|
-| Linda's story: abduction in Wave 1 of the second shift; afterwards a rare Wave 1 encore (about 17%), never forced | `story_test.dart`, `linda_story_test.dart`, `ufo_linda_demo_test.dart` | Second shift: Linda's slow walk, her line, the beam, the tiny aliens in single file, the last one trips. |
-| Gas station, fair and ending scenes come once each | `story_test.dart` | |
+| Linda's story: the UFO comes in the player's first Wave 1 (the very first shift, every difficulty), in a quiet moment, and Wave 1 waits for the whole abduction and parade. If the shift ends first, the next one owes it. Afterwards a rare Wave 1 encore (about 1 shift in 6) | `ufo_first_shift_test.dart` (normal start, realistic-player bot), `story_test.dart`, `linda_story_test.dart`, `ufo_linda_demo_test.dart` | **Fresh browser profile** (or Settings → reset progress): first Wave 1 shows Linda, her line, the beam, the tiny aliens in single file, the last one trips. |
+| Gas station, fair and ending scenes come once each, the first shift included once the aliens have landed | `story_test.dart`, `difficulty_test.dart` (on Casual), `ufo_first_shift_test.dart` | |
 | Rare sights stay rare | `story_test.dart`, `tiny_aliens_test.dart` | |
 
 ## 5. Voices and audio
@@ -53,6 +58,7 @@ Each row has an **automated** guard (run on every push by `flutter test` in CI) 
 |---|---|---|
 | Lines never overlap; music and effects duck under dialogue | `story_test.dart` (`_Ears`), `voice_test.dart`, `audio_settings_test.dart` | |
 | Alvie keeps his voice; every line has a caption | `voice_test.dart` | |
+| Pronunciation: respellings in `tool/audio/make_voices.py` (`PHONETIC`) change only what the voice reads, never the caption; "livestock" and "filing" are checked by their first vowel | `python3 tool/audio/make_voices.py --redo <clip>` reports the recognizer score and the vowel check | Listen to "livestock" (rhymes with "five") and "filin'". |
 | Voices play on the web after the first tap | | **iPhone Safari**, silent switch both ways; Android Chrome. Settings → Test voice. |
 | Voice volume 0 mutes only voices | `audio_settings_test.dart` | |
 | Native builds play voices offline | | Airplane mode, then a full Wave 1 on Android and iOS. |

@@ -203,6 +203,7 @@ class YeehawGame extends FlameGame {
         _vendingTokens > 0 &&
         waveClock >= 8 &&
         !_encounterBusy(except: 'vending') &&
+        _eventCalm &&
         art.hasCustom('encounter_vending')) {
       _vendingWave = wave;
       _vendingTime = _vendingStay;
@@ -498,22 +499,50 @@ class YeehawGame extends FlameGame {
 
   /// The aliens have landed in some run: from then on they turn up at the
   /// gas station and the fair.
-  bool get aliensKnown => data.save.handbookDiscoveries.contains(aliensEntry);
+  bool get aliensKnown =>
+      _demoAliens || data.save.handbookDiscoveries.contains(aliensEntry);
+
+  /// The aliens have landed. A demo or playtest scene (?encounter=...)
+  /// only pretends so for its own page: it never writes story progress to
+  /// the player's real save, or the normal game would think the story had
+  /// been told and the first UFO would never come.
+  void _aliensLanded() {
+    if (_demoScene.isEmpty) {
+      data.save.discover(aliensEntry);
+    } else {
+      _demoAliens = true;
+    }
+  }
+
+  bool _demoAliens = false;
   static const aliensEntry = 'story.aliens';
 
   /// The story's first chapter (the UFO takes Linda at the Drive-Thru) is
-  /// a sure thing the first time, from the second shift on: after that it's
-  /// back to a rare surprise.
+  /// a sure thing in the player's first Wave 1, the very first shift
+  /// included, and stays due until it has been seen (a shift lost before
+  /// the saucer came owes it to the next one). Wave 1 waits for it (see
+  /// [_storyUfoHolds]). After that it's back to a rare surprise.
   ///
   /// "Rare" used to mean never in practice: the rare-event timer starts at
   /// 150 s or more, and the Drive-Thru is over before then. So once the
   /// story has been told, each later shift rolls once (on the scenery
   /// stream, not the gameplay one) for an encore: about one shift in six.
+  /// Nothing in the difficulty settings or the event pacing touches either.
   bool get _storyUfoDue =>
       (!aliensKnown || _lindaUfoEncore) &&
-      !_firstShift &&
-      data.runsCompleted >= 1 &&
+      _ufoDemo == null && // the scripted QA scene runs its own saucer
       art.hasCustom('encounter_ufo');
+
+  /// Wave 1 doesn't end while the story's abduction is still owed or still
+  /// playing (the saucer, the tractor beam, the parade), up to
+  /// [Tuning.storyUfoHold] seconds past the usual length.
+  bool get _storyUfoHolds =>
+      _lindaUfoWave &&
+      ((_storyUfoDue && !_lindaUfoThisRun) || lindaShow) &&
+      waveClock < Tuning.waveLength + Tuning.storyUfoHold;
+
+  /// Time the story's countdown has spent waiting for a quiet road.
+  double _storyUfoWaited = 0;
   double? _storyUfoIn;
 
   /// This shift gets the abduction again (see [_storyUfoDue]).
@@ -737,7 +766,7 @@ class YeehawGame extends FlameGame {
       }
       if (aliens == null && tucked >= UfoEncounter.lindaTroubleTime) {
         _lindaTakenThisRun = true;
-        data.save.discover(aliensEntry);
+        _aliensLanded();
         aliens = AlienParade(
           hatchX: u.x,
           hatchY: _ufoHatchY,
@@ -1044,6 +1073,12 @@ class YeehawGame extends FlameGame {
       }
       return;
     }
+    // A sight is for a quiet moment: not on top of a hazard, a special or
+    // the last event's breather.
+    if (_demoRareKind == null && !_eventCalm) {
+      _rareWait = 5;
+      return;
+    }
     // The UFO only shows up once its art exists.
     // The UFO only flies over the first level, and not again once it has
     // dropped its passengers.
@@ -1272,7 +1307,10 @@ class YeehawGame extends FlameGame {
   /// tutorial or endings (her timer holds there).
   bool get _lindaAllowed =>
       _inAction &&
-      (!_firstShift || (linda.visible && linda.isCameo)) &&
+      (!_firstShift ||
+          (linda.visible && linda.isCameo) ||
+          // Run one gets Linda back for the story's abduction.
+          (_storyUfoDue && _lindaUfoWave && !_lindaUfoThisRun)) &&
       gameOverCountdown == null &&
       state != GameState.tutorial;
 
@@ -2145,6 +2183,15 @@ class YeehawGame extends FlameGame {
   (double, double) _botGap = (0.2, 0.34);
   (double, double) _botMissPx = (40, 80); // how far off a flat miss lands
   double _botMiss = 0.15, _botGreed = 0.04;
+
+  /// The 'human' profile (a real person on a phone, not a fast bot): busy
+  /// screens and on-screen text slow the eye, the thumb has to travel
+  /// (Fitts's law), the hand trails a moving target by [_botLag] seconds,
+  /// and clearing a clog or ranch takes [_botHazardHands] seconds.
+  bool _botRealistic = false;
+  double _botLag = 0, _botHazardHands = 1.5;
+  Offset _botThumb = Offset.zero;
+  final Map<Target, (Offset, double)> _botSeen = {};
   double _lastFrozenPopup = -1;
 
   /// Kill-cam: slow-motion zoom on the final blow to a boss (the clip moment).
@@ -2230,7 +2277,17 @@ class YeehawGame extends FlameGame {
   double _qualityTime = 0;
   int _qualityFrames = 0;
   int _slowWindows = 0, _fastWindows = 0;
-  int get _debrisBudget => const [80, 140, 200][_effectsTier];
+  int get _debrisBudget =>
+      (const [80, 140, 200][_effectsTier] * (_busyScreen ? 0.6 : 1)).round();
+
+  /// A demanding moment: late waves with a crowd, a boss, or a hazard. The
+  /// confetti, floating text and chatter step back so the targets read.
+  bool get _busyScreen =>
+      _inAction &&
+      (wave >= Tuning.busyFromWave &&
+              targets.where((t) => !t.dead && t.kind.isBurger).length >= 4 ||
+          _isBossOnScreen ||
+          _hazardActive);
 
   void _adaptEffects(double dt) {
     if (!_inAction || !dt.isFinite || dt <= 0 || dt > 0.25) return;
@@ -2329,6 +2386,18 @@ class YeehawGame extends FlameGame {
         _botMissPx = (50, 90);
         _botMiss = 0.25;
         _botGreed = 0.10;
+      case 'human':
+        // Measured mobile norms: ~0.25 s simple reaction, but finding and
+        // choosing a target among others on a phone takes 0.45-0.75 s;
+        // follow-up taps 0.3-0.45 s apart; ~0.12 s visuomotor lag.
+        _botRealistic = true;
+        _botReact = (0.45, 0.75);
+        _botGap = (0.3, 0.45);
+        _botMissPx = (40, 80);
+        _botMiss = 0.12;
+        _botGreed = 0.06;
+        _botLag = 0.12;
+        _botHazardHands = 2.5;
       case 'skilled':
         _botReact = (0.15, 0.25);
         _botGap = (0.14, 0.22);
@@ -2362,8 +2431,9 @@ class YeehawGame extends FlameGame {
   void _updateHumanBot() {
     if (!_inAction || gameOverCountdown != null) return;
     // Thumbs aren't instant: shake ~1.5 s after a clog, wipe ranch ~2 s.
-    if (clogged && realTime - _lastHazard > 1.5) _unclog();
-    if (ranchGlobs.isNotEmpty && realTime - _lastHazard > 2.0) {
+    if (clogged && realTime - _lastHazard > _botHazardHands) _unclog();
+    if (ranchGlobs.isNotEmpty &&
+        realTime - _lastHazard > _botHazardHands + 0.5) {
       ranchGlobs.clear();
       smudges.clear();
     }
@@ -2392,12 +2462,45 @@ class YeehawGame extends FlameGame {
       final c = pri(a).compareTo(pri(b));
       return c != 0 ? c : b.y.compareTo(a.y);
     });
-    final pick = candidates.first;
+    var pick = candidates.first;
+    // A person finishes the shot they're lining up rather than jumping to
+    // each new arrival (unless the switch is to the unplug switch).
+    final held = _botAim;
+    if (_botRealistic &&
+        held != null &&
+        pick.kind != TargetKind.unplugSwitch &&
+        candidates.any((t) => identical(t, held)) &&
+        realTime - _botAimSince < 2.5) {
+      pick = held;
+    }
+    if (_botRealistic) {
+      // Where each target was a moment ago: the hand chases that.
+      _botSeen.removeWhere((t, _) => t.dead || !targets.contains(t));
+      for (final t in candidates) {
+        _botSeen.putIfAbsent(t, () => (Offset(t.x, t.y), realTime));
+      }
+    }
     if (!identical(pick, _botAim)) {
       // Noticing a new target takes a human 0.25-0.45 s.
       _botAim = pick;
       _botAimSince = realTime;
-      _botReadyAt = realTime + rand(_botReact.$1, _botReact.$2);
+      var react = rand(_botReact.$1, _botReact.$2);
+      if (_botRealistic) {
+        // Visual search: every live thing beyond three costs a glance, and
+        // text on screen (banners, the intercom, a speech bubble) pulls
+        // the eye away for a moment.
+        final busy = targets.where((t) => !t.dead).length;
+        react += 0.04 * math.max(0, busy - 3);
+        if (banners.isNotEmpty ||
+            intercom.value != null ||
+            alvieSays.value != null) {
+          react += 0.15;
+        }
+        // The thumb travels (Fitts's law, touch constants).
+        final d = (Offset(pick.x, pick.y) - _botThumb).distance;
+        react += 0.08 + 0.1 * math.log(1 + d / (pick.radius * 2)) / math.ln2;
+      }
+      _botReadyAt = realTime + react;
       return;
     }
     // Aim: usually close, sometimes a flat miss (~15%).
@@ -2407,7 +2510,17 @@ class YeehawGame extends FlameGame {
         : rand(0, pick.radius * 0.55);
     final a = rand(0, math.pi * 2);
     // Humans aim at what they see (including the Fever-Dream swirl).
-    final seen = Offset(pick.x + pick.swirlX, pick.y + pick.swirlY);
+    var seen = Offset(pick.x + pick.swirlX, pick.y + pick.swirlY);
+    if (_botRealistic) {
+      // The hand lands where the target was [_botLag] seconds ago.
+      final prev = _botSeen[pick];
+      if (prev != null && realTime > prev.$2) {
+        final v = (Offset(pick.x, pick.y) - prev.$1) / (realTime - prev.$2);
+        seen -= v * _botLag;
+      }
+      _botSeen[pick] = (Offset(pick.x, pick.y), realTime);
+      _botThumb = seen;
+    }
     _fire(seen + Offset(math.cos(a) * spread, math.sin(a) * spread));
     // Tap rhythm depends on skill (about 3-6 taps a second).
     _botReadyAt = realTime + rand(_botGap.$1, _botGap.$2);
@@ -2433,6 +2546,16 @@ class YeehawGame extends FlameGame {
 
   // Shift modifiers (locked in when a run starts)
   Set<ShiftModifier> runModifiers = {};
+
+  /// Hats given back for winning boss fights this run (Casual and Classic).
+  int hatsRefilled = 0;
+
+  /// This wave's boss was shot down (not just walked into Patty).
+  bool _bossBeaten = false;
+
+  /// Settings > Difficulty, locked in when a run starts.
+  Difficulty difficulty = Difficulty.classic;
+  Difficulty get _diff => difficulty;
   int maxLives = Tuning.startingLives;
   bool _mod(ShiftModifier m) => runModifiers.contains(m);
 
@@ -2443,6 +2566,11 @@ class YeehawGame extends FlameGame {
 
   // Burger mechanics
   final List<Target> _spawnQueue = []; // targets born mid-update (mini sliders)
+
+  /// [_moveTargets] is walking [targets]: anything born now (a tutorial
+  /// burger's do-over) waits in [_spawnQueue].
+  bool _movingTargets = false;
+  void _addTarget(Target t) => (_movingTargets ? _spawnQueue : targets).add(t);
   final Set<int> _stampedesThatHit = {};
   int _nextGroup = 1;
 
@@ -2541,6 +2669,9 @@ class YeehawGame extends FlameGame {
   /// Demo mode for screenshots / App Store previews:
   ///   flutter run --dart-define=YP_DEMO=victory   (or night, gamble, customer, machine, fever, receipt)
   /// Does nothing in normal builds.
+  @visibleForTesting
+  void debugRunDemo(String demo) => _runDemo(demo);
+
   void _runDemo(String demo) {
     _demoScene = demo;
     data.markIntroSeen();
@@ -2629,7 +2760,7 @@ class YeehawGame extends FlameGame {
       case 'after_hours':
         // The aliens' story after the UFO: they've landed (as if the
         // Drive-Thru chapter already happened), and the shift moves on.
-        data.save.discover(aliensEntry);
+        _aliensLanded();
         startRun();
         _beginWave(switch (demo) {
           'aliens_gas' => 4,
@@ -2792,7 +2923,7 @@ class YeehawGame extends FlameGame {
     if (playDemo != null) {
       // e.g. YP_DEMO=play9: a real, hand-played run from that wave (the
       // aliens already part of the story), for playtesting late waves.
-      data.save.discover(aliensEntry);
+      _aliensLanded();
       startRun();
       _beginWave(int.parse(playDemo.group(1)!).clamp(1, finalWave));
       return;
@@ -3187,6 +3318,10 @@ class YeehawGame extends FlameGame {
   bool get _inAction => state == GameState.playing || state == GameState.boss;
   bool get _inRun => _inAction || state == GameState.tutorial;
 
+  /// A shift is under way (paused counts): Settings says a new difficulty
+  /// starts next shift.
+  bool get inRun => _inRun || state == GameState.paused;
+
   /// Overlays owned by each state. Entering a state removes every state
   /// overlay that doesn't belong to it, so screens can never stack.
   static const Map<GameState, List<String>> _stateOverlays = {
@@ -3310,6 +3445,10 @@ class YeehawGame extends FlameGame {
   /// Everything a run touches, back to factory settings. Used by RIDE AGAIN,
   /// MENU and CASH OUT so nothing leaks from one run into the next.
   void _resetRunState() {
+    _pairIn = null;
+    hatsRefilled = 0;
+    _bossBeaten = false;
+    _lastEventAt = -100;
     roughPatch = 0;
     voice.reset();
     lights.clear();
@@ -3346,6 +3485,7 @@ class YeehawGame extends FlameGame {
     _scenesThisRun.clear();
     _lindaTakenThisRun = false;
     _storyUfoIn = null;
+    _storyUfoWaited = 0;
     // Rolled on the scenery stream so the gameplay stream is untouched.
     _lindaUfoEncore = aliensKnown && rand(0, 1) < Tuning.lindaUfoEncoreChance;
     _outroEnding = null;
@@ -3500,6 +3640,7 @@ class YeehawGame extends FlameGame {
     if (_botHarness) _botHits.clear();
     haptics.tap();
     _resetRunState();
+    difficulty = data.difficulty;
     _checkBattery();
     if (!data.hasCompletedTutorial) {
       _enter(GameState.tutorial);
@@ -3520,7 +3661,9 @@ class YeehawGame extends FlameGame {
   /// Locks in the shift modifiers for this run.
   void _applyModifiers(Set<ShiftModifier> mods) {
     runModifiers = mods;
-    maxLives = _mod(ShiftModifier.understaffed) ? 1 : Tuning.startingLives;
+    maxLives = _mod(ShiftModifier.understaffed)
+        ? 1
+        : Tuning.startingLives + _diff.extraHats;
     lives = maxLives;
     if (_mod(ShiftModifier.budgetCuts)) weapon = Weapon.rustySixShooter;
     for (final m in mods) {
@@ -3752,20 +3895,21 @@ class YeehawGame extends FlameGame {
     );
   }
 
-  // The 10-wave curve, one even step at a time (about 7% more burgers a
+  // The 10-wave curve, one even step at a time (about 3% more burgers a
   // wave): learn (1-2), build (3-4), aim (5-6), intensity (7-8), mastery
-  // (9-10). Wave 1 is unchanged. See docs/AUDIT_REPORT.md §10.
+  // (9-10). Wave 1 is unchanged. Retuned for real reaction times (it was
+  // 7% a wave, and Waves 5-9 were walls): docs/DIFFICULTY.md.
   static const _waveIntervals = [
     1.65,
-    1.52,
-    1.41,
+    1.6,
+    1.55,
+    1.5,
+    1.46,
+    1.42,
+    1.38,
+    1.34,
     1.31,
-    1.22,
-    1.13,
-    1.05,
-    0.98,
-    0.93,
-    0.89,
+    1.28,
   ];
 
   /// This run's rough-patch assist (0 = off, 1 = full), locked at the start.
@@ -3776,6 +3920,7 @@ class YeehawGame extends FlameGame {
 
   double get _spawnInterval =>
       _baseSpawnInterval *
+      _diff.spawn *
       (_mod(ShiftModifier.blackFriday) ? 0.5 : 1) *
       (1 + Tuning.roughPatchSpawn * _assist);
 
@@ -3784,7 +3929,7 @@ class YeehawGame extends FlameGame {
     if (wave <= finalWave) return _waveIntervals[wave - 1];
     // Night Shift opens at Wave 9 density (the bot runs showed Wave 11 at
     // full Wave 10 pressure was a wall) and tightens 0.03 s a wave.
-    return math.max(0.55, 0.91 - (wave - finalWave - 1) * 0.03);
+    return math.max(0.9, 1.3 - (wave - finalWave - 1) * 0.03);
   }
 
   /// Waves 3-7 each get their own beat from the same enemies, so the middle
@@ -3819,7 +3964,8 @@ class YeehawGame extends FlameGame {
       3 => 1.25,
       // The rush (0.85) used to be 0.65: denser than Wave 8 on the first
       // wave of a new location. Same average, no wall.
-      4 => waveClock % 8 < 5 ? 1.25 : 0.85,
+      // (Now 0.92 against a flatter curve: still no denser than Wave 6.)
+      4 => waveClock % 8 < 5 ? 1.2 : 0.92,
       5 => 1.12,
       6 => waveClock < 11 ? 1.15 : 1.0,
       7 => 2.2,
@@ -3832,10 +3978,12 @@ class YeehawGame extends FlameGame {
       (1 +
           (wave > finalWave
               // Night Shift: back to Wave 8 speed, creeping up each wave.
-              ? 7 * 0.06 + math.min(0.6, (wave - finalWave - 1) * 0.03)
+              ? 7 * Tuning.speedPerWave +
+                    math.min(0.4, (wave - finalWave - 1) * 0.02)
               : (math.min(wave, finalWave) - 1).clamp(0, 9) *
                     Tuning.speedPerWave)) *
       (_mod(ShiftModifier.extraGreasy) ? 1.3 : 1) *
+      _diff.speed *
       (1 - Tuning.roughPatchSpeed * _assist);
 
   /// Bosses on Waves 3, 5, 7, 9 and 10; every wave in endless.
@@ -3847,26 +3995,39 @@ class YeehawGame extends FlameGame {
       !_firstShift &&
       (wave > finalWave ? wave.isEven : (wave == 5 || wave == 9));
 
-  int get _bossHp => switch (wave) {
-    3 => 12,
-    7 => 18,
-    10 => 28,
-    _ => math.min(35, 25 + math.max(0, wave - finalWave - 1)),
-  };
+  int get _bossHp =>
+      (switch (wave) {
+                // (12/18/28 with realistic tapping and the side orders was
+                // too tight for the walk-in: docs/DIFFICULTY.md)
+                3 => 10,
+                7 => 15,
+                10 => 23,
+                _ => math.min(30, 20 + math.max(0, wave - finalWave - 1)),
+              } *
+              _diff.bossHp)
+          .round();
 
   void _updateWave(double dt) {
     switch (wavePart) {
       case WavePart.regular:
         if (!machineActive) waveClock += dt;
         if (iceCreamAt != null && waveClock >= iceCreamAt! && !isFever) {
-          if (_hazardBusy || _specialOnScreen) {
+          if (_hazardBusy ||
+              _specialOnScreen ||
+              !_eventCalm ||
+              _encounterBusy()) {
             iceCreamAt = iceCreamAt! + 1; // wait out the chaos cooldown
           } else {
             iceCreamAt = null;
             _startIceCreamMachine();
           }
         }
-        if (waveClock >= Tuning.waveLength && !machineActive) {
+        // A boss waits for an alien scene to finish: the story never runs
+        // into a fight.
+        if (waveClock >= Tuning.waveLength &&
+            !machineActive &&
+            !_storyUfoHolds &&
+            !(_bossWave && alienScene != null)) {
           if (!_bossWave) {
             _waveCleared();
             return;
@@ -4062,6 +4223,32 @@ class YeehawGame extends FlameGame {
     if (!shotASalad && wave >= Tuning.paperCrownWaves) {
       _unlockHat(Hat.paperCrown);
     }
+    // Only a fight actually won: a boss that walked into Patty took its hat.
+    final won = _customerWave || _bossBeaten;
+    _bossBeaten = false;
+    if (_bossWave &&
+        won &&
+        wave < finalWave &&
+        _diff.bossRefill &&
+        lives < maxLives &&
+        !_mod(ShiftModifier.noRefunds) &&
+        gameOverCountdown == null) {
+      // Break time: a fight won gives a lost hat back (Casual and Classic).
+      lives += 1;
+      hatsRefilled += 1;
+      banners.add(
+        GameBanner(
+          '+1 HAT',
+          subtitle: 'BREAK TIME.',
+          size: 30,
+          duration: 1.2,
+          color: const Color(0xFFFFCC4D),
+          yFraction: 0.3,
+        ),
+      );
+      sound.play(Sfx.tipJar);
+      haptics.success();
+    }
     wavePart = WavePart.cleared;
     // A longer exhale after a boss or the Angry Customer.
     _partTimer = _bossWave ? Tuning.afterBossRest : 1.8;
@@ -4134,7 +4321,7 @@ class YeehawGame extends FlameGame {
         t.x = vanishX;
         t.y = horizonY;
         t.scale = t.minScale;
-        targets.add(t);
+        _addTarget(t);
         _tutorialTarget = t;
       case 2:
         tutorialText =
@@ -4152,7 +4339,7 @@ class YeehawGame extends FlameGame {
               ..frequency = 2;
         t.x = -t.baseWidth;
         t.y = t.baseY;
-        targets.add(t);
+        _addTarget(t);
         _tutorialTarget = t;
       case 3:
         tutorialText = data.noShakeMode
@@ -4203,6 +4390,8 @@ class YeehawGame extends FlameGame {
     tutorialText = null;
     tutorialStep = 0;
     data.markTutorialComplete();
+    // The first real shift gets its difficulty's hats like any other.
+    _applyModifiers(Set.of(data.activeModifiers));
     _enter(GameState.playing);
     _beginWave(1, subtitle: "YOU'RE READY, PARTNER.");
     // A brand-new player's real Wave 1 opens with Linda too.
@@ -4434,6 +4623,12 @@ class YeehawGame extends FlameGame {
       _recyclePopup(effect);
       return true;
     });
+    // Floating text never piles up: in a busy moment only the newest few
+    // stay (the oldest are already fading).
+    final textCap = _busyScreen ? Tuning.busyPopups : Tuning.maxPopups;
+    while (popups.length > textCap) {
+      _recyclePopup(popups.removeAt(0));
+    }
     banners.removeWhere((b) => !b.update(dt));
     // Stack new banners below any already on screen instead of overlapping.
     for (final b in banners) {
@@ -4696,6 +4891,14 @@ class YeehawGame extends FlameGame {
     // After hours the classic burger and the salad glow in the dark, at
     // the same apparent size (the glow is part of the sprite, and the
     // glowing salad is rounder than the soggy one).
+    if (!const {
+      TargetKind.boss,
+      TargetKind.customer,
+      TargetKind.iceCreamMachine,
+      TargetKind.unplugSwitch,
+    }.contains(kind)) {
+      width *= _diff.size;
+    }
     final glow = afterHours ? _glowSkin(asset) : null;
     if (glow != null && art.hasCustom(glow)) {
       width *= glow == 'glow_salad' ? 0.74 : 1.1;
@@ -4748,7 +4951,45 @@ class YeehawGame extends FlameGame {
 
   /// Room for a special (ranch, ghost pepper, slider box): none already on
   /// screen, no hazard running or cooling down, and not mid-Fever.
-  bool get _specialsClear => !isFever && !_hazardBusy && !_specialOnScreen;
+  bool get _specialsClear =>
+      !isFever && !_hazardBusy && !_specialOnScreen && _eventCalm;
+
+  /// One special thing at a time: a hazard, a special target, an encounter
+  /// (vending machine, rare sight, UFO, aliens, a story scene) or a boss.
+  bool get _eventActive =>
+      _hazardActive ||
+      _specialOnScreen ||
+      _isBossOnScreen ||
+      wavePart == WavePart.bossWarning ||
+      _encounterBusy();
+
+  /// When the last special event was still going.
+  double _lastEventAt = -100;
+
+  /// Tests: which kinds of special event are under way right now (a
+  /// hazard, a special target, an encounter). Bosses aren't counted: their
+  /// own throws (a frozen gun, ranch on the lens) are part of the fight.
+  @visibleForTesting
+  Set<String> get debugEventsActive => {
+    if (_hazardActive) 'hazard',
+    if (_specialOnScreen) 'special',
+    if (_encounterBusy()) 'encounter',
+  };
+
+  /// Tests: how see-through text over [box] is drawn right now.
+  @visibleForTesting
+  double debugSeeThrough(Rect box) => _seeThrough(box);
+
+  /// Tests: the most live targets a regular wave lets on screen.
+  @visibleForTesting
+  int get debugTargetCap => _targetCap;
+
+  /// The breather after an event has passed (longer on Casual): nothing
+  /// new and special starts until then.
+  bool get _eventCalm =>
+      !_eventActive &&
+      !_scenePending &&
+      realTime - _lastEventAt >= Tuning.eventGap * _diff.eventGap;
 
   bool get _specialOnScreen => targets.any(
     (t) =>
@@ -4773,7 +5014,18 @@ class YeehawGame extends FlameGame {
       wavePart == WavePart.managersSpecial ||
       wavePart == WavePart.angryCustomer;
 
+  /// Stampede: seconds until the second burger of a pair.
+  double? _pairIn;
+
+  /// Most live targets at once: the difficulty's cap in a regular wave;
+  /// the Fever Dream, Supersize and Black Friday keep their full crowd.
+  int get _targetCap =>
+      (_isBossOnScreen || isFever || _mod(ShiftModifier.blackFriday))
+      ? Tuning.maxTargets
+      : math.min(Tuning.maxTargets, _diff.maxTargets + (supersized ? 1 : 0));
+
   void _updateSpawning(double dt) {
+    if (_eventActive) _lastEventAt = realTime;
     if (inOutro ||
         wavePart == WavePart.bossWarning ||
         wavePart == WavePart.cleared) {
@@ -4784,8 +5036,27 @@ class YeehawGame extends FlameGame {
     if (_clearingClog) return;
     // Nor while the intercom reads its line: it covers the upper road.
     if (intercom.value != null) return;
-    // Linda's abduction plays on a quiet road, so it can be seen.
-    spawnTimer -= dt * (lindaShow ? Tuning.lindaShowSpawn : 1);
+    // Stampede: the second burger of a pair, a beat after the first.
+    if (_pairIn != null) {
+      _pairIn = _pairIn! - dt;
+      if (_pairIn! <= 0) {
+        _pairIn = null;
+        if (targets.where((t) => !t.dead).length < _targetCap) {
+          _spawn(
+            _rng.nextDouble() < 0.15
+                ? TargetKind.doubleBacon
+                : TargetKind.classic,
+          );
+        }
+      }
+    }
+    // Linda's abduction plays on a quiet road, so it can be seen; the
+    // other alien scenes get a thinner line too.
+    spawnTimer -=
+        dt *
+        (lindaShow || _storyUfoIn != null
+            ? Tuning.lindaShowSpawn
+            : (alienScene != null ? Tuning.sceneSpawn : 1));
     if (spawnTimer > 0) return;
 
     final base =
@@ -4800,16 +5071,19 @@ class YeehawGame extends FlameGame {
         !isFever &&
         !supersized &&
         !_mod(ShiftModifier.blackFriday) &&
-        activeCount >= Tuning.maxTargets - 2;
+        activeCount >= _targetCap - 2;
     spawnTimer =
-        (_isBossOnScreen ? base * 2.4 : base * rand(0.8, 1.2)) *
+        (wavePart == WavePart.angryCustomer
+            // Her throws are the fight: the line nearly stops.
+            ? base * Tuning.customerSpawnEase
+            : (_isBossOnScreen ? base * 2.4 : base * rand(0.8, 1.2))) *
         (crowded ? 1.15 : 1.0) *
         // A hazard in play (frozen gun, ranch on the lens, a clog, the ice
         // cream machine) is the challenge: the line slows while it lasts.
         (_hazardActive && !_isBossOnScreen ? Tuning.hazardSpawnEase : 1.0) *
         _rhythmPace *
         _warmUp;
-    if (activeCount >= Tuning.maxTargets) return;
+    if (activeCount >= _targetCap) return;
 
     if (wavePart == WavePart.angryCustomer) {
       _spawn(
@@ -4869,11 +5143,10 @@ class YeehawGame extends FlameGame {
     }
 
     final rhythm = _rhythmOn ? wave : 0;
-    if (rhythm == 7 && activeCount < Tuning.maxTargets - 1) {
-      // Stampede: a second burger rides along with every spawn.
-      _spawn(
-        _rng.nextDouble() < 0.15 ? TargetKind.doubleBacon : TargetKind.classic,
-      );
+    if (rhythm == 7 && activeCount < _targetCap - 1) {
+      // Stampede: a second burger follows each one a beat later (two at
+      // once was a wall of burgers; staggered, it's a rhythm to read).
+      _pairIn = Tuning.stampedeStagger;
     }
 
     // Unlocks follow the 10-wave table.
@@ -4887,18 +5160,25 @@ class YeehawGame extends FlameGame {
               : (wave <= 4
                     ? 0.10
                     : (wave <= 6 ? 0.11 : (wave <= 8 ? 0.12 : 0.14))));
-    final osha = _mod(ShiftModifier.oshaNightmare) ? 1.8 : 1.0;
+    // Outlaw mixes in more specials, salads and Double Bacons (patterns,
+    // not speed); Casual fewer.
+    final osha =
+        (_mod(ShiftModifier.oshaNightmare) ? 1.8 : 1.0) * _diff.specials;
     // One new idea per wave: ranch on 4, ghost peppers (Fever) on 5,
     // slider boxes on 6. Specials never stack on each other or a hazard.
     final calm = _specialsClear;
     if (wave >= 4 && calm && pick((wave >= 8 ? 0.08 : 0.055) * osha)) {
       return _spawn(TargetKind.ranch);
     }
-    if (wave >= 5 && calm && pick(wave >= 8 ? 0.03 : 0.025)) {
+    if (wave >= 5 &&
+        calm &&
+        pick((wave >= 8 ? 0.03 : 0.025) * _diff.specials)) {
       return _spawn(TargetKind.ghostPepper);
     }
     if (wave >= 2 && pick(0.05)) return _spawn(TargetKind.tumbleweed);
-    if (pick(saladChance)) return _spawn(TargetKind.salad);
+    if (pick(saladChance * math.sqrt(_diff.specials))) {
+      return _spawn(TargetKind.salad);
+    }
     if (wave >= 2 && pick(rhythm == 5 ? 0.14 : 0.08)) {
       return _spawn(TargetKind.curlyFry);
     }
@@ -4907,11 +5187,15 @@ class YeehawGame extends FlameGame {
     }
     if (wave >= Tuning.sliderBoxFromWave &&
         calm &&
-        pick(wave >= 8 ? 0.04 : Tuning.sliderBoxChance)) {
+        pick((wave >= 8 ? 0.04 : Tuning.sliderBoxChance) * _diff.specials)) {
       return _spawn(TargetKind.sliderBox);
     }
     // Double Trouble: half the burgers are Double Bacons, at a gentler pace.
-    if (wave >= 3 && pick(wave >= 7 ? 0.3 : (rhythm == 3 ? 0.45 : 0.18))) {
+    if (wave >= 3 &&
+        pick(
+          (wave >= 7 ? 0.3 : (rhythm == 3 ? 0.45 : 0.18)) *
+              math.sqrt(_diff.specials),
+        )) {
       return _spawn(TargetKind.doubleBacon);
     }
     _spawn(TargetKind.classic);
@@ -5196,6 +5480,7 @@ class YeehawGame extends FlameGame {
 
   void _moveTargets(double dt) {
     final w = size.x;
+    _movingTargets = true;
     for (final t in targets) {
       if (t.dead) {
         t.updateDeath(dt);
@@ -5375,6 +5660,7 @@ class YeehawGame extends FlameGame {
         t.swirlY *= k;
       }
     }
+    _movingTargets = false;
     targets.removeWhere((t) => t.finished); // off-screen / finished cleanup
     if (_spawnQueue.isNotEmpty) {
       targets.addAll(_spawnQueue);
@@ -5966,17 +6252,32 @@ class YeehawGame extends FlameGame {
     }
   }
 
+  /// Text never hides a live target: a banner or speech bubble with a
+  /// target behind it fades back to [Tuning.textOverTarget].
+  double _seeThrough(Rect box) {
+    if (!_inAction) return 1;
+    for (final t in targets) {
+      if (t.dead || t.kind == TargetKind.customer) continue;
+      if (box.overlaps(
+        Rect.fromCircle(center: Offset(t.x, t.y - t.hopY), radius: t.radius),
+      )) {
+        return Tuning.textOverTarget;
+      }
+    }
+    return 1;
+  }
+
   void _drawAlvieBubble(Canvas canvas) {
     final tp = _alvieBubble;
     if (tp == null || _alvieLineT <= 0 || alvieSays.value == null) return;
     final r = _alvieRect;
-    final a = (_alvieLineT / 0.25).clamp(0.0, 1.0);
     final box = Rect.fromLTWH(
       math.max(6, r.left + 6),
       r.top - tp.height - 44,
       tp.width + 16,
       tp.height + 12,
     );
+    final a = (_alvieLineT / 0.25).clamp(0.0, 1.0) * _seeThrough(box);
     final paint = Paint()..color = Color.fromRGBO(250, 240, 215, 0.95 * a);
     canvas.drawRRect(
       RRect.fromRectAndRadius(box, const Radius.circular(10)),
@@ -6582,7 +6883,10 @@ class YeehawGame extends FlameGame {
       heat += weapon.heatPerShot;
       if (heat >= 1 && _inAction) {
         // One idea at a time: the gun doesn't clog in Waves 1-2.
-        if (_hazardBusy || wave < Tuning.clogFromWave) {
+        if (_hazardBusy ||
+            wave < Tuning.clogFromWave ||
+            !_eventCalm ||
+            _encounterBusy()) {
           heat = 0.97; // chaos cooldown: the clog waits its turn
         } else {
           _clog();
@@ -7251,7 +7555,12 @@ class YeehawGame extends FlameGame {
             voice.speaking ||
             linda.line != null ||
             _announceBusy > 0 ||
-            _quiet)) {
+            _quiet ||
+            // Commentary waits for a quieter moment (a hat lost or the
+            // last hat still gets its line).
+            (_busyScreen &&
+                moment != AlvieMoment.nearDeath &&
+                moment != AlvieMoment.hatLost))) {
       return;
     }
     // A must-say line never talks over the conversation: it waits its turn.
@@ -7487,21 +7796,52 @@ class YeehawGame extends FlameGame {
         _rareKind == 0 &&
         !_vendingShowing &&
         !_hazardActive &&
+        !_specialOnScreen &&
         !isFever &&
         // Somewhere the saucer can reach her, not on her way out.
         linda.x > size.x * 0.12 &&
         linda.x < size.x * 0.88;
     if (!calm) return;
+    // A quiet road (spawning is already eased): wait for the last few
+    // burgers to clear, but never so long that the story is missed.
+    final busy = targets.where((t) => !t.dead && t.kind.isBurger).length;
+    _storyUfoWaited += dt;
+    if (busy > Tuning.storyUfoQuietBurgers &&
+        _storyUfoWaited < Tuning.storyUfoQuietWait) {
+      return;
+    }
     _storyUfoIn = due - dt;
     if (_storyUfoIn! > 0) return;
     _storyUfoIn = null;
+    _storyUfoWaited = 0;
     linda.isCameo = false; // the story beats the walk-by
     if (_startUfo(lindaOnly: true)) _rareKind = 1;
   }
 
+  /// The alien scene this location stages (once a run), if any.
+  AlienSceneKind? get _sceneHere => switch (propField.location) {
+    Location.gasStation => AlienSceneKind.gasPump,
+    Location.countyFair =>
+      afterHours ? AlienSceneKind.glowParty : AlienSceneKind.judging,
+    Location.fastFoodRestaurant => null,
+  };
+
+  /// This wave still owes the story its scene: nothing else special
+  /// starts until it has played (the Wave 9 glow sticks were sometimes
+  /// crowded out by a vending machine or a rare sight).
+  bool get _scenePending {
+    if (!aliensKnown ||
+        wave > finalWave ||
+        wavePart != WavePart.regular ||
+        waveClock > Tuning.sceneLatestStart) {
+      return false;
+    }
+    final kind = _sceneHere;
+    return kind != null && !_scenesThisRun.contains(kind);
+  }
+
   void _maybeStartScene() {
     if (!aliensKnown ||
-        _firstShift ||
         state != GameState.playing ||
         wavePart != WavePart.regular ||
         gameOverCountdown != null ||
@@ -7509,28 +7849,19 @@ class YeehawGame extends FlameGame {
         wave > finalWave) {
       return;
     }
-    final kind = switch (propField.location) {
-      Location.gasStation => AlienSceneKind.gasPump,
-      Location.countyFair =>
-        afterHours ? AlienSceneKind.glowParty : AlienSceneKind.judging,
-      Location.fastFoodRestaurant => null,
-    };
+    final kind = _sceneHere;
     if (kind == null || _scenesThisRun.contains(kind)) return;
-    final length = switch (kind) {
-      AlienSceneKind.gasPump => AlienScene.gasPumpLength,
-      AlienSceneKind.glowParty => AlienScene.glowPartyLength,
-      _ => AlienScene.judgingLength,
-    };
-    // Early in a wave (after the banner), and never running into a boss.
-    // (On a regular wave it may run on into the quiet after the wave, so a
-    // late start still gets its moment.)
-    if (waveClock < 2.5 || waveClock > (_bossWave ? 15 : 18)) return;
-    if (_bossWave && waveClock + length > Tuning.waveLength - 1) return;
+    // Early in a wave (after the banner). On a boss wave the boss waits
+    // for the scene to finish (see _updateWave); on a regular wave it may
+    // run on into the quiet after the wave, so a late start still gets
+    // its moment.
+    if (waveClock < 2.5 || waveClock > Tuning.sceneLatestStart) return;
     if (_encounterBusy() || _hazardActive || isFever) return;
     // Wait for a lull so the story plays in a quiet moment, not mid-swarm;
     // but never so long that the scene gets skipped.
     final busy = targets.where((t) => !t.dead && t.kind.isBurger).length;
-    if (busy > Tuning.sceneQuietBurgers && waveClock < Tuning.sceneQuietWait) {
+    if ((busy > Tuning.sceneQuietBurgers || _specialOnScreen) &&
+        waveClock < Tuning.sceneQuietWait) {
       return;
     }
     // Let the wave's opening chatter finish (the scene has its own), but
@@ -7907,7 +8238,14 @@ class YeehawGame extends FlameGame {
   void _updateAmbience(double dt) {
     ambience.enter(propField.location, afterHours: afterHours);
     ambience.quality = _effectsTier;
-    ambience.update(dt, motion: MotionPrefs.scale);
+    // The scenery settles while the action is demanding (it keeps its
+    // personality, just at half speed), and eases back in the lulls.
+    _calmScene +=
+        ((_busyScreen ? 1.0 : 0.0) - _calmScene) * math.min(1, dt * 1.5);
+    ambience.update(
+      dt,
+      motion: MotionPrefs.scale * (1 - Tuning.busySceneMotion * _calmScene),
+    );
     sound.setAmbience(
       afterHours
           ? 'amb_night'
@@ -7985,12 +8323,12 @@ class YeehawGame extends FlameGame {
   void _drawPattyBubble(Canvas canvas) {
     final tp = _pattyBubble;
     if (tp == null || _pattyLineT <= 0 || pattySays == null) return;
-    final a = (_pattyLineT / 0.25).clamp(0.0, 1.0);
     final cx = size.x / 2 + pattyWidth * 0.18;
     final w = tp.width + 16, h = tp.height + 12;
     final left = (cx - w / 2).clamp(6.0, size.x - w - 6);
     // Above the sauce-pressure meter (which sits just over her hat).
     final box = Rect.fromLTWH(left, _pattyFeet - _pattyHeight - 36 - h, w, h);
+    final a = (_pattyLineT / 0.25).clamp(0.0, 1.0) * _seeThrough(box);
     final paint = Paint()..color = Color.fromRGBO(255, 248, 232, 0.95 * a);
     canvas.drawRRect(
       RRect.fromRectAndRadius(box, const Radius.circular(10)),
@@ -8803,7 +9141,10 @@ class YeehawGame extends FlameGame {
   // Boss wave 1: The Manager's Special
   // ------------------------------------------------------------------
 
+  /// 0..1: how settled the scenery is (rises in busy moments).
+  double _calmScene = 0;
   int _secretBoss = 0;
+  bool _bossWound = false;
   int _secretPhase = 0;
   double _secretAttack = 0;
   final List<Target> _cartelGuards = [];
@@ -8818,8 +9159,26 @@ class YeehawGame extends FlameGame {
     final t = boss;
     if (_secretBoss == 0 || t == null || t.dead) return;
     _secretAttack -= dt;
+    // The same tell as the Angry Customer: a "!" and a wind-up whoosh a
+    // beat before every throw, so each attack can be seen coming.
+    if (_secretBoss != 1 &&
+        !_bossWound &&
+        _secretAttack <= Tuning.customerWindUp) {
+      _bossWound = true;
+      popups.add(
+        _obtainPopup(
+          '!',
+          t.x,
+          t.y - t.baseHeight * t.scale * 0.55,
+          color: const Color(0xFFFF6B4A),
+          size: 30,
+        ),
+      );
+      sound.play(Sfx.whoosh, volume: 0.25, rate: 0.6);
+    }
     if (_secretAttack > 0) return;
-    _secretAttack = _secretBoss == 1 ? 5.5 : (_secretBoss == 2 ? 2.2 : 3.2);
+    _bossWound = false;
+    _secretAttack = _secretBoss == 1 ? 5.5 : (_secretBoss == 2 ? 2.6 : 3.4);
     if (_secretBoss == 1) {
       _cartelGuards.removeWhere((g) => g.dead || !targets.contains(g));
       if (_cartelGuards.length < 2) {
@@ -8894,8 +9253,8 @@ class YeehawGame extends FlameGame {
           ..startX = vanishX
           ..endX = w / 2
           ..duration =
-              (mega ? 12.0 : 11.0) /
-              pace // a boss fight should last 8-12 seconds
+              (mega ? 13.0 : 12.0) /
+              pace // a boss fight should last 8-13 seconds
           ..minScale = 0.42;
     t
       ..x = vanishX
@@ -8903,6 +9262,14 @@ class YeehawGame extends FlameGame {
       ..scale = t.minScale;
     targets.add(t);
     boss = t;
+  }
+
+  @visibleForTesting
+  void debugDefeatBoss() {
+    final b = boss;
+    if (b == null || b.dead) return;
+    b.hp = 1;
+    _damageBoss(b, Offset(b.x, b.y));
   }
 
   void _damageBoss(Target t, Offset p) {
@@ -8949,6 +9316,7 @@ class YeehawGame extends FlameGame {
     _boardRattle = 1; // the wanted board rattles when a boss goes down
     sound.play(Sfx.bossDown);
     voice.shout(Sfx.pattyBossKill.file);
+    _bossBeaten = true;
     // KILL-CAM: freeze-frame-ish slow-mo and a punch-in on the final blow.
     _killCam = _killCamLength;
     // Grab the punch-in frame once the zoom has landed.
@@ -9045,10 +9413,13 @@ class YeehawGame extends FlameGame {
       ..y = t.baseY;
     targets.add(t);
     customer = t;
-    customerThrowTotal = wave >= 9
-        ? Tuning.customerThrows
-        : Tuning.customerFirstThrows;
+    customerThrowTotal = _diff.customerThrows > 0
+        ? _diff.customerThrows
+        : (wave >= 9 ? Tuning.customerThrows : Tuning.customerFirstThrows);
     customerThrowsLeft = customerThrowTotal;
+    // Each visit starts her patience afresh: leftover complaints from her
+    // first visit made the second cost a hat almost at once.
+    complaints = 0;
     _customerWound = false;
     customerShotDown = 0;
     customerThrowTimer = 1;
@@ -9066,8 +9437,9 @@ class YeehawGame extends FlameGame {
     );
   }
 
-  int get _complaintsPerHat =>
-      wave >= 9 ? Tuning.complaintsPerHat : Tuning.complaintsPerHatFirst;
+  int get _complaintsPerHat => _diff.complaintsPerHat > 0
+      ? _diff.complaintsPerHat
+      : (wave >= 9 ? Tuning.complaintsPerHat : Tuning.complaintsPerHatFirst);
 
   void _updateCustomer(double dt) {
     final c = customer;
@@ -9101,7 +9473,11 @@ class YeehawGame extends FlameGame {
       // Tuned with the human-like bot: the first meeting was a wall.
       // Her second visit is a step up, not a wall (it was 18 throws at
       // 0.6-0.9 s: 96% of average players died there).
-      customerThrowTimer = wave >= 9 ? rand(0.95, 1.25) : rand(0.95, 1.35);
+      // (With real reactions, a throw a second was a wall: 27 of 28
+      // realistic players died to her first visit. docs/DIFFICULTY.md)
+      customerThrowTimer = wave >= 9
+          ? rand(Tuning.customerGap.$1, Tuning.customerGap.$2)
+          : rand(Tuning.customerGap.$1 + 0.1, Tuning.customerGap.$2 + 0.1);
     }
     final inFlight = targets.any((t) => t.kind == TargetKind.debris && !t.dead);
     if (customerThrowsLeft <= 0 && !inFlight) {
@@ -9130,7 +9506,8 @@ class YeehawGame extends FlameGame {
       // A fry volley: two fries, the same both visits.
       const n = 2;
       for (var i = 0; i < n; i++) {
-        _lobDebris('thrown_fries', w * 0.1, hand, slow: 1 + i * 0.16);
+        // (0.1 of the screen was a hard target to hit in the air.)
+        _lobDebris('thrown_fries', w * 0.12, hand, slow: 1 + i * 0.3);
       }
     } else if (roll < 0.5) {
       _lobDebris('hazard_soggy_salad', w * 0.2, hand);
@@ -10049,7 +10426,11 @@ class YeehawGame extends FlameGame {
     double sMax, {
     Color? tint,
   }) {
-    final scaledCount = (count * const [0.45, 0.7, 1.0][_effectsTier]).ceil();
+    final scaledCount =
+        (count *
+                const [0.45, 0.7, 1.0][_effectsTier] *
+                (_busyScreen ? Tuning.busyParticles : 1))
+            .ceil();
     final available = math.min(
       scaledCount,
       math.max(0, _debrisBudget - debris.length),
@@ -10309,7 +10690,11 @@ class YeehawGame extends FlameGame {
                 : Tuning.backdropDim(propField.location),
             feverBg * Tuning.feverBackdropDim,
           ) +
-          (data.highVisibility ? Tuning.highVisibilityDim : 0),
+          (data.highVisibility ? Tuning.highVisibilityDim : 0) +
+          // Late waves: the painting steps back a little further so the
+          // burgers and salads read at a glance.
+          (_inRun && wave >= 7 ? Tuning.lateWaveDim : 0) +
+          Tuning.busyDim * _calmScene,
     );
     if (dim > 0) {
       canvas.drawRect(_bgRect, Paint()..color = Color.fromRGBO(12, 6, 2, dim));
@@ -10572,7 +10957,7 @@ class YeehawGame extends FlameGame {
     if (state != GameState.title && state != GameState.boot) _drawHud(canvas);
     if (showPerf) _drawPerf(canvas);
     for (final b in banners) {
-      b.render(canvas, screen);
+      b.render(canvas, screen, see: _seeThrough(b.area(screen)));
     }
   }
 

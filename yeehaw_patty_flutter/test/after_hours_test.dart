@@ -88,7 +88,8 @@ void main() {
 
     // Fluorescent burgers, glowing salads: different art, different colour.
     final seen = <String>{};
-    for (var t = 0.0; t < 20 && seen.length < 2; t += 1 / 30) {
+    // (Up to a minute: the line thins while the glow-stick scene plays.)
+    for (var t = 0.0; t < 60 && seen.length < 2; t += 1 / 30) {
       g.lives = 3;
       g.update(1 / 30);
       for (final x in g.targets) {
