@@ -50,6 +50,17 @@ LOOKS = {
     'bg_corporate': dict(sigma=2.4, soften=.75, desat=.24, flatten=.20,
                          haze=.0, horizon=.50, band=(.30, .48, .30, .92),
                          keep=[(.5, .26, .12, .06)]),  # the golden burger crest
+    # The secret final chapter (Chapter 10). The pickle tank breaks open
+    # when the Final Pickle gets out (Wave 30), so there are two paintings.
+    'bg_mothership': dict(sigma=1.8, soften=.55, desat=.14, flatten=.12,
+                          haze=.0, horizon=.46, band=(.30, .48, .34, .92),
+                          keep=[(.42, .28, .30, .14),     # Earth, out the window
+                                (.82, .43, .09, .14)]),  # the pickle tank
+    'bg_mothership_breach': dict(sigma=1.8, soften=.55, desat=.14, flatten=.12,
+                                 haze=.0, horizon=.46, band=(.30, .48, .34, .92),
+                                 keep=[(.42, .28, .30, .14),
+                                       (.62, .40, .12, .15),   # the broken tank
+                                       (.82, .43, .09, .14)]),
 }
 
 

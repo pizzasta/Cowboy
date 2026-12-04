@@ -59,7 +59,10 @@ class ChaptersOverlay extends StatelessWidget {
                   ? 'THE STORY CONTINUES'
                   : 'THE STORY CONTINUES (BEAT WAVE 10)',
             ),
-            for (final c in Chapter.values.where((c) => c.isExpansion))
+            // The secret last stop isn't on the map until it's reached.
+            for (final c in Chapter.values.where(
+              (c) => c.isExpansion && (!c.isSecret || c.index <= reached.index),
+            ))
               _ChapterStop(
                 chapter: c,
                 unlocked: c.index <= reached.index,

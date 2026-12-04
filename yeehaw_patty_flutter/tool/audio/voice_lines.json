@@ -820,13 +820,18 @@
   "kind": "story"
  },
  {
-  "speaker": "alvie",
-  "text": "The ice machine makes cheeseburgers now.",
+  "speaker": "patty",
+  "text": "Linda, how'd you get out of that UFO?",
   "kind": "story"
  },
  {
-  "speaker": "patty",
-  "text": "That explains SO much.",
+  "speaker": "linda",
+  "text": "THEY DROPPED ME OFF.",
+  "kind": "story"
+ },
+ {
+  "speaker": "alvie",
+  "text": "Like a taxi. With tentacles.",
   "kind": "story"
  },
  {
@@ -872,6 +877,11 @@
  {
   "speaker": "alvie",
   "text": "And the little one is in the claw machine. Again.",
+  "kind": "story"
+ },
+ {
+  "speaker": "linda",
+  "text": "HE'S ON BREAK.",
   "kind": "story"
  },
  {
@@ -941,17 +951,17 @@
  },
  {
   "speaker": "alvie",
-  "text": "Workplace policy one: don't ask about policy one.",
+  "text": "My raise was denied again. Signed: 'L.'",
   "kind": "story"
  },
  {
   "speaker": "patty",
-  "text": "Who turned the conveyor on?!",
+  "text": "Lots of people start with L.",
   "kind": "story"
  },
  {
   "speaker": "alvie",
-  "text": "The small one. Obviously.",
+  "text": "Name one.",
   "kind": "story"
  },
  {
@@ -992,6 +1002,116 @@
  {
   "speaker": "patty",
   "text": "Corporate. You wanted a word?",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
+  "text": "Is the building... flying?",
+  "kind": "story"
+ },
+ {
+  "speaker": "alvie",
+  "text": "I want hazard pay. Backdated.",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
+  "text": "That tank is full of PICKLES.",
+  "kind": "story"
+ },
+ {
+  "speaker": "linda",
+  "text": "DON'T TOUCH THE TANKS.",
+  "kind": "story"
+ },
+ {
+  "speaker": "alvie",
+  "text": "She said it calmly. That's worse.",
+  "kind": "story"
+ },
+ {
+  "speaker": "alvie",
+  "text": "Gravity's off. Aim where they're going.",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
+  "text": "My hat is floating away!",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
+  "text": "Every screen in here is watching a pickle.",
+  "kind": "story"
+ },
+ {
+  "speaker": "linda",
+  "text": "FOR YEARS.",
+  "kind": "story"
+ },
+ {
+  "speaker": "alvie",
+  "text": "Watching? Or farming?",
+  "kind": "story"
+ },
+ {
+  "speaker": "linda",
+  "text": "WHATEVER YOU DO, DON'T BREAK THE BIG TANK.",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
+  "text": "Define 'big.'",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
+  "text": "Linda...?",
+  "kind": "story"
+ },
+ {
+  "speaker": "linda",
+  "text": "YOU'RE ALL GETTING WRITTEN UP.",
+  "kind": "story"
+ },
+ {
+  "speaker": "alvie",
+  "text": "I KNEW accounting was corrupt.",
+  "kind": "story"
+ },
+ {
+  "speaker": "linda",
+  "text": "I WAS CONTAINING IT.",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
+  "text": "Containing WHAT?",
+  "kind": "story"
+ },
+ {
+  "speaker": "linda",
+  "text": "THE PICKLES. YOU KEPT BREAKING MY TANKS.",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
+  "text": "And the UFO?",
+  "kind": "story"
+ },
+ {
+  "speaker": "linda",
+  "text": "IT WAS MY RIDE.",
+  "kind": "story"
+ },
+ {
+  "speaker": "alvie",
+  "text": "So we've been making it worse? Fantastic.",
+  "kind": "story"
+ },
+ {
+  "speaker": "patty",
+  "text": "You've got to be kidding me.",
   "kind": "story"
  },
  {
@@ -1056,12 +1176,17 @@
  },
  {
   "speaker": "alvie",
-  "text": "Back pay. Every cent. In writing.",
+  "text": "Now. About my unpaid wages.",
   "kind": "story"
  },
  {
-  "speaker": "linda",
-  "text": "MEETING ADJOURNED.",
+  "speaker": "patty",
+  "text": "That was the last pickle.",
+  "kind": "story"
+ },
+ {
+  "speaker": "alvie",
+  "text": "Was it, though?",
   "kind": "story"
  },
  {

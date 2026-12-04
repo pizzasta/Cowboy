@@ -53,7 +53,7 @@ void main() {
   }
 
   group('the campaign map', () {
-    test('nine chapters, Waves 1-25, no gaps and no overlaps', () {
+    test('ten chapters, Waves 1-30, no gaps and no overlaps', () {
       var next = 1;
       for (final c in Chapter.values) {
         expect(
@@ -71,9 +71,15 @@ void main() {
       for (var w = 1; w <= 10; w++) {
         expect(Location.forWave(w), Location.forWave(w, night: true));
       }
-      // Three waves per new place, boss on the third.
+      // Three waves per new place, boss on the third; the secret last
+      // place (the Mothership) has five, Waves 26-30.
+      expect(Chapter.values.length, 10);
+      expect(Chapter.twistWave, 25);
+      expect(Chapter.mothership.startWave, 26);
+      expect(Chapter.mothership.endWave, 30);
+      expect(Chapter.values.where((c) => c.isSecret), [Chapter.mothership]);
       for (final c in Chapter.values.where((c) => c.isExpansion)) {
-        expect(c.endWave - c.startWave, 2);
+        expect(c.endWave - c.startWave, c.isSecret ? 4 : 2);
         for (var w = c.startWave; w <= c.endWave; w++) {
           expect(Location.forWave(w), c.location);
           expect(Chapter.forWave(w), c);
@@ -194,19 +200,21 @@ void main() {
   });
 
   testWidgets('Continue the Story: after the ending, Wave 11 is the Motel '
-      '(and the bot plays the whole story to the Corporate finale)', (
-    tester,
-  ) async {
+      '(and the bot plays the whole story: the Corporate twist, then the '
+      'Mothership finale)', (tester) async {
     final g = await game(tester, save: {SaveManager.kChapterReached: 9});
     g.data.difficulty = Difficulty.casual;
     g.debugBot('skilled');
     g.startChapter(Chapter.showdown);
     expect(g.wave, 10);
-    var sawMotel = false;
-    for (var i = 0; i < 30 * 1500 && g.state != GameState.gameOver; i++) {
+    var sawMotel = false, sawMothership = false;
+    for (var i = 0; i < 30 * 2600 && g.state != GameState.gameOver; i++) {
       g.update(1 / 30);
       if (g.wave == 11 && !g.nightShift) {
         sawMotel |= g.propField.location == Location.motel;
+      }
+      if (g.wave == 26 && !g.nightShift) {
+        sawMothership |= g.propField.location == Location.mothership;
       }
       if (g.debugClears.contains(YeehawGame.storyFinale)) break;
     }
@@ -217,24 +225,37 @@ void main() {
       contains(YeehawGame.storyFinale),
       reason: 'a skilled player on Casual finishes the story',
     );
-    expect(g.ending, Ending.corporate);
+    expect(g.debugClears, contains(Chapter.twistWave));
+    expect(sawMothership, isTrue, reason: 'the building took off with us');
+    expect(g.ending, Ending.mothership);
     // Then on into Night Shift.
     expect(g.nightShift, isTrue);
   });
 
   testWidgets('each new place introduces exactly its own idea, on its first '
       'wave, and the intensity resets at every new place', (tester) async {
-    final g = await game(tester, save: {SaveManager.kChapterReached: 9});
+    final g = await game(tester, save: {SaveManager.kChapterReached: 10});
     g.startChapter(Chapter.motel);
     final intervals = <int, double>{};
     final speeds = <int, double>{};
-    for (var w = 11; w <= 25; w++) {
+    for (var w = 11; w <= 30; w++) {
       g.debugStartAtWave(w);
       intervals[w] = g.debugSpawnInterval;
       speeds[w] = g.debugSpeed;
     }
     for (final c in Chapter.values.where((c) => c.isExpansion)) {
       final s = c.startWave;
+      if (c.isSecret) {
+        // Aboard: two waves, then zero gravity arrives on its own easy
+        // wave (the intensity steps back), then two more.
+        expect(intervals[s + 1]!, lessThan(intervals[s]!));
+        expect(intervals[s + 2]!, greaterThan(intervals[s + 1]!));
+        expect(intervals[s + 3]!, lessThan(intervals[s + 2]!));
+        expect(intervals[s + 4]!, lessThan(intervals[s + 3]!));
+        expect(intervals[s]!, greaterThan(intervals[s - 1]!));
+        expect(speeds[s]!, lessThan(speeds[s - 1]!));
+        continue;
+      }
       expect(intervals[s + 1]!, lessThan(intervals[s]!));
       expect(intervals[s + 2]!, lessThan(intervals[s + 1]!));
       expect(speeds[s + 2]!, greaterThan(speeds[s]!));

@@ -58,6 +58,7 @@ class Tuning {
     Location.area57 => 0.05,
     Location.factory => 0.03,
     Location.corporate => 0.08,
+    Location.mothership => 0.05,
   };
   static const double feverBackdropDim = 0.12;
 
@@ -134,11 +135,12 @@ class Tuning {
   /// Wave 7's Stampede: the second burger of a pair follows this late.
   static const double stampedeStagger = 0.6;
 
-  // ---- The extended story (Chapters 5-9): one idea per place ----
+  // ---- The extended story (Chapters 5-10): one idea per place ----
   /// Each chapter starts a little easier than the one before ended (an
   /// intensity reset at every new place) and tightens 0.05 s a wave.
   /// Corporate gets a roomier line: its formations bring three at once.
-  static const chapterIntervals = [1.62, 1.6, 1.57, 1.55, 1.6];
+  /// The Mothership (Chapter 10) starts roomy again: five waves, not three.
+  static const chapterIntervals = [1.62, 1.6, 1.57, 1.55, 1.6, 1.66];
   static const double chapterStep = 0.05;
 
   /// Speed: each place starts at Wave 5 speed and climbs to Wave 7.
@@ -177,11 +179,26 @@ class Tuning {
   /// 0.9 s: time to tap one and find the next).
   static const double formationStagger = 0.35;
 
-  /// Expansion bosses: HP by chapter (Chapters 5-9), before difficulty.
   /// Relish Scattergun: how far (fraction of screen width) the relish
   /// reaches for a second burger.
   static const relishRadius = 0.16;
-  static const chapterBossHp = [16, 17, 18, 19, 20];
+
+  /// Expansion bosses: HP by chapter (Chapters 5-10), before difficulty.
+  /// The Final Pickle is the biggest fight, by a little.
+  static const chapterBossHp = [16, 17, 18, 19, 20, 22];
+
+  /// The Mothership's five waves, as pace steps (interval and speed): it
+  /// eases off again on Wave 28, where zero gravity starts, so the new idea
+  /// never arrives at the chapter's top speed.
+  static const mothershipPace = [0, 1, 0, 1, 2];
+
+  /// Zero gravity (Waves 28-30): burgers sway side to side and bob, on a
+  /// slow, steady sine (predictable: aim where they're going). Sway is a
+  /// fraction of screen width at full size; the rate is radians a second.
+  static const double zeroGChance = 0.6;
+  static const double zeroGSway = 0.07;
+  static const double zeroGRate = 1.6;
+  static const double zeroGFloat = 0.025;
 
   /// While a place's boss is up, how often its side order is the place's
   /// idea (single burgers only: no batches or formations mid-fight).

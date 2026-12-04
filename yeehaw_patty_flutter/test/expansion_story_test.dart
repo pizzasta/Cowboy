@@ -1,4 +1,4 @@
-// The extended story (Chapters 5-9): each new place opens with its postcard,
+// The extended story (Chapters 5-10): each new place opens with its postcard,
 // every story wave has its short conversation in a quiet moment, Alvie's
 // signature line is said at every place, and nobody talks over anybody.
 import 'dart:io';
@@ -24,7 +24,7 @@ void main() {
       'yp.hasSeenIntro': true,
       'yp.hasCompletedTutorial': true,
       'yp.runsCompleted': 5,
-      SaveManager.kChapterReached: Chapter.corporate.number,
+      SaveManager.kChapterReached: Chapter.mothership.number,
     });
     late YeehawGame g;
     await tester.runAsync(() async {
@@ -102,11 +102,14 @@ void main() {
       }
       expect(card, isNotNull, reason: 'the chapter opened with its postcard');
       expect(card, startsWith('story_'));
-      expect(
-        said.values.expand((x) => x),
-        contains(signature[c.location]),
-        reason: "Alvie's line at ${c.location.title}",
-      );
+      // (The secret Mothership's big line is in its ending.)
+      if (signature[c.location] case final line?) {
+        expect(
+          said.values.expand((x) => x),
+          contains(line),
+          reason: "Alvie's line at ${c.location.title}",
+        );
+      }
       expect(most, lessThanOrEqualTo(1), reason: 'nobody talks over anybody');
     });
   }

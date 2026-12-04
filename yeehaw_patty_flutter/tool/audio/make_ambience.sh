@@ -55,11 +55,16 @@ syn o1.wav pinknoise gain -12 lowpass 900 gain -6
 syn o2.wav sine 100 remix - gain -36
 syn o3.wav brownnoise gain -12 lowpass 200 tremolo 0.05 30 gain -6
 sox -m o1.wav o2.wav o3.wav -b 16 corporate.wav
+# Mothership: a deep engine hum, life support, and the tanks bubbling.
+syn s1.wav sine 48 sine 96 remix - tremolo 0.13 25 gain -26
+syn s2.wav pinknoise gain -12 lowpass 700 tremolo 0.09 40 gain -10
+syn s3.wav pinknoise gain -12 bandpass 900 600h tremolo 7.5 70 tremolo 0.37 60 gain -18
+sox -m s1.wav s2.wav s3.wav -b 16 mothership.wav
 
 python3 - <<'PY'
 import wave, numpy as np
 for n in ('desert', 'gas', 'fair', 'night', 'motel', 'grocery', 'area57',
-          'factory', 'corporate'):
+          'factory', 'corporate', 'mothership'):
     with wave.open(f'{n}.wav') as f:
         rate = f.getframerate()
         a = np.frombuffer(f.readframes(f.getnframes()), np.int16).astype(np.float32)
@@ -71,7 +76,7 @@ for n in ('desert', 'gas', 'fair', 'night', 'motel', 'grocery', 'area57',
         f.setnchannels(1); f.setsampwidth(2); f.setframerate(rate)
         f.writeframes(np.clip(body, -32768, 32767).astype(np.int16).tobytes())
 PY
-for n in desert gas fair night motel grocery area57 factory corporate; do
+for n in desert gas fair night motel grocery area57 factory corporate mothership; do
   ffmpeg -loglevel error -y -i "${n}_loop.wav" \
     -af "loudnorm=I=-30:TP=-6:LRA=7" -ar 22050 -ac 1 -b:a 40k \
     "$OUT/amb_${n}.mp3"

@@ -51,6 +51,12 @@ Each row has an **automated** guard (run on every push by `flutter test` in CI) 
 | Linda's story: the UFO comes in the player's first Wave 1 (the very first shift, every difficulty), in a quiet moment, and Wave 1 waits for the whole abduction and parade. If the shift ends first, the next one owes it. Afterwards a rare Wave 1 encore (about 1 shift in 6) | `ufo_first_shift_test.dart` (normal start, realistic-player bot), `story_test.dart`, `linda_story_test.dart`, `ufo_linda_demo_test.dart` | **Fresh browser profile** (or Settings → reset progress): first Wave 1 shows Linda, her line, the beam, the tiny aliens in single file, the last one trips. |
 | Gas station, fair and ending scenes come once each, the first shift included once the aliens have landed | `story_test.dart`, `difficulty_test.dart` (on Casual), `ufo_first_shift_test.dart` | |
 | Rare sights stay rare | `story_test.dart`, `tiny_aliens_test.dart` | |
+| Extended story: each new place opens with its postcard, has a short conversation every wave and Alvie's line, one voice at a time | `expansion_story_test.dart`, `chapters_test.dart` | `?encounter=chapter_5` … `chapter_10` |
+| Checkpoints: reaching a chapter saves it; the road map replays any reached chapter; old saves keep their progress | `chapters_test.dart`, `save_manager_test.dart`, `save_safety_regression_test.dart` | Quit mid-chapter, reopen, CHAPTERS. |
+| The twist (Wave 25): the desk pan with captions, the liftoff, the smallest alien trips and makes it, "It Was Linda the Whole Time", then FOLLOW THAT BUILDING opens Chapter 10 | `linda_twist_test.dart` | `?encounter=twist` |
+| Chapter 10 is invisible until reached: not on the road map, not in the shop, CLASSIFIED in the Handbook, not in the secret menu | `linda_twist_test.dart` | Fresh profile: open CHAPTERS, SHOP → outfits, HANDBOOK. |
+| Zero gravity (Wave 28) and the Final Pickle breaking the big tank (Wave 30) | `linda_twist_test.dart` | `?encounter=wave_28`, `?encounter=boss_10` |
+| The finale: containment reveal, YEEHAW PATTY WILL RETURN, credits, the blinking cheeseburger, credits again; tap skips | `linda_twist_test.dart` | `?encounter=finale` |
 
 ## 5. Voices and audio
 

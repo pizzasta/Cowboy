@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart' hide Badge;
 
+import '../game/chapters.dart';
 import '../game/game_data.dart';
 import '../game/motion.dart';
 import '../game/sound_manager.dart';
@@ -27,6 +28,10 @@ class _WeaponShopOverlayState extends State<WeaponShopOverlay> {
       : const Duration(milliseconds: 180);
   _Tab _tab = _Tab.weapons;
   bool get _hatsTab => _tab != _Tab.weapons; // either cosmetics tab
+
+  /// Chapter 10's rewards stay off the shelf until it's been reached.
+  bool _secretsOpen(GameData data) =>
+      data.chapterReached.index >= Chapter.mothership.index;
 
   void _buy(Weapon weapon) {
     final data = widget.game.data;
@@ -131,14 +136,18 @@ class _WeaponShopOverlayState extends State<WeaponShopOverlay> {
                   _hatRow(data, null),
                   for (final hat in Hat.values) _hatRow(data, hat),
                 ] else ...[
-                  for (final outfit in Outfit.values) _outfitRow(data, outfit),
+                  for (final outfit in Outfit.values)
+                    if (!outfit.secret || _secretsOpen(data))
+                      _outfitRow(data, outfit),
                   const SizedBox(height: 6),
                   Text(
                     'FOR THE TINY ALIENS',
                     style: YP.title(15, color: YP.gold),
                   ),
                   const SizedBox(height: 6),
-                  for (final a in AlienAccessory.values) _accessoryRow(data, a),
+                  for (final a in AlienAccessory.values)
+                    if (a.earnedBy != Chapter.mothership || _secretsOpen(data))
+                      _accessoryRow(data, a),
                 ],
               ] else
                 for (final weapon in Weapon.values) _row(data, weapon),

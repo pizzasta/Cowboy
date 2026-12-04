@@ -81,3 +81,27 @@ Spawn gaps step down gently across Waves 1–10 (1.65 s to 1.28 s), speed
 rises about 3% a wave (was 5.5%), and Wave 1 on Classic is unchanged. The
 biggest remaining hat costs on Classic are the angry customers (Waves 5 and
 9), the Wave 7 boss, and taking the Supersize gamble.
+
+## The extended story (Chapters 5–10)
+
+Each new place resets the intensity: its first wave is easier than the last
+place's final wave, and it brings exactly one new idea, on its first wave.
+The secret last chapter, Area 58 (the Mothership, Waves 26–30), has five
+waves: two to settle in, then zero gravity arrives on its own easier wave
+(burgers drift on a fixed, readable loop: aim where they are going), then
+the Control Room and the Final Pickle. Its pace never exceeds the original
+Wave 8.
+
+Realistic player, 40 runs, starter weapon, starting at the chapter:
+
+| Difficulty | Corporate (Waves 23–25) | Mothership (Waves 26–30) |
+|---|---|---|
+| Casual  | | 100% finish the story |
+| Classic | 68% clear Wave 25 | 83% clear Wave 30 |
+
+Most Mothership hats are lost on Waves 29–30 (the boss and its side
+orders), to plain burgers rather than any one mechanic.
+
+```
+SIM_SKILL=human SIM_DIFFICULTY=casual SIM_RUNS=40 SIM_START_WAVE=26 flutter test test/balance/balance_sim.dart
+```

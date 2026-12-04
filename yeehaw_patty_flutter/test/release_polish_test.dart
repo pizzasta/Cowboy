@@ -20,7 +20,7 @@ void main() {
   tearDown(() => MotionPrefs.reduced = false);
 
   group('Endings', () {
-    test('all five endings are reachable from the rules', () {
+    test('all six endings are reachable from the rules', () {
       // Justice: the normal Wave 10 clear (no secret applies).
       expect(
         YeehawGame.secretEndingFor(
@@ -47,10 +47,12 @@ void main() {
         Ending.alvie,
       );
       // Healthy Choices is its own path (enough salads), never a Wave 10 one.
-      // Corporate Wants a Word ends the extended story (Wave 25).
-      expect(Ending.values, hasLength(5));
+      // Wave 25 is the twist (Linda Was Corporate); Wave 30, aboard the
+      // Mothership, is the story's real ending.
+      expect(Ending.values, hasLength(6));
       expect(Ending.healthy.title, 'Healthy Choices');
-      expect(Ending.corporate.title, 'Corporate Wants a Word');
+      expect(Ending.corporate.title, 'Linda Was Corporate');
+      expect(Ending.mothership.title, 'The Final Pickle');
     });
 
     test('every ending is remembered once, across a reload', () async {
@@ -59,7 +61,7 @@ void main() {
         data.markEndingSeen(e.name);
         data.markEndingSeen(e.name); // duplicates are ignored
       }
-      expect(data.endingsSeen, hasLength(5));
+      expect(data.endingsSeen, hasLength(6));
       final again = await GameData.load();
       expect(again.endingsSeen, containsAll(Ending.values.map((e) => e.name)));
     });

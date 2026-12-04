@@ -19,7 +19,9 @@ enum Location {
   grocery('THE GROCERY STORE', 'bg_grocery', 0.47, 0.5),
   area57('AREA 57', 'bg_area57', 0.42, 0.5),
   factory('THE BURGER FACTORY', 'bg_factory', 0.47, 0.5),
-  corporate('CORPORATE HEADQUARTERS', 'bg_corporate', 0.52, 0.5);
+  corporate('CORPORATE HEADQUARTERS', 'bg_corporate', 0.52, 0.5),
+  // The secret final chapter (Waves 26-30).
+  mothership('AREA 58: THE MOTHERSHIP', 'bg_mothership', 0.46, 0.5);
 
   const Location(this.title, this.backdrop, this.horizon, this.vanishX);
   final String title;
@@ -36,7 +38,8 @@ enum Location {
   /// Waves 1-3 the desert Drive-Thru, 4-6 the Gas Station, 7-9 the County
   /// Fair, 10 back at the Drive-Thru for the showdown. The story then moves
   /// on three waves per place: 11-13 the Motel, 14-16 the Grocery Store,
-  /// 17-19 Area 57, 20-22 the Burger Factory, 23-25 Corporate. Night Shift
+  /// 17-19 Area 57, 20-22 the Burger Factory, 23-25 Corporate, and then
+  /// (secretly) 26-30 the Mothership. Night Shift
   /// (its own mode) cycles the original three every 3 waves.
   static Location forWave(int wave, {bool night = false}) {
     if (wave <= 3) return fastFoodRestaurant;
@@ -44,6 +47,7 @@ enum Location {
     if (wave <= 9) return countyFair;
     if (wave == 10) return fastFoodRestaurant;
     if (night) return classic[((wave - 11) ~/ 3) % classic.length];
+    if (wave > 25) return mothership; // the secret final chapter: 26-30
     return const [motel, grocery, area57, factory, corporate][((wave - 11) ~/ 3)
         .clamp(0, 4)];
   }
@@ -235,6 +239,10 @@ class PropField {
       PropSpec(PropKind.sign, 0.1, 0.72, 0.16),
       PropSpec(PropKind.window, 0.9, 0.62, 0.16, chance: 0.6),
     ],
+    Location.mothership: [
+      PropSpec(PropKind.barrel, 0.9, 0.84, 0.1, chance: 0.7),
+      PropSpec(PropKind.sign, 0.1, 0.8, 0.16, chance: 0.7),
+    ],
   };
 
   /// OSHA Nightmare stacks a few extra barrels by the road.
@@ -293,6 +301,12 @@ class PropField {
       'NO REFUNDS',
       'BOARDROOM →',
       'WE ARE FAMILY*',
+    ],
+    Location.mothership: [
+      'DO NOT TAP THE GLASS',
+      'GRAVITY: OPTIONAL',
+      'CONTAINMENT →',
+      'NO PICKLES PAST HERE',
     ],
   };
 

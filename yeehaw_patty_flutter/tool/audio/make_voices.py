@@ -156,11 +156,15 @@ PHONETIC = [
     # "the dawn. Afloat?"
     # "tried to scan her"
     (r"\bthe scanner\b", 'the scan-ner'),
+    # The Mothership: "Define VIG", "my head is floatin'".
+    (r"\bDefine 'big\.'", 'Define. Big!'),
+    (r"\bMy hat is\b", 'My hat, is'),
 ]
 
 # Words that keep their g in the drawl ("accountin'" was heard as "a count").
 # ("investigatin'" was heard as "investing at"; "writin'" as "rain").
-DRAWL_KEEP = {'accounting', 'investigating', 'writing'}
+DRAWL_KEEP = {'accounting', 'investigating', 'writing', 'containing',
+              'kidding', 'floating'}
 
 NUMBERS = {'1987': 'nineteen eighty-seven', '400': 'four hundred',
            '4.5': 'four point five', '3': 'three', '2': 'two'}

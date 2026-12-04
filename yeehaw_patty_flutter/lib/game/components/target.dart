@@ -211,6 +211,9 @@ class Target {
   /// Motel: riding a pool float. The first hit pops the float.
   bool floatie = false;
 
+  /// Mothership, zero gravity: sways and bobs on a steady sine (Waves 28+).
+  bool zeroG = false;
+
   /// Area 57: stops at the security scanner (road progress) for a beat.
   double scanAt = -1;
   double scanHold = 0;

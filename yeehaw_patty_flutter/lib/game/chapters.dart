@@ -5,7 +5,9 @@ import 'interactive_props.dart';
 /// Chapters 1-4 are the original Waves 1-10 (Justice Was Served stays the
 /// milestone at the end of Chapter 4); Chapters 5-9 are the extended story,
 /// Waves 11-25, three waves per location with the location's boss on the
-/// third. Night Shift is a separate survival mode and never touches these.
+/// third. Wave 25 ends with the twist, and Chapter 10 (Waves 26-30) is the
+/// secret final chapter it unlocks: never named or shown before it's
+/// reached. Night Shift is a separate survival mode and never touches these.
 ///
 /// Reaching a chapter's first wave unlocks it for good: losing at Wave 24
 /// means retrying Chapter 9 from Wave 23, not starting over at Wave 1.
@@ -18,7 +20,9 @@ enum Chapter {
   grocery(6, 14, 'Cleanup on Aisle Five', Location.grocery),
   area57(7, 17, 'Absolutely Nothing Suspicious', Location.area57),
   factory(8, 20, 'The Secret Sauce', Location.factory),
-  corporate(9, 23, 'Corporate Wants a Word', Location.corporate);
+  corporate(9, 23, 'Corporate Wants a Word', Location.corporate),
+  // Secret: hidden on the road map, in menus and in store copy until reached.
+  mothership(10, 26, 'The Final Pickle', Location.mothership);
 
   const Chapter(this.number, this.startWave, this.title, this.location);
 
@@ -28,8 +32,11 @@ enum Chapter {
   final String title;
   final Location location;
 
-  /// The last story wave: Corporate's boss.
-  static const finaleWave = 25;
+  /// The last story wave: the Final Pickle.
+  static const finaleWave = 30;
+
+  /// Corporate's boss, and the twist that follows it.
+  static const twistWave = 25;
 
   /// The original campaign's last wave (Justice Was Served).
   static const originalFinale = 10;
@@ -37,10 +44,16 @@ enum Chapter {
   int get endWave =>
       this == values.last ? finaleWave : values[index + 1].startWave - 1;
 
-  /// The extended story (Chapters 5-9).
+  /// The extended story (Chapters 5-10).
   bool get isExpansion => startWave > originalFinale;
 
-  /// 0, 1 or 2: how far into its chapter [wave] is.
+  /// The chapter nobody is told about (it's the twist).
+  bool get isSecret => this == mothership;
+
+  /// How many waves it has (three, or five for the finale).
+  int get length => endWave - startWave + 1;
+
+  /// 0-based: how far into its chapter [wave] is.
   static int waveInChapter(int wave) => wave - forWave(wave).startWave;
 
   /// The chapter a story wave belongs to (clamped to the campaign).

@@ -339,7 +339,12 @@ enum Outfit {
     'Corporate Executive',
     'Clear Chapter 9 (Corporate Headquarters).',
     Color(0xFFA7B0D8),
-  );
+  ),
+  // Not listed anywhere until Chapter 10 is reached.
+  zeroGDeputy('zerog', 'Zero-G Deputy', 'Clear Chapter 10.', Color(0xFFC4ECFF));
+
+  /// Kept off every list until its chapter is reached (no spoilers).
+  bool get secret => this == zeroGDeputy;
 
   const Outfit(this.id, this.title, this.requirement, this.tint);
 
@@ -385,6 +390,12 @@ enum AlienAccessory {
     'Neckties',
     'Clear Chapter 9. They have a seat on the board now.',
     Chapter.corporate,
+  ),
+  fishbowl(
+    'fishbowl',
+    'Fishbowl Helmets',
+    'Clear Chapter 10. Pressurized. Mostly.',
+    Chapter.mothership,
   );
 
   const AlienAccessory(this.id, this.title, this.requirement, this.earnedBy);
@@ -968,6 +979,7 @@ class GameData extends ChangeNotifier {
       Outfit.investigator => chaptersCleared.contains(Chapter.area57),
       Outfit.factoryWorker => chaptersCleared.contains(Chapter.factory),
       Outfit.corporateExecutive => chaptersCleared.contains(Chapter.corporate),
+      Outfit.zeroGDeputy => chaptersCleared.contains(Chapter.mothership),
     };
   }
 

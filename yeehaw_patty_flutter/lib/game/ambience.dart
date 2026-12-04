@@ -121,7 +121,8 @@ class Ambience {
       // Indoors: no sky, no clouds.
       Location.grocery ||
       Location.factory ||
-      Location.corporate => (0, 0.0, 0.0),
+      Location.corporate ||
+      Location.mothership => (0, 0.0, 0.0),
     };
     for (var i = 0; i < count; i++) {
       _clouds.add(

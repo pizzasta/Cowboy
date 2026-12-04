@@ -99,22 +99,7 @@ class EndingScript {
       background: [Color(0xFF3A1A06), Color(0xFF070302)],
       cardMs: 2200,
     ),
-    // The extended story's finale: Wave 25 at Corporate Headquarters.
-    Ending.corporate: EndingScript(
-      cards: [
-        'Corporate signed\nthe settlement.',
-        'Alvie got his back pay.\nIn coupons.',
-        'Linda kept the badge.\nNobody asked.',
-        'The aliens have seats\non the board now.',
-      ],
-      punchline: 'THE PICKLES\nARE STILL OUT THERE.',
-      stamp: 'CASE\nCLOSED*',
-      stampSub: '*PENDING REVIEW · STORY COMPLETE',
-      stampColor: Color(0xFF1F3F6A),
-      stampText: Color(0xFFE6F0FF),
-      background: [Color(0xFF14233A), Color(0xFF04070C)],
-      cardMs: 1900,
-    ),
+    // (Ending.corporate and Ending.mothership are TwistEndingOverlay's.)
   };
 }
 
@@ -278,7 +263,7 @@ class _VictoryEndingOverlayState extends State<VictoryEndingOverlay>
         KillCamShareButton(png: game.killCamPng.value!, width: 280),
         const SizedBox(height: 10),
       ],
-      if (game.ending != Ending.corporate) ...[
+      ...[
         // The original endings are a milestone, not the end of the road.
         NeonButton('CONTINUE THE STORY', onTap: game.continueStory, width: 280),
         const SizedBox(height: 4),
@@ -293,8 +278,7 @@ class _VictoryEndingOverlayState extends State<VictoryEndingOverlay>
           fontSize: 20,
           onTap: game.keepBlasting,
         ),
-      ] else
-        NeonButton('NIGHT SHIFT', onTap: game.keepBlasting, width: 280),
+      ],
       const SizedBox(height: 4),
       Text(
         'WAVE 11+ · THE NEVER-ENDING SHIFT · 2X GOLD',

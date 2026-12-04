@@ -1018,13 +1018,43 @@ def bgm_corporate():
     return loop_render(length, ev, 0.28, 1.8)
 
 
+def bgm_mothership():
+    """Area 58, the Mothership: a bright retro space gallop. Theremin lead,
+    a bubbling arpeggio, a soft radar ping. Still a Western underneath."""
+    bpm = 112
+    beat = 60 / bpm
+    prog = ['G', 'G', 'Em', 'Em', 'C', 'D', 'G', 'D']
+    length = len(prog) * 4 * beat
+    ev = []
+    for bar, ch in enumerate(prog):
+        t0 = bar * 4 * beat
+        notes = CHORDS[ch]
+        root = notes[0] - 12
+        for b in range(4):
+            ev.append((t0 + b * beat, pluck(midi(root + (0, 7, 12, 7)[b]), beat * 0.85, 0.994, 0.3, seed=bar * 4 + b) * 0.55))
+            if b in (1, 3):
+                ev.append((t0 + b * beat, shaker() * 0.7))
+        # The bubbling arpeggio (the tanks).
+        for i in range(8):
+            n = notes[-3:][i % 3] + 12
+            ev.append((t0 + i * beat / 2, pluck(midi(n), beat * 0.4, 0.985, 0.7, seed=bar * 8 + i + 900) * 0.16))
+        ev.append((t0, drum_kick(0.2) * 0.45))
+        ev.append((t0 + 2 * beat, metal([(1568, 1), (3136, 0.3)], 0.5, 0.25) * 0.06))
+    mel = [(79, 2), (83, 2), (81, 3), (79, 1), (76, 4), (74, 2), (76, 2), (78, 4),
+           (79, 2), (86, 2), (84, 3), (83, 1), (81, 4), (79, 4)]
+    ev += [(t, x * 0.15) for t, x in theremin(mel, beat)]
+    return loop_render(length, ev, 0.32, 2.2)
+
+
 # ----------------------------------------------------------------------------
 
 MUSIC = ['bgm_western_loop', 'sfx_banjo_hallucination', 'bgm_boss', 'bgm_night', 'bgm_title',
-         'bgm_motel', 'bgm_grocery', 'bgm_area57', 'bgm_factory', 'bgm_corporate']
+         'bgm_motel', 'bgm_grocery', 'bgm_area57', 'bgm_factory', 'bgm_corporate',
+         'bgm_mothership']
 # The place tunes are denser: lower peaks put them at the main theme's
 # loudness (about 0.15 RMS), so a new chapter never jumps in volume.
-MUSIC_PEAK = {'bgm_motel': 0.63, 'bgm_grocery': 0.63, 'bgm_area57': 0.72}
+MUSIC_PEAK = {'bgm_motel': 0.63, 'bgm_grocery': 0.63, 'bgm_area57': 0.72,
+              'bgm_mothership': 0.68}
 # Loudness targets (peak) so the mix is balanced without code changes.
 QUIET = {'sfx_siren': 0.55, 'sfx_spark': 0.5, 'sfx_tractor_beam': 0.6, 'sfx_car_horn': 0.7, 'sfx_ketchup_clog': 0.75, 'sfx_unplug': 0.7,
          'sfx_fever_end': 0.65, 'sfx_alvie_meow': 0.75,

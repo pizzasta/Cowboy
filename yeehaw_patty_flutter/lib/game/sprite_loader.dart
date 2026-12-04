@@ -121,6 +121,11 @@ class GameArt {
     'story_area57',
     'story_factory',
     'story_corporate',
+    // Chapter 10 (secret): the Mothership, its breach, and its boss.
+    'bg_mothership',
+    'bg_mothership_breach',
+    'story_mothership',
+    'boss_final_pickle',
     // The After-Hours Special: the fair by night, glow-in-the-dark food.
     'bg_fair_night',
     'glow_burger',
@@ -236,6 +241,9 @@ class GameArt {
           'bg_area57',
           'bg_factory',
           'bg_corporate',
+          'bg_mothership',
+          'bg_mothership_breach',
+          'boss_final_pickle',
         }.contains(name) ||
         name == 'bg_county_fair') {
       _images.remove(name);

@@ -66,8 +66,10 @@ enum Ending {
   healthy('Healthy Choices'),
   alvie('Alvie Takes Over'),
   flawless('Flawless Order'),
-  // The extended story's finale: Wave 25 at Corporate.
-  corporate('Corporate Wants a Word');
+  // Wave 25 at Corporate: the twist (and the way into Chapter 10).
+  corporate('Linda Was Corporate'),
+  // Wave 30 aboard the Mothership: the story's real ending.
+  mothership('The Final Pickle');
 
   const Ending(this.title);
   final String title;
@@ -1852,17 +1854,39 @@ class YeehawGame extends FlameGame {
   bool nightRun = false;
   bool get nightShift => nightRun && wave > finalWave;
 
-  /// The extended story: Chapters 5-9, Waves 11-25 (see [Chapter]).
+  /// The extended story: Chapters 5-10, Waves 11-30 (see [Chapter]).
   bool get storyExpansion => !nightRun && wave > finalWave;
 
-  /// The last story wave (Corporate's boss).
+  /// The last story wave (the Final Pickle).
   static const storyFinale = Chapter.finaleWave;
+
+  /// Corporate's boss, then the twist (Linda Was Corporate).
+  static const twistWave = Chapter.twistWave;
 
   /// The story chapter this wave belongs to (null in Night Shift).
   Chapter? get chapter => nightRun ? null : Chapter.forWave(math.max(1, wave));
 
-  /// 0, 1 or 2: how far into its chapter an expansion wave is.
+  /// 0-based: how far into its chapter an expansion wave is.
   int get _chapterStep => storyExpansion ? Chapter.waveInChapter(wave) : 0;
+
+  /// The pace step (interval and speed) of an expansion wave: 0, 1, 2 at
+  /// each place; the Mothership's five waves ease off again when zero
+  /// gravity starts (Tuning.mothershipPace).
+  int get _paceStep {
+    if (!storyExpansion) return 0;
+    return Chapter.forWave(wave) == Chapter.mothership
+        ? Tuning.mothershipPace[_chapterStep]
+        : _chapterStep;
+  }
+
+  /// Aboard the Mothership (the secret final chapter).
+  bool get _aboard => storyExpansion && Chapter.forWave(wave).isSecret;
+
+  /// Zero gravity is on (the Mothership, from Wave 28).
+  bool get _zeroG => _aboard && _chapterStep >= 2;
+
+  /// The Final Pickle broke out of its tank (Wave 30, from its warning).
+  bool _breached = false;
 
   /// The chapter the last run ended in, for RETRY CHAPTER (null after a
   /// Night Shift run).
@@ -2697,6 +2721,19 @@ class YeehawGame extends FlameGame {
     if (scene.isNotEmpty) _runDemo(scene);
   }
 
+  void _demoStory(String kind, int n) {
+    final c = kind == 'wave' ? Chapter.forWave(n) : Chapter.byNumber(n);
+    if (c == null || n < 1 || n > Chapter.finaleWave) return;
+    data.reachChapter(c);
+    startChapter(c);
+    final w = switch (kind) {
+      'wave' => n,
+      'boss' => c.endWave,
+      _ => c.startWave,
+    };
+    if (w != c.startWave) debugStartAtWave(w);
+  }
+
   /// Demo mode for screenshots / App Store previews:
   ///   flutter run --dart-define=YP_DEMO=victory   (or night, gamble, customer, machine, fever, receipt)
   /// Does nothing in normal builds.
@@ -2708,6 +2745,14 @@ class YeehawGame extends FlameGame {
     data.markIntroSeen();
     data.markTutorialComplete();
     _enter(GameState.title);
+    // Playtest links for the story: ?demo=chapter_7 (a chapter from its
+    // postcard), ?demo=wave_28 (any story wave), ?demo=boss_6 (straight to
+    // a chapter's boss wave).
+    final story = RegExp(r'^(chapter|wave|boss)_(\d+)$').firstMatch(demo);
+    if (story != null) {
+      _demoStory(story.group(1)!, int.parse(story.group(2)!));
+      return;
+    }
     switch (demo) {
       case 'title':
         return;
@@ -3110,6 +3155,17 @@ class YeehawGame extends FlameGame {
         score = 4210;
         goldEarned = 19;
         _startVictory();
+      // The secret ending at Wave 25, and the real one at Wave 30.
+      case 'twist':
+        data.reachChapter(Chapter.corporate);
+        wave = Chapter.twistWave;
+        score = 21400;
+        _startVictory(Ending.corporate);
+      case 'finale':
+        data.reachChapter(Chapter.mothership);
+        wave = Chapter.finaleWave;
+        score = 30500;
+        _startVictory(Ending.mothership);
       case 'night':
         _beginWave(finalWave + 1, subtitle: 'NIGHT SHIFT. 2X GREASY GOLD.');
       case 'gamble':
@@ -3271,7 +3327,25 @@ class YeehawGame extends FlameGame {
   /// The backdrop for [l] (falls back to the desert if its art is missing).
   String _backdropFor(Location l) => l == Location.countyFair && afterHours
       ? 'bg_fair_night'
+      : (l == Location.mothership &&
+            _breached &&
+            art.hasCustom('bg_mothership_breach'))
+      ? 'bg_mothership_breach'
       : (art.hasCustom(l.backdrop) ? l.backdrop : 'bg_desert_sunset');
+
+  /// Wave 30: the tank gives way and the Final Pickle gets out. The
+  /// painting crossfades to the broken tank (no flash: a shake and a crash).
+  void _pickleBreach() {
+    if (_breached) return;
+    if (art.isLoaded) {
+      _prevBackdrop = _backdropFor(propField.location);
+      _bgFade = 1;
+    }
+    _breached = true;
+    sound.play(Sfx.glassBreak, volume: 0.9, rate: 0.8);
+    haptics.bossHit();
+    _shakeLight(10);
+  }
 
   /// Crossfade from the previous location's backdrop.
   String? _prevBackdrop;
@@ -3483,6 +3557,7 @@ class YeehawGame extends FlameGame {
   /// MENU and CASH OUT so nothing leaks from one run into the next.
   void _resetRunState() {
     nightRun = false;
+    _breached = false;
     _beatWave = 0;
     _cardIn = null;
     _assemblyLeft = 0;
@@ -3849,6 +3924,7 @@ class YeehawGame extends FlameGame {
 
   void _beginWave(int n, {String? subtitle}) {
     final oldBackdrop = art.isLoaded ? _backdropFor(propField.location) : null;
+    _breached = false; // a fresh tank every time Wave 30 starts
     wave = n;
     _syncMusic(); // Night Shift has its own tune
     data.recordWave(n);
@@ -3925,7 +4001,10 @@ class YeehawGame extends FlameGame {
     _iceCreamOwed = machineDue && supersized;
     // A new place's first wave belongs to its own idea: no machine.
     iceCreamAt =
-        (_firstShift || supersized || (storyExpansion && _chapterStep == 0))
+        (_firstShift ||
+            supersized ||
+            (storyExpansion && _chapterStep == 0) ||
+            (_zeroG && _chapterStep == 2))
         ? null
         : (machineDue ||
               (_mod(ShiftModifier.oshaNightmare) &&
@@ -4012,7 +4091,7 @@ class YeehawGame extends FlameGame {
     if (storyExpansion) {
       // A fresh start at every new place, then 0.04 s tighter a wave.
       return Tuning.chapterIntervals[_expansionChapter] -
-          Tuning.chapterStep * _chapterStep;
+          Tuning.chapterStep * _paceStep;
     }
     // Night Shift opens at Wave 9 density (the bot runs showed Wave 11 at
     // full Wave 10 pressure was a wall) and tightens 0.03 s a wave.
@@ -4066,7 +4145,7 @@ class YeehawGame extends FlameGame {
           (storyExpansion
               // The extended story: each place starts at Wave 6 speed and
               // climbs to Wave 8. Patterns get harder, not the speed.
-              ? (Tuning.chapterSpeedFromWave - 1 + _chapterStep) *
+              ? (Tuning.chapterSpeedFromWave - 1 + _paceStep) *
                     Tuning.speedPerWave
               : wave > finalWave
               // Night Shift: back to Wave 8 speed, creeping up each wave.
@@ -4079,11 +4158,11 @@ class YeehawGame extends FlameGame {
       (1 - Tuning.roughPatchSpeed * _assist);
 
   /// Bosses on Waves 3, 5, 7, 9 and 10; every wave in endless; the last
-  /// wave of each extended-story chapter (13, 16, 19, 22, 25).
+  /// wave of each extended-story chapter (13, 16, 19, 22, 25, 30).
   bool get _bossWave => nightShift
       ? true
       : storyExpansion
-      ? _chapterStep == 2
+      ? wave == Chapter.forWave(wave).endWave
       : const {3, 5, 7, 9, 10}.contains(wave);
 
   /// Angry Customer on 5 and 9 (and even endless waves); Triple-Decker
@@ -4092,9 +4171,9 @@ class YeehawGame extends FlameGame {
       !_firstShift &&
       (nightShift ? wave.isEven : !storyExpansion && (wave == 5 || wave == 9));
 
-  /// 0-4: which extended-story chapter (Motel .. Corporate).
+  /// 0-5: which extended-story chapter (Motel .. Mothership).
   int get _expansionChapter =>
-      (Chapter.forWave(wave).index - Chapter.motel.index).clamp(0, 4);
+      (Chapter.forWave(wave).index - Chapter.motel.index).clamp(0, 5);
 
   int get _bossHp =>
       (storyExpansion
@@ -4136,6 +4215,7 @@ class YeehawGame extends FlameGame {
             return;
           }
           wavePart = WavePart.bossWarning;
+          if (_aboard) _pickleBreach();
           _partTimer = Tuning.bossWarning;
           _breath(1.8); // the quiet before the boss
           if (_customerWave) {
@@ -4179,9 +4259,12 @@ class YeehawGame extends FlameGame {
               (wave == finalWave && !data.hasUnlockedNightShift)) {
             _partTimer = 999; // the lead-in takes it from here
             _beginOutro(secret ?? Ending.justice);
-          } else if (storyExpansion && wave == storyFinale) {
-            _partTimer = 999; // Corporate wanted a word. It got one.
+          } else if (storyExpansion && wave == twistWave) {
+            _partTimer = 999; // Corporate wanted a word. Linda has several.
             _beginOutro(Ending.corporate);
+          } else if (storyExpansion && wave == storyFinale) {
+            _partTimer = 999; // the last pickle
+            _beginOutro(Ending.mothership);
           } else if (_bossWave &&
               !_firstShift &&
               (nightShift || wave < finalWave - 1)) {
@@ -4226,13 +4309,21 @@ class YeehawGame extends FlameGame {
         _unlockHat(Hat.paperCrown);
       }
     }
+    if (which == Ending.corporate && !_botHarness) {
+      // The twist. Nobody is told this achievement exists until now.
+      _lindaFound(
+        'award.linda_whole_time',
+        'IT WAS LINDA THE WHOLE TIME',
+        'She signs the paychecks. She denied the raises.',
+      );
+    }
     victoryReplay = false;
     _enter(GameState.victory);
     if (_botHarness) {
       debugClears.add(wave);
       // On into the extended story (the bot plays the whole campaign),
       // and into Night Shift after the finale.
-      which == Ending.corporate ? keepBlasting() : continueStory();
+      which == Ending.mothership ? keepBlasting() : continueStory();
       return;
     }
     if (_demoHuman) {
@@ -4244,7 +4335,7 @@ class YeehawGame extends FlameGame {
     if (_demoSoak || _demoHuman) {
       Future<void>.delayed(
         const Duration(seconds: 4),
-        which == Ending.corporate ? keepBlasting : continueStory,
+        which == Ending.mothership ? keepBlasting : continueStory,
       );
     }
   }
@@ -4307,12 +4398,13 @@ class YeehawGame extends FlameGame {
     _beginWave(finalWave + 1, subtitle: 'NIGHT SHIFT. 2X GREASY GOLD.');
   }
 
-  /// CONTINUE THE STORY: on from the ending into Chapter 5 (the Motel),
-  /// streak intact.
+  /// CONTINUE THE STORY: on from an ending into the next chapter, streak
+  /// intact: Wave 10 into Chapter 5 (the Motel), and the twist at Wave 25
+  /// into Chapter 10 (after that building).
   void continueStory() {
     _enter(GameState.playing);
     nightRun = false;
-    _beginWave(finalWave + 1);
+    _beginWave(wave >= twistWave ? twistWave + 1 : finalWave + 1);
   }
 
   /// CASH OUT: bank the run and ride home to the title screen.
@@ -5250,6 +5342,8 @@ class YeehawGame extends FlameGame {
             _roadBurger(lane: _rng.nextBool() ? -1 : 1);
           case Location.corporate:
             _roadBurger().flag = 'INTERN';
+          case Location.mothership:
+            _spawnZeroG();
           default:
             _spawn(TargetKind.classic);
         }
@@ -5371,7 +5465,9 @@ class YeehawGame extends FlameGame {
 
   /// The line under WAVE n in the extended story: the place's idea, named
   /// on its chapter's first wave (one new thing at a time).
-  String? get _expansionRhythm => _chapterStep != 0
+  String? get _expansionRhythm => _aboard
+      ? _mothershipRhythm
+      : _chapterStep != 0
       ? null
       : switch (propField.location) {
           Location.motel => 'POOL FLOATS: POP THE FLOAT, THEN THE BURGER',
@@ -5381,6 +5477,12 @@ class YeehawGame extends FlameGame {
           Location.corporate => 'BOARD MEETING: THEY ARRIVE IN FORMATION',
           _ => null,
         };
+
+  /// The Mothership names its idea when it arrives (Wave 28), not on its
+  /// first wave: Departure and Classified Cargo are just burgers.
+  String? get _mothershipRhythm => _zeroG && _chapterStep == 2
+      ? "ZERO GRAVITY: AIM WHERE THEY'RE GOING"
+      : null;
 
   int _assemblyLeft = 0;
   double _assemblyIn = 0;
@@ -5422,6 +5524,8 @@ class YeehawGame extends FlameGame {
       case Location.corporate
           when activeCount < _targetCap - 2 && idea < Tuning.formationChance:
         return _spawnFormation();
+      case Location.mothership when _zeroG && idea < Tuning.zeroGChance:
+        return _spawnZeroG();
       default:
         break;
     }
@@ -5488,6 +5592,10 @@ class YeehawGame extends FlameGame {
     targets.add(t);
     return t;
   }
+
+  /// Mothership, zero gravity: a burger down the road that sways and bobs
+  /// on a slow, steady sine (see the update loop). Same taps as ever.
+  void _spawnZeroG() => _roadBurger().zeroG = true;
 
   /// Motel: a burger on a pool float, slow and bobbing. Two hits: the float
   /// first (PFFFT), then the burger.
@@ -5562,6 +5670,11 @@ class YeehawGame extends FlameGame {
       'award.chapter_corporate',
       'HOSTILE TAKEOVER',
       'Corporate got its word.',
+    ),
+    Chapter.mothership: (
+      'award.chapter_mothership',
+      'CONTAINED',
+      'The Final Pickle. Story complete. (For now.)',
     ),
   };
 
@@ -6168,6 +6281,13 @@ class YeehawGame extends FlameGame {
         t.swirlX = math.cos(t.age * 2.4 + t.swirlPhase) * Tuning.feverSwirl;
         t.swirlY =
             math.sin(t.age * 3.1 + t.swirlPhase) * Tuning.feverSwirl * 0.7;
+      } else if (t.zeroG) {
+        // Zero gravity: a steady sway and a gentle bob, bigger up close.
+        final reach = size.x * Tuning.zeroGSway * t.scale;
+        final a = t.age * Tuning.zeroGRate + t.swirlPhase;
+        t.swirlX = math.sin(a) * reach;
+        t.swirlY =
+            -size.y * Tuning.zeroGFloat * t.scale * (1 + math.sin(a * 0.5));
       } else {
         final k = decay60(0.9, dt);
         t.swirlX *= k;
@@ -8276,6 +8396,10 @@ class YeehawGame extends FlameGame {
       'story_corporate',
       'Corporate Headquarters. The board will see you now.',
     ),
+    Location.mothership: (
+      'story_mothership',
+      'Area 58. It was a spaceship the whole time.',
+    ),
   };
 
   /// Seconds until this chapter's postcard goes up (after the banners).
@@ -8325,8 +8449,9 @@ class YeehawGame extends FlameGame {
         l(Speaker.alvie, "I've seen better accommodations behind a dumpster."),
       ],
       12 => [
-        l(Speaker.alvie, 'The ice machine makes cheeseburgers now.'),
-        l(Speaker.patty, 'That explains SO much.'),
+        l(Speaker.patty, "Linda, how'd you get out of that UFO?"),
+        l(Speaker.linda, 'THEY DROPPED ME OFF.'),
+        l(Speaker.alvie, 'Like a taxi. With tentacles.'),
       ],
       13 => [
         l(Speaker.patty, 'Is the little one stuck in the pool floatie?'),
@@ -8345,6 +8470,7 @@ class YeehawGame extends FlameGame {
       16 => [
         l(Speaker.patty, 'One of them is riding the checkout belt.'),
         l(Speaker.alvie, 'And the little one is in the claw machine. Again.'),
+        l(Speaker.linda, "HE'S ON BREAK."),
       ],
       // Chapter 7: Absolutely Nothing Suspicious (Area 57).
       17 => [
@@ -8375,9 +8501,9 @@ class YeehawGame extends FlameGame {
         l(Speaker.patty, 'The pickles?! It was always the pickles!'),
       ],
       22 => [
-        l(Speaker.alvie, "Workplace policy one: don't ask about policy one."),
-        l(Speaker.patty, 'Who turned the conveyor on?!'),
-        l(Speaker.alvie, 'The small one. Obviously.'),
+        l(Speaker.alvie, "My raise was denied again. Signed: 'L.'"),
+        l(Speaker.patty, 'Lots of people start with L.'),
+        l(Speaker.alvie, 'Name one.'),
       ],
       // Chapter 9: Corporate Wants a Word (Corporate Headquarters).
       23 => [
@@ -8397,9 +8523,61 @@ class YeehawGame extends FlameGame {
         ),
         l(Speaker.patty, 'Corporate. You wanted a word?'),
       ],
+      // Chapter 10: the Mothership (secret; after the twist).
+      26 => [
+        l(Speaker.patty, 'Is the building... flying?'),
+        l(Speaker.alvie, 'I want hazard pay. Backdated.'),
+      ],
+      27 => [
+        l(Speaker.patty, 'That tank is full of PICKLES.'),
+        l(Speaker.linda, "DON'T TOUCH THE TANKS."),
+        l(Speaker.alvie, "She said it calmly. That's worse."),
+      ],
+      28 => [
+        l(Speaker.alvie, "Gravity's off. Aim where they're going."),
+        l(Speaker.patty, 'My hat is floating away!'),
+      ],
+      29 => [
+        l(Speaker.patty, 'Every screen in here is watching a pickle.'),
+        l(Speaker.linda, 'FOR YEARS.'),
+        l(Speaker.alvie, 'Watching? Or farming?'),
+      ],
+      30 => [
+        l(Speaker.linda, "WHATEVER YOU DO, DON'T BREAK THE BIG TANK."),
+        l(Speaker.patty, "Define 'big.'"),
+      ],
       _ => null,
     };
   }
+
+  /// What's said over the twist cutscenes (captioned on the cards, voiced
+  /// like every other line). [Ending.corporate]: the desk. Then
+  /// [Ending.mothership]: the real story. 'credits': the drive-thru.
+  static List<BanterLine> cutsceneLines(String scene) {
+    BanterLine l(Speaker who, String text) => BanterLine(who, text);
+    return switch (scene) {
+      'corporate' => [
+        l(Speaker.patty, 'Linda...?'),
+        l(Speaker.linda, "YOU'RE ALL GETTING WRITTEN UP."),
+        l(Speaker.alvie, 'I KNEW accounting was corrupt.'),
+      ],
+      'mothership' => [
+        l(Speaker.linda, 'I WAS CONTAINING IT.'),
+        l(Speaker.patty, 'Containing WHAT?'),
+        l(Speaker.linda, 'THE PICKLES. YOU KEPT BREAKING MY TANKS.'),
+        l(Speaker.patty, 'And the UFO?'),
+        l(Speaker.linda, 'IT WAS MY RIDE.'),
+        l(Speaker.alvie, "So we've been making it worse? Fantastic."),
+      ],
+      'credits' => [l(Speaker.patty, "You've got to be kidding me.")],
+      _ => const [],
+    };
+  }
+
+  /// Plays [line]'s recorded voice now (cutscenes: the card is the caption).
+  /// Returns how long it runs, in seconds (0 if it has no recording).
+  double speakCutsceneLine(BanterLine line) =>
+      voice.sayNow(line.speaker, line.text);
 
   void _maybeStoryBeat() {
     if (!storyExpansion || _botHarness || _beatWave == wave || inOutro) return;
@@ -8418,11 +8596,7 @@ class YeehawGame extends FlameGame {
         wavePart == WavePart.bossWarning || wavePart == WavePart.cleared;
     if (!fallback) {
       // A boss wave talks before the boss; the others once things settle.
-      final at = switch (_chapterStep) {
-        0 => 6.0,
-        2 => 3.0,
-        _ => 7.0,
-      };
+      final at = _bossWave ? 3.0 : (_chapterStep == 0 ? 6.0 : 7.0);
       if (wavePart != WavePart.regular || waveClock < at) return;
       final alive = targets.where((t) => !t.dead).length;
       final quiet = waveClock > Tuning.waveLength * 0.5
@@ -9019,6 +9193,7 @@ class YeehawGame extends FlameGame {
               Location.gasStation => 'amb_gas',
               Location.countyFair => 'amb_fair',
               Location.motel => 'amb_motel',
+              Location.mothership => 'amb_mothership',
               Location.grocery => 'amb_grocery',
               Location.area57 => 'amb_area57',
               Location.factory => 'amb_factory',
@@ -9179,10 +9354,14 @@ class YeehawGame extends FlameGame {
         l(Speaker.patty, 'Huh. That salad was... crunchy.'),
         l(Speaker.alvie, 'Oh no. She liked it.'),
       ],
+      // The building goes quiet. Everyone celebrates. Then Linda gets up.
       Ending.corporate => [
         l(Speaker.patty, 'Order up. Corporate, well done.'),
-        l(Speaker.alvie, 'Back pay. Every cent. In writing.'),
-        if (aliensKnown) l(Speaker.linda, 'MEETING ADJOURNED.'),
+        l(Speaker.alvie, 'Now. About my unpaid wages.'),
+      ],
+      Ending.mothership => [
+        l(Speaker.patty, 'That was the last pickle.'),
+        l(Speaker.alvie, 'Was it, though?'),
       ],
     });
   }
@@ -9506,6 +9685,29 @@ class YeehawGame extends FlameGame {
           ..close();
         canvas.drawPath(tie, Paint()..color = const Color(0xFFC0282E));
         canvas.drawPath(tie, ink);
+      case AlienAccessory.fishbowl:
+        final c = Offset(w * 0.06, -h * 0.68);
+        final r = h * 0.36;
+        canvas.drawCircle(c, r, Paint()..color = const Color(0x55BFEFFF));
+        canvas.drawCircle(
+          c,
+          r,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = math.max(1, h * 0.025)
+            ..color = const Color(0xCCE8FBFF),
+        );
+        // The shine.
+        canvas.drawArc(
+          Rect.fromCircle(center: c, radius: r * 0.72),
+          math.pi * 1.1,
+          0.7,
+          false,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = math.max(1, h * 0.03)
+            ..color = const Color(0xDDFFFFFF),
+        );
     }
   }
 
@@ -10131,7 +10333,11 @@ class YeehawGame extends FlameGame {
     final t =
         _makeTarget(
             TargetKind.boss,
-            _secretBoss == 3 ? 'fever_double' : 'boss_triple_decker',
+            _secretBoss == 3
+                ? 'fever_double'
+                : (_aboard && art.hasCustom('boss_final_pickle'))
+                ? 'boss_final_pickle'
+                : 'boss_triple_decker',
             width,
             motion: Motion.road,
             hp: _bossHp,
@@ -10159,6 +10365,8 @@ class YeehawGame extends FlameGame {
           ..scanAt = Tuning.scanAt
           ..scanHold = Tuning.scanHold * 2; // a long look, a free volley
       }
+      // The Final Pickle floats too (slowly, it's enormous).
+      if (_aboard) t.zeroG = true;
     }
     targets.add(t);
     boss = t;
@@ -10200,6 +10408,12 @@ class YeehawGame extends FlameGame {
             subtitle: 'FINAL REVIEW. $_bossHp TAPS. NO APPEALS.',
             flag: 'CEO',
             tint: const Color(0xFFFFD36B),
+          ),
+          Location.mothership => (
+            name: 'THE FINAL PICKLE\nIS LOOSE.',
+            subtitle: 'IT RUNS THE BURGER ARMY. $_bossHp TAPS.',
+            flag: 'COMMANDER',
+            tint: null,
           ),
           _ => null,
         };
@@ -11731,7 +11945,10 @@ class YeehawGame extends FlameGame {
             Location.countyFair => 1.0,
             // Busy interiors (shelves, a lobby) get the fair's halo.
             Location.grocery || Location.corporate => 0.9,
-            Location.motel || Location.area57 || Location.factory => 0.7,
+            Location.motel ||
+            Location.area57 ||
+            Location.factory ||
+            Location.mothership => 0.7,
           };
     Target.haloColor = isFever
         ? const Color(0xFFFFF4D6)

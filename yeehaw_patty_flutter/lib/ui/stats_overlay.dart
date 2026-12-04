@@ -609,6 +609,18 @@ class _EmployeeHandbook extends StatelessWidget {
     ('Endings', 'ending.alvie', 'Alvie Takes Over', 'New management.'),
     ('Endings', 'ending.flawless', 'Flawless Order', 'Not a single complaint.'),
     (
+      'Endings',
+      'ending.corporate',
+      'Linda Was Corporate',
+      'You are all getting written up.',
+    ),
+    (
+      'Endings',
+      'ending.mothership',
+      'The Final Pickle',
+      'Yeehaw Patty will return.',
+    ),
+    (
       'Shift records',
       'shift.blackFriday',
       'Black Friday',
@@ -752,7 +764,19 @@ class _EmployeeHandbook extends StatelessWidget {
       'Awards',
       'award.chapter_corporate',
       'Hostile Takeover',
-      'Cleared Chapter 9: Corporate. Story complete.',
+      'Cleared Chapter 9: Corporate.',
+    ),
+    (
+      'Awards',
+      'award.linda_whole_time',
+      'It Was Linda the Whole Time',
+      'She signs the paychecks. She denied the raises.',
+    ),
+    (
+      'Awards',
+      'award.chapter_mothership',
+      'Contained',
+      'Cleared Chapter 10: the Mothership. Story complete. (For now.)',
     ),
     (
       'Awards',
@@ -825,6 +849,12 @@ class _EmployeeHandbook extends StatelessWidget {
       'location.corporate',
       'Corporate Headquarters',
       'Corporate wants a word.',
+    ),
+    (
+      'Locations',
+      'location.mothership',
+      'Area 58: The Mothership',
+      'The building was a spaceship the whole time.',
     ),
   ];
 
