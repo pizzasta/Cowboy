@@ -2,6 +2,15 @@
 
 Everything here needs your developer accounts, signing keys, money, or a decision only you can make. Everything else is done and in the repository. The exact steps for each item are in `README.md` under "Release builds and store submission".
 
+## Launch order: Android first
+
+Google Play goes first; the App Store follows once Android is stable.
+
+1. **Start the Google Play account now.** Identity verification takes a few days. A new *personal* account must then run a closed test with at least 12 testers for 14 days in a row before Production unlocks; an *organization* account (your LLC, with a D-U-N-S number) skips that. Either way, start early: it is the longest wait in the whole release.
+2. **Recruit the 12 testers** (friends, family, a Discord) while the account is verified. They need a Google account and must stay opted in for all 14 days.
+3. **Internal test → closed test → Production.** Use the 14 days for the real-device checks below on two or three different Android phones, including one older or cheaper phone.
+4. **Then Apple.** The iOS build is already set up in CI. Fixes found on Android carry straight over.
+
 ## Legal (before the first upload)
 
 - [ ] Work through `docs/LEGAL_COMPLIANCE.md`: a lawyer's read, an LLC, art provenance, a trademark search, and a support page with an accessibility contact.
@@ -42,7 +51,6 @@ Everything here needs your developer accounts, signing keys, money, or a decisio
 
 - [ ] **Host the privacy policy.** Put `store/privacy-policy.html` at a public URL, for example GitHub Pages: Settings → Pages → Source "GitHub Actions".
 - [ ] **Support email** (both stores) and a **support URL** (Apple).
-- [ ] **Merge pull request #12 into `main`** once you're happy with it. Nothing is merged without you.
 - [ ] **Branch protection.** Under Settings → Branches → `main`, require the *Keep web-playtest out of main* and *Stability and web checks* checks.
 
 ## Test on a real device (it can't be done from the cloud)
