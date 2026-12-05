@@ -22,7 +22,7 @@ enum ShiftModifier {
   ),
   oshaNightmare(
     'OSHA Nightmare',
-    'Extra ranch, more ice cream machine meltdowns, barrels on a hair trigger.',
+    'Extra ranch, extra specials, barrels on a hair trigger.',
     1.5,
   );
 

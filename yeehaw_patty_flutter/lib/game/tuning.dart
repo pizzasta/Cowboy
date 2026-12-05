@@ -264,16 +264,12 @@ class Tuning {
   static const double clogGrace = 1.0;
   static const double shakeThreshold =
       14; // m/s² of user acceleration: firm, not violent
-  static const double shakeTapValue =
-      0.06; // taps help a tiny bit even in shake mode
 
   // Ranch on the lens
   static const double ranchSafeProgress = 0.5;
   static const double ranchScrubEffort = 2.2;
 
   // Broken ice cream machine
-  static const double iceCreamChancePerWave = 0.15;
-  static const int iceCreamFromWave = 6;
   static const int unplugTaps = 5;
   static const double freezeSeconds = 1.5;
   static const double machineMaxLife = 15;

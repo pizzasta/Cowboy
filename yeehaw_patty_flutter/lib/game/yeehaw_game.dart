@@ -2344,7 +2344,6 @@ class YeehawGame extends FlameGame {
   Target? machine;
   Target? machineSwitch;
   double? iceCreamAt;
-  bool _iceCreamOwed = false;
   double machineLife = 0, machineSprayTimer = 0, machineSmokeTimer = 0;
   bool get machineActive => machine != null && !machine!.dead;
 
@@ -4104,7 +4103,6 @@ class YeehawGame extends FlameGame {
     machine = null;
     machineSwitch = null;
     iceCreamAt = null;
-    _iceCreamOwed = false;
     _firstSaladSent = false;
     complaints = 0;
     complaintsThisWave = 0;
@@ -4416,26 +4414,10 @@ class YeehawGame extends FlameGame {
       _revengeTimer = 1.0;
       _pendingRevenge = false;
     }
-    // Wave 6 is the story's soft-serve breach; after that it's a 15% surprise.
-    // A Supersized wave is already the player's chosen risk: the ice cream
-    // machine waits for the next wave instead of stacking on top of it.
-    final machineDue = _iceCreamOwed || n == Tuning.iceCreamFromWave;
-    _iceCreamOwed = machineDue && supersized;
-    // A new place's first wave belongs to its own idea: no machine.
-    iceCreamAt =
-        (_firstShift ||
-            supersized ||
-            (storyExpansion && _chapterStep == 0) ||
-            (_zeroG && _chapterStep == 2))
-        ? null
-        : (machineDue ||
-              (_mod(ShiftModifier.oshaNightmare) &&
-                  n >= 3 &&
-                  _rng.nextDouble() < 0.5) ||
-              (n > Tuning.iceCreamFromWave &&
-                  _rng.nextDouble() < Tuning.iceCreamChancePerWave))
-        ? rand(6, 16)
-        : null;
+    // The broken ice cream machine is out of regular play (playtest: one
+    // hazard too many, and its flying cones cluttered the road). It stays
+    // reachable as a QA scene (?encounter=machine).
+    iceCreamAt = null;
     _queueWaveBanter(n);
     _queueChapterCard(n);
     // Now and then, for whoever looks up: a rare sight (never on the first
@@ -4998,9 +4980,8 @@ class YeehawGame extends FlameGame {
         _addTarget(t);
         _tutorialTarget = t;
       case 3:
-        tutorialText = data.noShakeMode
-            ? '*bzzt* STEP 2: Clogged! Tap ${Tuning.tapsToUnclog} times to unclog. (No-Shake Mode)'
-            : '*bzzt* STEP 2: Shake your phone like a stubborn Heinz bottle.';
+        tutorialText =
+            '*bzzt* STEP 2: Clogged! Tap the gun ${Tuning.tapsToUnclog} times to unclog.';
         _clog();
     }
   }
@@ -7834,10 +7815,8 @@ class YeehawGame extends FlameGame {
     if (clogged) {
       sound.play(Sfx.ketchupClog, volume: 0.8, rate: rand(0.85, 1.2));
       haptics.tap();
-      final tapValue = (data.noShakeMode || !_sensorAlive)
-          ? 1 / Tuning.tapsToUnclog
-          : Tuning.shakeTapValue;
-      _registerUnclog(tapValue, byShake: false);
+      // Tapping the gun is how you unclog (a shake still helps, unannounced).
+      _registerUnclog(1 / Tuning.tapsToUnclog, byShake: false);
       return;
     }
 
@@ -12343,10 +12322,11 @@ class YeehawGame extends FlameGame {
     final scene = layer(1);
     _drawImage(canvas, art[_backdropFor(propField.location)], scene);
     if (_bgFade > 0.01 && _prevBackdrop != null) {
+      final prev = art[_prevBackdrop!];
       _drawImage(
         canvas,
-        art[_prevBackdrop!],
-        scene,
+        prev,
+        _coverRect(prev, scene),
         opacity: easeInOutCubic(_bgFade),
       );
     }
@@ -12359,7 +12339,8 @@ class YeehawGame extends FlameGame {
       ambience.renderScene(canvas, scene);
     }
     if (feverBg > 0.01) {
-      _drawImage(canvas, art['bg_fever'], scene, opacity: feverBg);
+      final fever = art['bg_fever'];
+      _drawImage(canvas, fever, _coverRect(fever, scene), opacity: feverBg);
     }
     // Busy backdrops sit back a little so burgers read against them. Only
     // the painting dims: targets, Patty and the HUD stay at full strength.
@@ -12647,6 +12628,18 @@ class YeehawGame extends FlameGame {
     for (final b in banners) {
       b.render(canvas, screen, see: _seeThrough(b.area(screen)));
     }
+  }
+
+  /// [img] scaled to fill [frame] without stretching (centered, cropping
+  /// what overflows). Paintings of other shapes than the location's own
+  /// (the Fever Dream, the one fading out) keep their proportions.
+  Rect _coverRect(ui.Image img, Rect frame) {
+    final s = math.max(frame.width / img.width, frame.height / img.height);
+    return Rect.fromCenter(
+      center: frame.center,
+      width: img.width * s,
+      height: img.height * s,
+    );
   }
 
   void _drawImage(
@@ -13548,9 +13541,6 @@ class YeehawGame extends FlameGame {
         );
         canvas.restore();
       }
-      final tapMode =
-          data.noShakeMode ||
-          (!_sensorAlive && realTime - _clogStartedAt > 1.5);
       GameText.draw(
         canvas,
         'CLOGGED!',
@@ -13560,20 +13550,18 @@ class YeehawGame extends FlameGame {
       );
       GameText.draw(
         canvas,
-        tapMode
-            ? 'TAP THE GUN ${Tuning.tapsToUnclog} TIMES!'
-            : 'SHAKE THE BOTTLE!',
+        'TAP THE GUN ${Tuning.tapsToUnclog} TIMES!',
         Offset(w / 2 + 30, cy + 4),
         size: 19,
         maxWidth: math.max(1.0, w - safeArea.horizontal - 100),
         color: const Color(0xFFFFD94D),
         font: GameText.deadpan,
       );
-      final total = tapMode ? Tuning.tapsToUnclog : Tuning.shakesToUnclog;
+      const total = Tuning.tapsToUnclog;
       final filled = (unclogProgress * total).floor().clamp(0, total);
       GameText.draw(
         canvas,
-        '${tapMode ? 'TAP' : 'SHAKE'} ${'●' * filled}${'○' * (total - filled)}',
+        'TAP ${'●' * filled}${'○' * (total - filled)}',
         Offset(w / 2 + 30, cy + 40),
         size: 20,
       );
