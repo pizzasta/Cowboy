@@ -476,7 +476,7 @@ class _TitleOverlayState extends State<TitleOverlay>
         children: [
           Row(
             children: [
-              stat('HIGH SCORE COMBO', '${data.highScore}'),
+              stat('HIGH SCORE', '${data.highScore}'),
               Container(
                 width: 1,
                 height: 34,

@@ -1,5 +1,7 @@
 # Environmental decluttering and visual polish
 
+> **Note (December 2026):** this is a historical record. Since it was written, shake-to-unclog became tap-to-unclog (No-Shake Mode is gone) and the ice cream machine left normal play.
+
 The goal of this pass: you can tell a burger or a salad from the scenery
 at a glance, on a small phone, with the brightness turned down, in every
 location. The rule was to make the scenery quieter, not to make the targets

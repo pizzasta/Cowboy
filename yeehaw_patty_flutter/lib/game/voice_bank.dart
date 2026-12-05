@@ -296,10 +296,6 @@ const Map<String, List<String>> voiceLines = {
   'alvie|same three. they brought glow sticks.': [
     'vo_alvie_same_three_they_brought_84d9',
   ],
-  'alvie|shake it like you mean it.': [
-    'vo_alvie_shake_it_like_you_ae90',
-    'vo_alvie_shake_it_like_you_ae90_late',
-  ],
   'alvie|she did not sign up for this.': ['vo_alvie_she_did_not_sign_3d41'],
   'alvie|she has soccer practice. be nice.': [
     'vo_alvie_she_has_soccer_practice_6020',
@@ -890,8 +886,6 @@ const Map<String, int> voiceClipMs = {
   'vo_alvie_salad': 1306,
   'vo_alvie_salad_late': 1515,
   'vo_alvie_same_three_they_brought_84d9': 2273,
-  'vo_alvie_shake_it_like_you_ae90': 1123,
-  'vo_alvie_shake_it_like_you_ae90_late': 1202,
   'vo_alvie_she_did_not_sign_3d41': 1567,
   'vo_alvie_she_has_soccer_practice_6020': 2560,
   'vo_alvie_she_said_it_calmly_7ae2': 2247,

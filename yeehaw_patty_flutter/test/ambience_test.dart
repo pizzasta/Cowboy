@@ -75,13 +75,26 @@ void main() {
     }
   });
   test('the face frames match their character sprite exactly in size', () {
+    // Width and height from the WebP header (lossy, lossless or extended).
     (int, int) dims(String name) {
-      final b = File('assets/images/$name.png').readAsBytesSync();
-      int u32(int o) =>
-          (b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3];
-      return (u32(16), u32(20));
+      final b = File('assets/images/$name.webp').readAsBytesSync();
+      final kind = String.fromCharCodes(b.sublist(12, 16));
+      int u24(int o) => b[o] | (b[o + 1] << 8) | (b[o + 2] << 16);
+      switch (kind) {
+        case 'VP8X':
+          return (u24(24) + 1, u24(27) + 1);
+        case 'VP8L':
+          final bits = b[21] | (b[22] << 8) | (b[23] << 16) | (b[24] << 24);
+          return ((bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1);
+        default: // 'VP8 '
+          return (
+            (b[26] | (b[27] << 8)) & 0x3FFF,
+            (b[28] | (b[29] << 8)) & 0x3FFF,
+          );
+      }
     }
 
+    expect(dims('patty_idle'), (538, 653), reason: 'header read correctly');
     for (final (base, frames) in [
       (
         'sidekick_alvie',

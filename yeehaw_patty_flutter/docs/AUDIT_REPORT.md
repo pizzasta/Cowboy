@@ -1,5 +1,7 @@
 # Final audit report
 
+> **Note (December 2026):** this is a historical record. Since it was written, shake-to-unclog became tap-to-unclog (No-Shake Mode is gone) and the ice cream machine left normal play.
+
 Final pass after the environment, artwork and rare-encounter integration. Each section covers what was checked, what was found and what changed.
 
 ## 1. Performance

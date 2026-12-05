@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flame/cache.dart';
+import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:flutter/painting.dart';
 
 /// The Asset-Ready Sprite Loader.
@@ -194,8 +195,12 @@ class GameArt {
     return image;
   }
 
+  /// 0..1 while [load] runs (the loading screen's bar).
+  final ValueNotifier<double> progress = ValueNotifier(0);
+
   Future<void> load(Images images, Iterable<String> assetList) async {
     _ready = false;
+    progress.value = 0;
     final bundled = assetList.toSet();
     // Bounded parallel decoding avoids serial startup waits without launching
     // every large texture decode at once.
@@ -203,6 +208,7 @@ class GameArt {
       await Future.wait(
         names.skip(i).take(3).map((name) => _loadOne(images, bundled, name)),
       );
+      progress.value = math.min(1, (i + 3) / names.length);
     }
     _ready = true;
   }

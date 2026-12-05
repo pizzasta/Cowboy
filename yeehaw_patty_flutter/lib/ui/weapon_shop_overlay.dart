@@ -243,7 +243,7 @@ class _WeaponShopOverlayState extends State<WeaponShopOverlay> {
                   style: YP.title(14, color: YP.ink).copyWith(shadows: []),
                 ),
                 const SizedBox(height: 2),
-                Text(weapon.tagline, style: YP.body(11, color: YP.ink)),
+                Text(weapon.tagline, style: YP.body(12.5, color: YP.ink)),
                 const SizedBox(height: 4),
                 // Wraps onto two lines on narrow phones instead of overflowing.
                 Wrap(
@@ -384,7 +384,7 @@ class _WeaponShopOverlayState extends State<WeaponShopOverlay> {
                 Text(
                   hat?.requirement ??
                       'The original. Smells like gunpowder and fries.',
-                  style: YP.body(11, color: YP.ink),
+                  style: YP.body(12.5, color: YP.ink),
                 ),
               ],
             ),
@@ -466,7 +466,7 @@ class _WeaponShopOverlayState extends State<WeaponShopOverlay> {
                   style: YP.title(14, color: YP.ink).copyWith(shadows: []),
                 ),
                 const SizedBox(height: 2),
-                Text(outfit.requirement, style: YP.body(11, color: YP.ink)),
+                Text(outfit.requirement, style: YP.body(12.5, color: YP.ink)),
               ],
             ),
           ),
@@ -529,7 +529,7 @@ class _WeaponShopOverlayState extends State<WeaponShopOverlay> {
                   a.title.toUpperCase(),
                   style: YP.title(13, color: YP.ink).copyWith(shadows: []),
                 ),
-                Text(a.requirement, style: YP.body(11, color: YP.ink)),
+                Text(a.requirement, style: YP.body(12.5, color: YP.ink)),
               ],
             ),
           ),
@@ -568,7 +568,7 @@ class _WeaponShopOverlayState extends State<WeaponShopOverlay> {
             title,
             softWrap: false,
             overflow: TextOverflow.fade,
-            style: YP.body(9, color: YP.ink),
+            style: YP.body(10.5, color: YP.ink),
           ),
         ),
         const SizedBox(width: 3),

@@ -1,5 +1,7 @@
 # Difficulty and pacing
 
+> **Note (December 2026):** this is a historical record. Since it was written, shake-to-unclog became tap-to-unclog (No-Shake Mode is gone) and the ice cream machine left normal play.
+
 Playtesters found Waves 4–10 nearly impossible and Waves 7–13 cluttered.
 This page records how that was measured, what changed, and how to check it
 again. The rules are pinned by `test/difficulty_test.dart`.

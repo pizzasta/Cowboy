@@ -1,4 +1,4 @@
-/// The title painting (assets/images/key_art.jpg): where it sits on any
+/// The title painting (assets/images/key_art.webp): where it sits on any
 /// screen, and the timing of the opening that reveals it.
 ///
 /// The painting is landscape; the game is portrait. It is never stretched:

@@ -47,7 +47,7 @@ void main() {
 
   group('the painting on every screen', () {
     test('its own size matches the file', () {
-      final bytes = File('assets/images/key_art.jpg').readAsBytesSync();
+      final bytes = File('assets/images/key_art.webp').readAsBytesSync();
       expect(bytes.length, lessThan(1500000), reason: 'quick to download');
     });
 
@@ -168,7 +168,7 @@ void main() {
         'BADGES',
         'STATS',
         'SETTINGS',
-        'HIGH SCORE COMBO',
+        'HIGH SCORE',
         'GREASY GOLD',
       ]) {
         expect(find.text(door), findsOneWidget, reason: door);
@@ -393,7 +393,7 @@ void main() {
 }
 
 Future<ui.Image> _keyArt() async {
-  final data = await rootBundle.load('assets/images/key_art.jpg');
+  final data = await rootBundle.load('assets/images/key_art.webp');
   final codec = await ui.instantiateImageCodec(data.buffer.asUint8List());
   return (await codec.getNextFrame()).image;
 }

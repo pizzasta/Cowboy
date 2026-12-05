@@ -116,7 +116,7 @@ def paint_out(rgba, mask):
 
 
 def main():
-    base = np.array(Image.open(IMG / 'sidekick_alvie.png').convert('RGBA'))
+    base = np.array(Image.open(IMG / 'sidekick_alvie.webp').convert('RGBA'))
     size = (base.shape[1], base.shape[0])
     tail = poly_mask(size, TAIL)
     ear_l = poly_mask(size, EAR_LEFT, 0.8)
@@ -141,7 +141,7 @@ def main():
     holes = np.maximum(tail, np.maximum(ear_l, ear_r))
     for face in ['', '_blink', '_unimpressed']:
         src = np.array(
-            Image.open(IMG / f'sidekick_alvie{face}.png').convert('RGBA')
+            Image.open(IMG / f'sidekick_alvie{face}.webp').convert('RGBA')
         )
         body = Image.fromarray(clean(paint_out(src, holes)), 'RGBA')
         body.save(IMG / f'sidekick_alvie_body{face}.png', optimize=True)

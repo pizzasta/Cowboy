@@ -120,7 +120,7 @@ Run against a local release web build of the playtest branch:
 | Item | Why it couldn't be verified | How to verify |
 |---|---|---|
 | Play on a real iPhone and a real Android phone | No physical devices here; CI builds only. | TestFlight and a Play internal test, using the checklist below. |
-| Shake to unclog, haptics, the battery buff | These need real sensors. Tests cover the logic and the tap fallback, not the hardware. | Shake a real phone with No-Shake Mode off; feel the haptics. |
+| Haptics, the battery buff | These need real hardware. Tests cover the logic, not the device. | Feel the haptics on a real phone; start a run under 20% battery. |
 | Audio interruptions (calls, Siri, other apps' music, silent switch) | The audio session is set to ambient on iOS, and Android ignores audio focus, but nothing was checked on hardware. | Start a call mid-run, and play Spotify alongside. |
 | Notch, Dynamic Island and gesture-bar insets | Tested only at simulated sizes. | Look at the HUD and the bottom buttons on an iPhone 15–17 and a gesture-nav Android phone. |
 | Frame rate on low-end hardware | Simulated frame-rate tests only. | Play Night Shift on an older Android phone (3–4 GB RAM). |
