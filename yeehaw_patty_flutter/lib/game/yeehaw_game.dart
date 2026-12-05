@@ -4976,9 +4976,8 @@ class YeehawGame extends FlameGame {
         _addTarget(t);
         _tutorialTarget = t;
       case 3:
-        tutorialText = data.noShakeMode
-            ? '*bzzt* STEP 2: Clogged! Tap ${Tuning.tapsToUnclog} times to unclog. (No-Shake Mode)'
-            : '*bzzt* STEP 2: Shake your phone like a stubborn Heinz bottle.';
+        tutorialText =
+            '*bzzt* STEP 2: Clogged! Tap the gun ${Tuning.tapsToUnclog} times to unclog.';
         _clog();
     }
   }
@@ -7812,10 +7811,8 @@ class YeehawGame extends FlameGame {
     if (clogged) {
       sound.play(Sfx.ketchupClog, volume: 0.8, rate: rand(0.85, 1.2));
       haptics.tap();
-      final tapValue = (data.noShakeMode || !_sensorAlive)
-          ? 1 / Tuning.tapsToUnclog
-          : Tuning.shakeTapValue;
-      _registerUnclog(tapValue, byShake: false);
+      // Tapping the gun is how you unclog (a shake still helps, unannounced).
+      _registerUnclog(1 / Tuning.tapsToUnclog, byShake: false);
       return;
     }
 
@@ -13540,9 +13537,6 @@ class YeehawGame extends FlameGame {
         );
         canvas.restore();
       }
-      final tapMode =
-          data.noShakeMode ||
-          (!_sensorAlive && realTime - _clogStartedAt > 1.5);
       GameText.draw(
         canvas,
         'CLOGGED!',
@@ -13552,20 +13546,18 @@ class YeehawGame extends FlameGame {
       );
       GameText.draw(
         canvas,
-        tapMode
-            ? 'TAP THE GUN ${Tuning.tapsToUnclog} TIMES!'
-            : 'SHAKE THE BOTTLE!',
+        'TAP THE GUN ${Tuning.tapsToUnclog} TIMES!',
         Offset(w / 2 + 30, cy + 4),
         size: 19,
         maxWidth: math.max(1.0, w - safeArea.horizontal - 100),
         color: const Color(0xFFFFD94D),
         font: GameText.deadpan,
       );
-      final total = tapMode ? Tuning.tapsToUnclog : Tuning.shakesToUnclog;
+      const total = Tuning.tapsToUnclog;
       final filled = (unclogProgress * total).floor().clamp(0, total);
       GameText.draw(
         canvas,
-        '${tapMode ? 'TAP' : 'SHAKE'} ${'●' * filled}${'○' * (total - filled)}',
+        'TAP ${'●' * filled}${'○' * (total - filled)}',
         Offset(w / 2 + 30, cy + 40),
         size: 20,
       );

@@ -106,10 +106,7 @@ class AlvieDialogue {
       'I am not signing the incident report.',
       'Whatever this is, I want none of it.',
     ],
-    AlvieMoment.unclog: [
-      'Finally. Back to work.',
-      'Shake it like you mean it.',
-    ],
+    AlvieMoment.unclog: ['Finally. Back to work.'],
     AlvieMoment.linda: [
       "Don't ask Linda about the burgers.",
       "She's not legally allowed to discuss it.",

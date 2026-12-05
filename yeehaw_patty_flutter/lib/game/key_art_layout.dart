@@ -44,7 +44,7 @@ class KeyArt {
   static const Rect alvie = Rect.fromLTRB(760, 1345, 935, 1536);
 
   /// Patty and the fair's sign beneath her.
-  static const Rect patty = Rect.fromLTRB(1200, 1200, 1545, 1515);
+  static const Rect patty = Rect.fromLTRB(1200, 1165, 1545, 1515);
 
   /// The drive-thru's window, where the first wave starts.
   static const Offset driveThru = Offset(1850, 1080);

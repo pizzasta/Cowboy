@@ -264,8 +264,6 @@ class Tuning {
   static const double clogGrace = 1.0;
   static const double shakeThreshold =
       14; // m/s² of user acceleration: firm, not violent
-  static const double shakeTapValue =
-      0.06; // taps help a tiny bit even in shake mode
 
   // Ranch on the lens
   static const double ranchSafeProgress = 0.5;
