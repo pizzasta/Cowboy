@@ -143,13 +143,20 @@ void main() {
       );
     });
 
-    test('later shifts vary where she comes from, when, and what she says', () {
+    test('later shifts vary when she comes, where she stops, and what she '
+        'says (always from the open side, never into the stand)', () {
       final rng = math.Random(7);
       final plans = [
         for (var i = 0; i < 20; i++)
           WanderPlan.encore(rng, LindaEncounter.openers),
       ];
-      expect(plans.map((p) => p.fromLeft).toSet(), hasLength(2));
+      // The Drive-Thru stand fills the right of the field.
+      expect(plans.every((p) => p.fromLeft), isTrue);
+      expect(plans.every((p) => p.stopAt <= 0.42), isTrue);
+      expect(
+        plans.map((p) => p.stopAt.toStringAsFixed(2)).toSet().length,
+        greaterThan(5),
+      );
       expect(
         plans.map((p) => p.settle.toStringAsFixed(1)).toSet().length,
         greaterThan(5),

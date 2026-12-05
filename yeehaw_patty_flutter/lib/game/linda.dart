@@ -63,6 +63,28 @@ class LindaEncounter {
   double pace = 1;
   double x = 0;
 
+  /// The open ground she may roam, as fractions of the screen width. The
+  /// game sets it per location so she never walks through a building
+  /// (the Drive-Thru's stand fills the right of the field).
+  double fieldLo = 0, fieldHi = 1;
+
+  /// A wandering visit is a walk-on, not a crossing: she ambles in to a
+  /// spot in the open, idles there, then turns and leaves the way she came.
+  double? _stopX;
+  bool _turnAfterPause = false;
+
+  /// She has had her moment and is heading back out.
+  bool homeward = false;
+
+  /// The edge she comes in from: the one her open ground touches (both
+  /// ends open: either).
+  bool _enterFromLeft() {
+    final left = fieldLo <= 0.02, right = fieldHi >= 0.98;
+    if (left && !right) return true;
+    if (right && !left) return false;
+    return _rng.nextBool();
+  }
+
   /// +1 walking right, -1 walking left.
   int dir = 1;
   LindaMode mode = LindaMode.walk;
@@ -173,7 +195,26 @@ class LindaEncounter {
       case LindaMode.chew:
       case LindaMode.look:
         modeT -= dt;
-        if (modeT <= 0) mode = LindaMode.walk;
+        if (modeT <= 0) {
+          mode = LindaMode.walk;
+          if (_turnAfterPause) {
+            _turnAfterPause = false;
+            dir = -dir;
+            homeward = true;
+          }
+        }
+    }
+    // Reached her spot: a pause in the open, then back the way she came.
+    final stop = _stopX;
+    if (!scripted &&
+        stop != null &&
+        !homeward &&
+        mode == LindaMode.walk &&
+        (dir > 0 ? x >= stop : x <= stop)) {
+      _stopX = null;
+      mode = _rng.nextDouble() < 0.6 ? LindaMode.chew : LindaMode.look;
+      modeT = mode == LindaMode.chew ? _range(3, 5) : _range(1.6, 2.6);
+      _turnAfterPause = true;
     }
     if ((dir > 0 && x > screenWidth + 60) || (dir < 0 && x < -60)) {
       leave();
@@ -187,13 +228,24 @@ class LindaEncounter {
     isCameo = false;
     scripted = false;
     pace = 1;
+    _stopX = null;
+    _turnAfterPause = false;
+    homeward = false;
     wait = _range(nextMin, nextMax);
   }
 
   void _enter(double screenWidth, {bool fromLeft = false, bool? random}) {
     visible = true;
-    dir = (random ?? true) ? (_rng.nextBool() ? 1 : -1) : (fromLeft ? 1 : -1);
+    dir = (random ?? true) ? (_enterFromLeft() ? 1 : -1) : (fromLeft ? 1 : -1);
     x = dir > 0 ? -50 : screenWidth + 50;
+    // Somewhere in the open ground, not all the way across.
+    final span = fieldHi - fieldLo;
+    final f = dir > 0
+        ? fieldLo + span * _range(0.35, 0.75)
+        : fieldHi - span * _range(0.35, 0.75);
+    _stopX = screenWidth * f;
+    _turnAfterPause = false;
+    homeward = false;
     sunglasses = _rng.nextDouble() < sunglassesChance;
     accounting = !sunglasses && _rng.nextDouble() < accountingChance;
     folderTaken = false;
@@ -217,15 +269,21 @@ class LindaEncounter {
     }
   }
 
+  /// A corner of her open ground, near the edge she came in from.
+  double _corner(double screenWidth) =>
+      dir > 0 ? screenWidth * (fieldLo + 0.1) : screenWidth * (fieldHi - 0.1);
+
   /// Wave 1 opening: she's already standing in a corner of the field,
   /// chewing, says her piece, then ambles across and off.
   void cameo(double screenWidth) {
-    _enter(screenWidth, random: false, fromLeft: _rng.nextBool());
+    _enter(screenWidth, random: false, fromLeft: _enterFromLeft());
     isCameo = true;
-    x = dir > 0 ? screenWidth * 0.1 : screenWidth * 0.9;
+    x = _corner(screenWidth);
     speed = 0;
     mode = LindaMode.chew;
     modeT = _range(3.5, 4.5);
+    // After her piece she ambles a little way into the open, idles, then
+    // goes back out of the edge she came from (never across the field).
     accounting = false; // documents are for the wandering visits
     if (line == null) {
       line = openers[_rng.nextInt(openers.length)];
@@ -238,8 +296,8 @@ class LindaEncounter {
   /// put while the conversation plays (no opener of her own).
   void storyVisit(double screenWidth) {
     if (!visible) {
-      _enter(screenWidth, random: false, fromLeft: _rng.nextBool());
-      x = dir > 0 ? screenWidth * 0.1 : screenWidth * 0.9;
+      _enter(screenWidth, random: false, fromLeft: _enterFromLeft());
+      x = _corner(screenWidth);
     }
     isCameo = true;
     speed = 0;
@@ -256,6 +314,8 @@ class LindaEncounter {
   void stroll(double screenWidth, {required bool fromLeft}) {
     _enter(screenWidth, random: false, fromLeft: fromLeft);
     x = fromLeft ? -40 : screenWidth + 40;
+    _stopX = null; // the story decides where she stops
+    _turnAfterPause = false;
     scripted = true;
     pace = 1.4;
     sunglasses = false;

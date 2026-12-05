@@ -719,6 +719,7 @@ class YeehawGame extends FlameGame {
       lindaX: across,
       launched: ufoOut || aliens != null || _lindaUfoThisRun,
       showing: lindaShow,
+      stopCap: plan.fromLeft ? linda.fieldHi : 1 - linda.fieldLo,
     );
     final ahead = plan.fromLeft ? 1 : -1;
     for (final c in cues) {
@@ -827,7 +828,10 @@ class YeehawGame extends FlameGame {
       linda.update(0.01, allowed: true, screenWidth: size.x);
     }
     linda.isCameo = false;
-    linda.x = linda.x.clamp(size.x * 0.2, size.x * 0.8);
+    linda.x = linda.x.clamp(
+      size.x * math.max(0.2, linda.fieldLo),
+      size.x * math.min(0.8, linda.fieldHi),
+    );
     _lindaUfoThisRun = false;
   }
 
@@ -3561,8 +3565,35 @@ class YeehawGame extends FlameGame {
         bw * (custom ? loc.vanishX : Tuning.placeholderRoadVanishX);
     pattyWidth = math.min(w * 0.46, 240);
     groundY = _pattyFeet - _pattyHeight * 0.5;
+    // Linda keeps to the open ground of this painting.
+    final field = _lindaField(_backdropFor(loc));
+    var lo = field.$1 <= 0
+        ? 0.0
+        : (_bgRect.left + bw * field.$1) / w + _lindaClear;
+    var hi = field.$2 >= 1
+        ? 1.0
+        : (_bgRect.left + bw * field.$2) / w - _lindaClear;
+    lo = lo.clamp(0.0, 0.8);
+    hi = hi.clamp(lo + 0.2, 1.0);
+    linda
+      ..fieldLo = lo
+      ..fieldHi = hi;
     _layoutProps();
   }
+
+  /// Half of Linda's width as a fraction of the screen: how far her centre
+  /// stays from a building's edge.
+  double get _lindaClear => size.x > 0 ? (_lindaW / 2 + 6) / size.x : 0;
+
+  /// The open ground at Linda's feet in each painting, as fractions of the
+  /// painting's width. She never walks through a building: the Drive-Thru
+  /// stand fills the right of its field, and the gas station the middle of
+  /// its own (she keeps to the open desert on the right there).
+  (double, double) _lindaField(String backdrop) => switch (backdrop) {
+    'bg_desert_sunset' => (0.0, 0.5),
+    'bg_gas_station' => (0.74, 1.0),
+    _ => (0.0, 1.0),
+  };
 
   /// The backdrop for [l] (falls back to the desert if its art is missing).
   String _backdropFor(Location l) => l == Location.countyFair && afterHours
@@ -3931,15 +3962,17 @@ class YeehawGame extends FlameGame {
     }
   }
 
-  /// Picks the loop for where the game is: a lazy title tune, the main
+  /// Picks the loop for where the game is: the menu theme, the main
   /// theme, a driving boss track, and a lonely one for the Night Shift.
   void _syncMusic([GameState? s]) {
     final st = s ?? state;
     switch (st) {
       case GameState.boot:
       case GameState.intro:
-      case GameState.title:
         sound.setTrack(SoundManager.titleMusic);
+      case GameState.title:
+        // The main menu has its own theme (and only the menu plays it).
+        sound.setTrack(SoundManager.menuMusic);
       case GameState.boss:
         sound.setTrack(SoundManager.bossMusic);
       case GameState.playing:
@@ -7040,7 +7073,16 @@ class YeehawGame extends FlameGame {
     if (prop.kind == PropKind.tumbleweed) return;
     final w = size.x;
     void stain(String asset, double scale, Color c) {
-      stains.add(Stain(art[asset], p.dx, p.dy, w * scale, c));
+      stains.add(
+        Stain(
+          art[asset],
+          p.dx,
+          p.dy,
+          w * scale,
+          c,
+          detached: () => prop.broken,
+        ),
+      );
       if (stains.length > 30) stains.removeAt(0);
     }
 
@@ -12107,7 +12149,9 @@ class YeehawGame extends FlameGame {
           ));
     splats.add(splat);
     if (additive) return; // neon fever splats don't stain
-    // The sauce also hits the scenery behind: it slides down and fades over 10 s.
+    // Above the horizon there is only sky behind the burger: nothing to stain.
+    if (at.dy < horizonY) return;
+    // The sauce also hits the road behind: it slides down and fades.
     stains.add(
       Stain(
         art[asset],
