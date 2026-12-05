@@ -53,6 +53,12 @@
     For more details:
     * https://docs.flutter.dev/platform-integration/web/initialization
   -->
+  <script>
+    // iPhone/iPad Safari 17+: play the game's sound even with the
+    // Ring/Silent switch on, like a video would. (The installed apps keep
+    // respecting the switch; this is the browser playtest only.)
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>
