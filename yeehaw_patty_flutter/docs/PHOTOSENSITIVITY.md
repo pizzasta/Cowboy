@@ -77,7 +77,7 @@ These are the worst one-second window for each scene, recorded for 8 seconds aft
 | `play9` (a busy wave played by the bot) | 0% | 0.2% | 0.3% | PASS |
 | `fever` | **14.1%** | 0% | 0% | PASS |
 | `after_hours` | **6.2%** | 0.7% | 0% | PASS |
-| `machine` (ice cream machine) | **7.5%** | 3.0% | 1.4% | PASS |
+| `machine` (ice cream machine, retired from play) | **7.5%** | 3.0% | 1.4% | PASS |
 
 The ice cream machine's remaining 3% is its white spray of particles moving across the screen. That is motion, not a strobe, and it stays under the limit.
 
@@ -115,7 +115,6 @@ These recordings ran at only **16–25 fps**, because the container renders in s
 **Settings that remain:**
 - Reduced Flashing: dimmer hit-flash (0.3), steady borders, no neon stutter.
 - Reduced Motion: less shake and wobble.
-- No-Shake Mode: tap to unclog instead of shaking the phone.
 - High Visibility.
 - Captions for every voice line. Muted play still needs a person to check it (`REGRESSION_CHECKLIST.md` §5).
 

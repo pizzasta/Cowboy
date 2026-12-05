@@ -46,7 +46,7 @@ Everything here needs your developer accounts, signing keys, money, or a decisio
 Do these on at least one iPhone (TestFlight) and one Android phone (internal test):
 
 - [ ] **First launch:** the pickle intro plays, then the title. Linda appears in a corner in Wave 1.
-- [ ] **Shake to unclog** works. No-Shake Mode switches it to tapping.
+- [ ] **Tap to unclog** works: four taps clear a clog.
 - [ ] **Haptics** follow the Phone Jiggle setting.
 - [ ] **Audio:**
   - [ ] Music, sound effects and voice sliders each work.

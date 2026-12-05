@@ -10,7 +10,7 @@ import 'package:yeehaw_patty/game/tuning.dart';
 
 Future<ui.Image> _load(String name) async {
   final codec = await ui.instantiateImageCodec(
-    File('assets/images/$name.png').readAsBytesSync(),
+    File('assets/images/$name.webp').readAsBytesSync(),
   );
   return (await codec.getNextFrame()).image;
 }

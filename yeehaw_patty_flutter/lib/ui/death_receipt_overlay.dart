@@ -73,8 +73,9 @@ class _DeathReceiptOverlayState extends State<DeathReceiptOverlay>
     super.dispose();
   }
 
-  /// RIDE AGAIN from Wave 1, or (past Chapter 1) RETRY CHAPTER first, so
-  /// losing at Wave 24 never means starting over at Wave 1.
+  /// One clear choice above the receipt: RIDE AGAIN, or (past Chapter 1)
+  /// RETRY CHAPTER, so losing at Wave 24 never means starting over at Wave
+  /// 1. Starting over from Wave 1 is a smaller button below the receipt.
   List<Widget> _retryButtons() {
     final game = widget.game;
     final chapter = game.lastChapter;
@@ -85,8 +86,6 @@ class _DeathReceiptOverlayState extends State<DeathReceiptOverlay>
           onTap: game.startNightShift,
           width: 260,
         ),
-        const SizedBox(height: 8),
-        WoodButton('RIDE AGAIN · WAVE 1', width: 260, onTap: game.startRun),
         const SizedBox(height: 12),
       ];
     }
@@ -108,10 +107,15 @@ class _DeathReceiptOverlayState extends State<DeathReceiptOverlay>
         textAlign: TextAlign.center,
         style: YP.body(12, color: YP.gold),
       ),
-      const SizedBox(height: 8),
-      WoodButton('RIDE AGAIN · WAVE 1', width: 260, onTap: game.startRun),
       const SizedBox(height: 12),
     ];
+  }
+
+  /// Wave 1 is a second option only when the main one starts elsewhere.
+  bool get _offersWaveOne {
+    final game = widget.game;
+    final chapter = game.lastChapter;
+    return game.lastRunNight || (chapter != null && chapter.number > 1);
   }
 
   @override
@@ -225,6 +229,15 @@ class _DeathReceiptOverlayState extends State<DeathReceiptOverlay>
                               ),
                             ],
                           ),
+                          if (_offersWaveOne) ...[
+                            const SizedBox(height: 10),
+                            WoodButton(
+                              'START OVER · WAVE 1',
+                              width: _narrow(context) ? 294 : 325,
+                              fontSize: 14,
+                              onTap: widget.game.startRun,
+                            ),
+                          ],
                           const SizedBox(height: 10),
                           Row(
                             mainAxisAlignment: MainAxisAlignment.center,

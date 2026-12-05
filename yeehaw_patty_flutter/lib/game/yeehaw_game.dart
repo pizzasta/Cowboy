@@ -10,7 +10,6 @@ import 'package:flutter/services.dart';
 import 'package:battery_plus/battery_plus.dart';
 import 'package:in_app_review/in_app_review.dart';
 import 'package:flutter/foundation.dart';
-import 'package:sensors_plus/sensors_plus.dart';
 
 export 'alvie_dialogue.dart';
 export 'daily_special.dart';
@@ -2205,6 +2204,17 @@ class YeehawGame extends FlameGame {
     if (_popupsPool.length < 96) _popupsPool.add(effect);
   }
 
+  /// A popup centred on [x] is nudged in so none of it runs off the
+  /// screen's edge (a "PETTY CRIT!" by the left edge used to be cut off).
+  double _keepOnScreen(String text, double x, double fontSize, String font) {
+    if (size.x <= 0) return x;
+    const margin = 8.0;
+    final half =
+        GameText.measure(text, size: fontSize, font: font) / 2 + margin;
+    if (half * 2 >= size.x) return size.x / 2;
+    return x.clamp(half, size.x - half);
+  }
+
   Popup _obtainPopup(
     String text,
     double x,
@@ -2213,6 +2223,7 @@ class YeehawGame extends FlameGame {
     double size = 24,
     String font = GameText.western,
   }) {
+    x = _keepOnScreen(text, x, size, font);
     if (_popupsPool.isEmpty) {
       return Popup(text, x, y, color: color, size: size, font: font);
     }
@@ -2334,12 +2345,8 @@ class YeehawGame extends FlameGame {
   double heat = 0;
   bool clogged = false;
   double unclogProgress = 0;
-  double _lastShake = -1;
-  StreamSubscription<UserAccelerometerEvent>? _accel;
-  bool _sensorAlive = false;
   double _clogStartedAt = 0;
   double _sputterTimer = 0;
-  bool _unclogByShake = false;
 
   // Frozen weapon (ice cream)
   double frozen = 0;
@@ -2918,12 +2925,19 @@ class YeehawGame extends FlameGame {
   // Lifecycle
   // ------------------------------------------------------------------
 
+  /// How far the first load has got, 0..1 (pictures, then sounds).
+  final ValueNotifier<double> loadProgress = ValueNotifier(0);
+
   @override
   Future<void> onLoad() async {
     final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
     final assetList = manifest.listAssets();
+    void art2bar() => loadProgress.value = art.progress.value * 0.85;
+    art.progress.addListener(art2bar);
     await art.load(images, assetList);
+    art.progress.removeListener(art2bar);
     await sound.init(data, assetList);
+    loadProgress.value = 1;
     Haptics.instance.data = data;
     _layout();
     _setLocation(Location.fastFoodRestaurant);
@@ -3456,8 +3470,6 @@ class YeehawGame extends FlameGame {
         _spawn(TargetKind.classic);
         _spawn(TargetKind.classic);
         _clog();
-        _sensorAlive =
-            true; // show the SHAKE prompt even without a real accelerometer
       case 'ranch':
         _beginWave(4);
         _spawn(TargetKind.classic);
@@ -3920,17 +3932,10 @@ class YeehawGame extends FlameGame {
       overlays.add(o);
     }
 
-    // Anything that isn't live gameplay halts the accelerometer.
     final live =
         next == GameState.playing ||
         next == GameState.boss ||
         next == GameState.tutorial;
-    if (!live) {
-      _stopShakeSensor();
-    } else if (clogged && !data.noShakeMode && _accel == null) {
-      _startShakeSensor(); // back from pause while still clogged
-    }
-
     if (!live || next == GameState.tutorial) {
       // The intercom only talks during the fight (never over menus or cutscenes).
       intercom.value = null;
@@ -4081,7 +4086,6 @@ class YeehawGame extends FlameGame {
     flashes.clear();
     ranchGlobs.clear();
     smudges.clear();
-    _stopShakeSensor();
     weapon = data.equipped;
     score = 0;
     goldEarned = 0;
@@ -4298,7 +4302,6 @@ class YeehawGame extends FlameGame {
       case AppLifecycleState.hidden:
       case AppLifecycleState.detached:
         pause();
-        _stopShakeSensor();
         sound.suspend();
         pointerCancel();
         _backgrounded = true;
@@ -7858,7 +7861,7 @@ class YeehawGame extends FlameGame {
       sound.play(Sfx.ketchupClog, volume: 0.8, rate: rand(0.85, 1.2));
       haptics.tap();
       // Tapping the gun is how you unclog (a shake still helps, unannounced).
-      _registerUnclog(1 / Tuning.tapsToUnclog, byShake: false);
+      _registerUnclog(1 / Tuning.tapsToUnclog);
       return;
     }
 
@@ -10375,7 +10378,6 @@ class YeehawGame extends FlameGame {
     gameOverCountdown = 1.8;
     highNoonRemaining = 0;
     if (isFever) _endFever();
-    _stopShakeSensor();
     clogged = false;
     _letterboxWanted = true;
     for (final t in targets) {
@@ -11412,11 +11414,6 @@ class YeehawGame extends FlameGame {
               : const Color(0xFFD9261A),
         );
       }
-      if (!_sensorAlive &&
-          realTime - _clogStartedAt > 1.5 &&
-          tutorialText == null) {
-        // No accelerometer data (simulator / web / no sensor): taps count fully.
-      }
       return;
     }
     if (realTime - lastShotTime > Tuning.heatCoolDelay && heat > 0) {
@@ -11431,60 +11428,20 @@ class YeehawGame extends FlameGame {
     heat = 1;
     unclogProgress = 0;
     _clogStartedAt = realTime;
-    _unclogByShake = false;
     sound.play(Sfx.ketchupClog, rate: 0.8);
     haptics.warning();
     popups.add(_obtainPopup('pffft.', muzzle.dx, muzzle.dy, size: 18));
-    if (!data.noShakeMode) _startShakeSensor();
   }
 
-  void _startShakeSensor() {
-    _accel?.cancel();
-    _sensorAlive = false;
-    try {
-      _accel =
-          userAccelerometerEventStream(
-            samplingPeriod: SensorInterval.gameInterval,
-          ).listen(
-            (e) {
-              _sensorAlive = true;
-              final magnitude = math.sqrt(e.x * e.x + e.y * e.y + e.z * e.z);
-              if (magnitude > Tuning.shakeThreshold &&
-                  realTime - _lastShake > 0.15) {
-                _lastShake = realTime;
-                if (_inAction || state == GameState.tutorial) {
-                  _registerUnclog(1 / Tuning.shakesToUnclog, byShake: true);
-                }
-              }
-            },
-            onError: (Object _) => _sensorAlive = false,
-            cancelOnError: true,
-          );
-    } catch (_) {
-      _sensorAlive = false;
-    }
-  }
-
-  void _stopShakeSensor() {
-    _accel?.cancel();
-    _accel = null;
-    _sensorAlive = false;
-  }
-
-  void _registerUnclog(double amount, {required bool byShake}) {
+  /// One tap on a clogged gun: a firm smack on the bottle.
+  void _registerUnclog(double amount) {
     if (!clogged) return;
     unclogProgress += amount;
-    if (byShake) {
-      _unclogByShake = true;
-      data.bump(Stat.bottlesShaken);
-      sound.play(Sfx.bottleShake, rate: rand(0.8, 1.3));
-      haptics.wetThud();
-      _shakeRhythmic();
-    }
+    sound.play(Sfx.bottleShake, volume: 0.6, rate: rand(0.9, 1.3));
     _spray(
       'soft_dot',
       muzzle,
-      byShake ? 5 : 2,
+      3,
       size.x * 0.03,
       120,
       360,
@@ -11502,7 +11459,8 @@ class YeehawGame extends FlameGame {
     _lastHazard = realTime;
     heat = 0;
     unclogs += 1;
-    _stopShakeSensor();
+    data.bump(Stat.bottlesShaken);
+    final quick = realTime - _clogStartedAt <= Tuning.quickUnclogSeconds;
     // Cartoonish "Splat-Reload" flash: condiment everywhere.
     final asset = weapon == Weapon.mustardRepeater
         ? 'splat_mustard'
@@ -11526,7 +11484,7 @@ class YeehawGame extends FlameGame {
         yFraction: 0.58,
       ),
     );
-    if (_unclogByShake) _earn(Badge.certifiedKetchupShaker);
+    if (quick) _earn(Badge.certifiedKetchupShaker);
     if (state == GameState.tutorial && tutorialStep == 3) _finishTutorial();
   }
 
@@ -13477,7 +13435,11 @@ class YeehawGame extends FlameGame {
       status = 'HIGH NOON · 2X · ${highNoonRemaining.ceil()}';
       statusColor = const Color(0xFFFFCC4D);
     } else if (streak >= 2) {
-      status = 'STREAK $streak/${Tuning.highNoonStreak}';
+      // Counts up to High Noon; past it (High Noon used, or on its way)
+      // it reads as a plain streak, never "20/8".
+      status = streak < Tuning.highNoonStreak
+          ? 'STREAK $streak/${Tuning.highNoonStreak}'
+          : 'STREAK $streak';
     } else if (supersized) {
       status = 'SUPERSIZED · ${Tuning.supersizeGold}X GOLD';
       statusColor = const Color(0xFFFF6B4D);
@@ -13655,12 +13617,6 @@ class YeehawGame extends FlameGame {
       Paint()..color = color,
     );
     GameText.draw(canvas, label, Offset(w / 2, y - 12), size: 14);
-  }
-
-  @override
-  void onRemove() {
-    _stopShakeSensor();
-    super.onRemove();
   }
 }
 

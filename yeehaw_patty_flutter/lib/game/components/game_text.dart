@@ -64,6 +64,29 @@ class GameText {
     return result;
   }
 
+  /// The width [text] takes on one line (for keeping it on screen).
+  static double measure(
+    String text, {
+    double size = 20,
+    String font = western,
+    double maxWidth = 360,
+  }) {
+    if (text.isEmpty) return 0;
+    final p = _layout(
+      text,
+      size,
+      const Color(0xFFFFFFFF),
+      font,
+      TextAnchor.center,
+      maxWidth,
+      1,
+      true,
+    );
+    final w = p.width;
+    p.dispose();
+    return w;
+  }
+
   static TextPainter _layout(
     String text,
     double size,

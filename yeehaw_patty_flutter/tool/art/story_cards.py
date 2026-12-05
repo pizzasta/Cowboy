@@ -29,7 +29,7 @@ def base(name):
 
 
 def sprite(name, height, flip=False):
-    im = Image.open(IMG / f'{name}.png').convert('RGBA')
+    im = Image.open(IMG / f'{name}.webp').convert('RGBA')
     im = im.resize((round(im.width * height / im.height), height), Image.LANCZOS)
     return im.transpose(Image.FLIP_LEFT_RIGHT) if flip else im
 
@@ -169,7 +169,7 @@ def finish(card, name):
 
 
 if __name__ == '__main__':
-    motel = Image.open(IMG / 'story_motel_pool.jpg').convert('RGB')
+    motel = Image.open(IMG / 'story_motel_pool.webp').convert('RGB')
     if motel.size != (W, H):
         motel.resize((W, H), Image.LANCZOS).save(IMG / 'story_motel_pool.jpg', quality=85)
     finish(grocery(), 'story_grocery')

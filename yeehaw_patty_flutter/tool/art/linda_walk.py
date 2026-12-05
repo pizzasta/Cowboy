@@ -3,7 +3,7 @@
 
   python3 tool/art/linda_walk.py
 
-Writes assets/images/encounter_linda_walk_1..4.png and
+Writes assets/images/encounter_linda_walk_1..4.webp and
 encounter_linda_sunglasses_walk_1..4.png (each the size of its pose, so the game draws them in the same box). The game
 switches to them automatically once all four exist, and picks the frame
 from the distance she has walked (CowGait), so her hooves never skate.
@@ -85,7 +85,7 @@ def main():
 
 
 def make(name, prefix):
-    src = np.array(Image.open(OUT / f'{name}.png').convert('RGBA'))
+    src = np.array(Image.open(OUT / f'{name}.webp').convert('RGBA'))
     h, w = src.shape[:2]
     ys, xs = np.mgrid[0:h, 0:w]
     opaque = src[:, :, 3] > 0

@@ -37,7 +37,7 @@ def font(size, name='Rye-Regular.ttf'):
 
 
 def sprite(name, height, flip=False):
-    im = Image.open(IMG / f'{name}.png').convert('RGBA')
+    im = Image.open(IMG / f'{name}.webp').convert('RGBA')
     im = im.resize((max(1, round(im.width * height / im.height)), height), Image.LANCZOS)
     return im.transpose(Image.FLIP_LEFT_RIGHT) if flip else im
 
@@ -316,7 +316,7 @@ def linda_desk():
     jd = ImageDraw.Draw(jar)
     jd.rounded_rectangle((10, 40, 210, 275), radius=36, fill=(210, 236, 240, 90), outline=INK, width=5)
     jd.rectangle((30, 14, 190, 48), fill=(196, 160, 70, 255), outline=INK, width=5)
-    pk = Image.open(IMG / 'boss_final_pickle.png').convert('RGBA')
+    pk = Image.open(IMG / 'boss_final_pickle.webp').convert('RGBA')
     pk = pk.resize((int(pk.width * 150 / pk.height), 150), Image.LANCZOS)
     jar.alpha_composite(pk, (110 - pk.width // 2, 92))
     jd = ImageDraw.Draw(jar)

@@ -1,5 +1,7 @@
 # Polish plan: from the full-game review
 
+> **Note (December 2026):** this is a historical record. Since it was written, shake-to-unclog became tap-to-unclog (No-Shake Mode is gone) and the ice cream machine left normal play.
+
 The review found four gaps. This is how each one is handled. Items that need a real person (recording voices, holding a phone) are set up so the remaining work takes minutes.
 
 ## 1. Voice lines (biggest gap for TikTok)

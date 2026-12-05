@@ -52,7 +52,7 @@ These can't be checked in a browser, so tick them on the phone once:
 - [ ] **Notch / Dynamic Island / punch-hole:** the HUD, the pause button and the menu clear it.
 - [ ] **Small phone (iPhone SE size):** the death receipt's buttons all fit.
 - [ ] **Backgrounding:** send the app home mid-run, then return. The run pauses, and the music comes back on the right track.
-- [ ] **Shake to unclog:** it works, and No-Shake Mode taps work too.
+- [ ] **Tap to unclog:** four quick taps clear a clog; a fast clear earns Certified Ketchup Shaker.
 - [ ] **Haptics:** you can feel them, and they aren't annoying.
 
 ## Performance on real phones
@@ -90,7 +90,7 @@ The meter sits at the bottom left: `FPS  avg ms  worst ms  obj targets/debris/po
 | Wave 9, busy (bot plays) | most targets, debris, rapid fire | `play9` |
 | Fever Dream | full-screen border, particles | `fever` |
 | UFO over the fair | beam, aliens, Linda | `ufo` |
-| Ice cream machine | particle spray | `machine` |
+| Ice cream machine (QA only, not in play) | particle spray | `machine` |
 
 **Pass if:**
 - [ ] the average stays within 2 fps of the display's rate on mid-range and up (58+ at 60 Hz);
