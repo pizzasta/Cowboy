@@ -46,7 +46,9 @@ The keywords are separated by commas with no spaces. They don't repeat words fro
 > FAIR AND OFFLINE
 > • No ads. No in-app purchases. No accounts. No tracking.
 > • Plays fully offline.
+> • Playable without sound: every spoken line is captioned on screen, and warnings show as banners and vibration.
 > • Separate music, sound effects and voice volumes, plus haptics, reduced motion and reduced flashing options.
+> • Photosensitivity warning: contains flashing lights. Reduced Flashing softens them.
 > • Casual, Classic and Outlaw difficulty.
 > • Built for one-handed portrait play.
 

@@ -2,6 +2,10 @@
 
 Everything here needs your developer accounts, signing keys, money, or a decision only you can make. Everything else is done and in the repository. The exact steps for each item are in `README.md` under "Release builds and store submission".
 
+## Legal (before the first upload)
+
+- [ ] Work through `docs/LEGAL_COMPLIANCE.md`: a lawyer's read, an LLC, art provenance, a trademark search, and a support page with an accessibility contact.
+
 ## Decisions (before the first upload; they're permanent)
 
 - [ ] **Bundle and application ID.** Keep `com.yeehawpatty.game` on both stores, or change it now. It can never change after the first upload.

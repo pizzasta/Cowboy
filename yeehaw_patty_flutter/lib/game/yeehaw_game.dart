@@ -1550,6 +1550,9 @@ class YeehawGame extends FlameGame {
   String _demoScene = const String.fromEnvironment('YP_DEMO');
   bool _demoFirstShift = false;
 
+  /// A demo or QA scene is running (store captures skip the web tap gate).
+  bool get demoRunning => _demoScene.isNotEmpty && _demoScene != 'url';
+
   /// Run one gets exactly one salad, delivered on purpose.
   bool _firstSaladSent = false;
 
