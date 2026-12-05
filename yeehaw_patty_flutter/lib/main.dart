@@ -174,7 +174,11 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                 loadingBuilder: (_) =>
                     LoadingScreen(progress: game.loadProgress),
                 overlayBuilderMap: {
-                  YeehawGame.ovIntro: (_, g) => IntroOverlay(game: g),
+                  // Web: the intro waits for the start card, or it would
+                  // play out (and count as seen) behind it, silently.
+                  YeehawGame.ovIntro: (_, g) => _audioGateOpen
+                      ? IntroOverlay(game: g)
+                      : const SizedBox.shrink(),
                   YeehawGame.ovTitle: (_, g) =>
                       _MenuEntrance(child: TitleOverlay(game: g)),
                   YeehawGame.ovPause: (_, g) =>
