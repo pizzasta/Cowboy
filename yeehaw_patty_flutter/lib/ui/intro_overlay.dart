@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../game/sound_manager.dart';
 import '../game/yeehaw_game.dart';
+import 'loading_screen.dart';
 import 'theme.dart';
 
 /// First-launch lore: three title cards, a white flash and a gunshot.
@@ -117,10 +118,23 @@ class _IntroOverlayState extends State<IntroOverlay> {
             bottom: 36,
             left: 0,
             right: 0,
-            child: Text(
-              'tap to skip',
-              textAlign: TextAlign.center,
-              style: YP.body(13, color: Colors.white38),
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 28),
+                  child: Text(
+                    LoadingScreen.photosensitivityWarning,
+                    textAlign: TextAlign.center,
+                    style: YP.body(11, color: Colors.white60),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'tap to skip',
+                  textAlign: TextAlign.center,
+                  style: YP.body(13, color: Colors.white38),
+                ),
+              ],
             ),
           ),
           IgnorePointer(

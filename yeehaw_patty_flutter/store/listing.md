@@ -46,7 +46,9 @@ The keywords are separated by commas with no spaces. They don't repeat words fro
 > FAIR AND OFFLINE
 > • No ads. No in-app purchases. No accounts. No tracking.
 > • Plays fully offline.
+> • Playable without sound: every spoken line is captioned on screen, and warnings show as banners and vibration.
 > • Separate music, sound effects and voice volumes, plus haptics, reduced motion and reduced flashing options.
+> • Photosensitivity warning: contains flashing lights. Reduced Flashing softens them.
 > • Casual, Classic and Outlaw difficulty.
 > • Built for one-handed portrait play.
 
@@ -58,7 +60,8 @@ The keywords are separated by commas with no spaces. They don't repeat words fro
 
 | Asset | File | Size |
 |---|---|---|
-| App icon (both stores) | `app_icon_1024.png` | 1024 × 1024, no transparency |
+| App icon (App Store) | `app_icon_1024.png` | 1024 × 1024, no transparency |
+| App icon (Google Play) | `app_icon_512.png` | 512 × 512, 32-bit PNG, under 1 MB |
 | Google Play feature graphic | `feature_graphic_1024x500.png` | 1024 × 500 |
 | iPhone 6.9" screenshots | `screenshots/ios/01–05` | 1290 × 2796 |
 | Android phone screenshots | `screenshots/android/01–05` | 1080 × 1920 |
@@ -82,7 +85,7 @@ These are real captures of the game (December 2026 build), taken in demo mode fr
   - The battery level is read on the device and never stored or sent. The game uses no motion sensors.
 - **Privacy manifest:** `ios/Runner/PrivacyInfo.xcprivacy` declares no tracking and no collected data. Its one required-reason API is UserDefaults (CA92.1, the app's own data).
 - **Encryption:** `ITSAppUsesNonExemptEncryption = NO` is already in Info.plist, so there's no export-compliance question per upload.
-- **Privacy policy URL:** required by both stores. Host `privacy-policy.html` at any public URL. GitHub Pages works (see the README).
+- **Privacy policy URL:** required by both stores. The playtest site already serves it: `https://yeehaw-patty-playtest.vercel.app/privacy-policy.html` (a copy of `store/privacy-policy.html` in `web/`; a test keeps them identical). A page on your own domain is better long-term.
 
 ## Google Play Data safety form
 

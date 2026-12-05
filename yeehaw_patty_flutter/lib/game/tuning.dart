@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'interactive_props.dart';
 
 // Every gameplay number in one place, so the game can be re-tuned without
@@ -394,6 +396,17 @@ class Tuning {
   // Alvie
   static const double alvieLineCooldown = 6; // seconds between his lines
   static const double alvieLineDuration = 2.6;
+
+  /// Speech-bubble text. 12 was hard to read on a phone, and the bubbles are
+  /// the captions for players who can't hear the voices.
+  static const double bubbleFontSize = 15;
+  static const double bubbleMaxWidth = 190;
+
+  /// How long a spoken line's bubble stays up: never shorter than
+  /// [alvieLineDuration], and long enough to read (about 15 characters a
+  /// second, plus a beat to find it).
+  static double lineSeconds(String line) =>
+      math.max(alvieLineDuration, 1.2 + line.length / 15);
   static const double alvieSpareHatChance = 0.5; // once per run, at 1 hat
 
   // Interactive props
