@@ -437,21 +437,33 @@ class Tracer {
 }
 
 /// A sauce stain on the scenery: it slides down, stretches into a drip and
-/// fades over ~10 seconds.
+/// fades over a few seconds. Stains only go where there is scenery to catch
+/// them (never open sky), and a stain on a prop goes when the prop does.
 class Stain {
-  Stain(this.image, this.x, this.y, this.size, this.color)
+  Stain(this.image, this.x, this.y, this.size, this.color, {this.detached})
     : rotation = rand(0, math.pi * 2);
   final ui.Image image;
   final double x, y, size, rotation;
   final Color color;
+
+  /// True once whatever the stain sits on has broken or fallen away.
+  final bool Function()? detached;
   double age = 0;
-  static const lifetime = 10.0;
+  static const lifetime = 4.5;
 
   /// After hours: splatters glow softly (a steady glow, never a flash).
   static bool glow = false;
   static bool glowSoft = true;
 
-  bool update(double dt) => (age += dt) < lifetime;
+  bool update(double dt) {
+    age += dt;
+    // Its prop is gone: skip straight to a quick fade instead of hanging in
+    // mid-air where the prop used to be.
+    if (detached?.call() ?? false) {
+      age = math.max(age, lifetime * 0.7) + dt * 3;
+    }
+    return age < lifetime;
+  }
 
   /// The condiment's colour, turned fluorescent.
   Color get _neon {

@@ -50,6 +50,7 @@ Do these on at least one iPhone (TestFlight) and one Android phone (internal tes
 - [ ] **Haptics** follow the Phone Jiggle setting.
 - [ ] **Audio:**
   - [ ] Music, sound effects and voice sliders each work.
+  - [ ] The menu theme plays on the main menu only (in a browser: after the first tap), fades out when a shift starts and back in on returning to the menu, never twice at once, and follows the music slider (0 = silent).
   - [ ] The silent switch mutes the game on iPhone.
   - [ ] Your own music keeps playing alongside the game.
   - [ ] A phone call pauses the game, which resumes cleanly.

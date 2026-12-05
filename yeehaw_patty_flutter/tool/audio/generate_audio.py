@@ -888,6 +888,173 @@ def bgm_title():
     return loop_render(length, ev, 0.3, 2.0)
 
 
+# ---- Main menu: "Something's Up at the Drive-Thru" --------------------------
+# An original tiptoeing tune for the menu only: pizzicato strings, upright
+# bass, a honky-tonk saloon piano, a little banjo and brushes. Playful and a
+# bit suspicious (someone is up to something behind the counter), never
+# scary. D minor, 104 BPM, 32 bars (~74 s), seamless.
+
+def _mrng(seed):
+    return np.random.default_rng(10_000 + seed)
+
+
+def pizz(n, d=0.45, vel=1.0, seed=0):
+    """Pizzicato string: a short, woody Karplus-Strong pluck with a body."""
+    x = pluck(midi(n), d, 0.982, 0.55, seed=seed)
+    body = bp(x, 250, 2600)
+    return (0.6 * x + 0.7 * body) * env(d, 0.002, d * 0.35) * vel
+
+
+def upright(n, d=0.5, vel=1.0, seed=0):
+    """Upright bass: a round, thumpy low pluck."""
+    x = pluck(midi(n), d, 0.995, 0.18, seed=seed)
+    thump = osc(midi(n), d) * env(d, 0.003, 0.12) * 0.5
+    return lp(x + thump, 900) * env(d, 0.002, None, 1, 0.05) * vel
+
+
+def saloon_piano(n, d=0.6, vel=1.0, seed=0):
+    """Honky-tonk upright piano: stretched partials, two strings out of tune."""
+    t = t_(d)
+    f0 = midi(n)
+    out = np.zeros(len(t))
+    for cents in (-7, 8):
+        f = f0 * 2 ** (cents / 1200)
+        for k in range(1, 9):
+            fk = f * k * np.sqrt(1 + 0.0004 * k * k)
+            if fk > SR / 2.2:
+                break
+            out += np.sin(2 * np.pi * fk * t) * np.exp(-t * (1.6 + 0.7 * k)) / k ** 1.25
+    hammer = bp(_mrng(seed).uniform(-1, 1, len(t)), 1500, 6000) * env(d, 0.0005, 0.008) * 0.25
+    tone = lp(out * 0.5 + hammer, 1800 + 3200 * vel)
+    return tone * env(d, 0.002, None, 1, 0.06) * vel
+
+
+def banjo(n, d=0.5, vel=1.0, seed=0):
+    """Banjo: bright and twangy, with the drum-head ring."""
+    x = pluck(midi(n), d, 0.988, 0.95, seed=seed)
+    ring = bp(x, 1800, 5200)
+    return (0.5 * x + 0.8 * ring) * env(d, 0.001, d * 0.4) * vel
+
+
+def brush(d=0.22, vel=1.0, seed=0):
+    r = _mrng(seed)
+    swish = bp(r.uniform(-1, 1, int(SR * d)), 2500, 9000)
+    return swish * env(d, 0.012, 0.07) * 0.35 * vel
+
+
+def snap(seed=0):
+    r = _mrng(seed)
+    d = 0.08
+    return (bp(r.uniform(-1, 1, int(SR * d)), 1800, 5000) * env(d, 0.0005, 0.012)
+            + osc(2100, d) * env(d, 0.0005, 0.006) * 0.3) * 0.55
+
+
+MENU_CHORDS = {  # (bass root, comping voicing) in midi
+    'Dm': (38, [57, 62, 65]), 'Gm': (43, [58, 62, 67]), 'Bb': (46, [58, 62, 65]),
+    'A7': (45, [55, 61, 64]), 'F': (41, [57, 60, 65]), 'Gm6': (43, [58, 64, 67]),
+}
+
+# The tiptoe tune (bars of (beat, note, length)); None is a held breath.
+MENU_A = [
+    [(0, 62, .5), (1, 65, .5), (1.5, 69, .5), (2, 68, .25), (2.25, 69, .5)],
+    [(0.5, 70, .5), (1, 69, .5), (1.5, 67, .5), (2, 65, .5), (2.5, 64, .5), (3, 62, .75)],
+    [(0, 67, .5), (1, 70, .5), (1.5, 74, .5), (2, 73, .25), (2.25, 74, .5), (3, 72, .5), (3.5, 70, .5)],
+    [(0, 69, .5), (1, 65, .5), (2, 62, .5), (3, 64, .25), (3.25, 65, .25), (3.5, 66, .25)],
+    [(0, 67, .5), (0.5, 70, .5), (1, 74, .5), (2, 72, .5), (2.5, 70, .5), (3, 69, .5), (3.5, 67, .5)],
+    [(0, 69, .5), (1, 73, .5), (1.5, 76, .5), (2, 79, .75), (3, 76, .25), (3.25, 73, .25), (3.5, 69, .5)],
+    [(0, 74, .5), (1, 62, .25), (1.25, 62, .25), (2, 69, .5), (3, 62, .5)],
+    [(0, 61, .5), (0.5, 64, .5), (1, 67, .5), (1.5, 70, .5), (2, 69, .5), (2.5, 68, .5),
+     (3, 67, .25), (3.25, 66, .25), (3.5, 65, .25), (3.75, 64, .25)],
+]
+MENU_A_PROG = ['Dm', 'Dm', 'Gm', 'Dm', 'Bb', 'A7', 'Dm', 'A7']
+MENU_B = [
+    [(0, 74, 1), (1, 72, .5), (1.5, 70, .5), (2, 69, 1), (3, 70, .5), (3.5, 72, .5)],
+    [(0, 72, 1.5), (1.5, 69, .5), (2, 65, 1)],
+    [(0, 67, .5), (0.5, 70, .5), (1, 74, .5), (1.5, 77, .5), (2, 76, .5), (2.5, 74, .5), (3, 73, 1)],
+    [(0, 76, .5), (1, 73, .5), (2, 69, .5), (2.5, 67, .5), (3, 64, 1)],
+    [(0, 74, .5), (0.5, 77, .5), (1, 74, .5), (1.5, 72, .5), (2, 70, 1), (3, 72, .5), (3.5, 74, .5)],
+    [(0, 72, .5), (0.5, 74, .5), (1, 72, .5), (1.5, 69, .5), (2, 65, 1.5)],
+    [(0, 67, .5), (1, 70, .5), (2, 76, .5), (3, 74, .5)],
+    # The suspicious pause: one held note, then the strings creep back in.
+    [(0, 73, 1.5), (2, 64, .25), (2.5, 67, .25), (3, 70, .25), (3.5, 73, .25)],
+]
+MENU_B_PROG = ['Bb', 'F', 'Gm', 'A7', 'Bb', 'F', 'Gm6', 'A7']
+
+
+def bgm_menu():
+    """Main menu theme: original, quirky and a little suspicious."""
+    bpm = 104
+    beat = 60 / bpm
+    bars = 32
+    length = bars * 4 * beat
+    hum = _mrng(1)
+    ev = []
+
+    def at(bar, b):  # a hair of human timing
+        return max(0.0, (bar * 4 + b) * beat + hum.normal(0, 0.006))
+
+    sections = [('A', 0), ('A2', 8), ('B', 16), ('A3', 24)]
+    for name, start in sections:
+        prog = MENU_B_PROG if name == 'B' else MENU_A_PROG
+        tune = MENU_B if name == 'B' else MENU_A
+        for i in range(8):
+            bar = start + i
+            ch = prog[i]
+            root, voicing = MENU_CHORDS[ch]
+            nxt_root = MENU_CHORDS[(prog + prog)[i + 1]][0]
+            # Upright bass: a tiptoe two-feel in A, a sly walk in B.
+            if name == 'B':
+                walk = [root, root + 7, root + 5 if i % 2 else root + 3, nxt_root + (1 if nxt_root < root + 6 else -1)]
+            else:
+                walk = [root, None, root + 7, nxt_root - 1 if i % 2 else None]
+            for b, n in enumerate(walk):
+                if n is None:
+                    continue
+                ev.append((at(bar, b), upright(n, beat * 0.9, 0.85 + hum.uniform(-.08, .08), seed=bar * 4 + b)))
+            # Saloon piano comping: soft off-beat stabs (2 and 4).
+            if name != 'A' or i >= 4:
+                for b in (1, 3):
+                    for k, n in enumerate(voicing):
+                        ev.append((at(bar, b) + k * 0.006, saloon_piano(n, beat * 0.55, 0.32, seed=bar * 9 + b * 3 + k) * 0.32))
+            # The tune: pizzicato first, the piano takes it in A2 and B, and
+            # both (piano an octave up, quieter) in the last A.
+            for b, n, dur in tune[i]:
+                if name in ('A', 'A3'):
+                    ev.append((at(bar, b), pizz(n, max(0.25, dur * beat * 1.1), 1.5, seed=bar * 31 + int(b * 4))))
+                if name in ('A2', 'B'):
+                    ev.append((at(bar, b), saloon_piano(n + 12, max(0.35, dur * beat * 1.6), 0.6, seed=bar * 37 + int(b * 4)) * 0.75))
+                if name == 'A3':
+                    ev.append((at(bar, b) + 0.01, saloon_piano(n + 12, max(0.3, dur * beat * 1.4), 0.5, seed=bar * 41 + int(b * 4)) * 0.45))
+            # Pizzicato answers under the piano in A2: a two-note shrug.
+            if name == 'A2' and i % 2 == 1:
+                ev.append((at(bar, 3), pizz(voicing[0], 0.3, 0.55, seed=bar)))
+                ev.append((at(bar, 3.5), pizz(voicing[2], 0.3, 0.55, seed=bar + 1)))
+            # A little banjo: light forward rolls in A2 and B, every other bar.
+            if name in ('A2', 'B') and i % 2 == 0:
+                roll = [voicing[0] + 12, voicing[1] + 12, voicing[2] + 12, voicing[1] + 12]
+                for k, n in enumerate(roll):
+                    ev.append((at(bar, 2 + k * 0.5), banjo(n, 0.45, 0.28, seed=bar * 13 + k)))
+            # Brushes on 2 and 4, a whisper of shaker, a soft kick on 1.
+            for b in (1, 3):
+                ev.append((at(bar, b), brush(0.22, 0.8 + hum.uniform(-.1, .1), seed=bar * 2 + b)))
+            for b8 in range(8):
+                if b8 % 2:
+                    ev.append((at(bar, b8 / 2), shaker() * 0.35))
+            ev.append((at(bar, 0), drum_kick(0.2) * 0.22))
+            # Tick-tock woodblock (someone's watching the clock), A sections only.
+            if name in ('A', 'A3'):
+                for b in range(4):
+                    ev.append((at(bar, b), woodblock(1150 if b % 2 == 0 else 880) * 0.07))
+            # A finger snap at the end of each phrase.
+            if i in (3, 7):
+                ev.append((at(bar, 3.5), snap(seed=bar) * 0.6))
+    x = loop_render(length, ev, 0.26, 1.8)
+    # Gentle glue: a soft limiter keeps it moderate and even (no spiky
+    # snaps or kicks poking out of the mix).
+    x = x / (np.max(np.abs(x)) + 1e-9)
+    return np.tanh(1.5 * x) / np.tanh(1.5)
+
+
 # ---- The extended story: one tune per place (Chapters 5-9) ------------------
 # Same band (plucked guitar, whistle, harmonica, woodblock), each place in
 # its own key, tempo and mood, so a new chapter sounds like a new place.
@@ -1059,12 +1226,12 @@ def bgm_mothership():
 
 # ----------------------------------------------------------------------------
 
-MUSIC = ['bgm_western_loop', 'sfx_banjo_hallucination', 'bgm_boss', 'bgm_night', 'bgm_title',
+MUSIC = ['bgm_western_loop', 'sfx_banjo_hallucination', 'bgm_boss', 'bgm_night', 'bgm_title', 'bgm_menu',
          'bgm_motel', 'bgm_grocery', 'bgm_area57', 'bgm_factory', 'bgm_corporate',
          'bgm_mothership']
 # The place tunes are denser: lower peaks put them at the main theme's
 # loudness (about 0.15 RMS), so a new chapter never jumps in volume.
-MUSIC_PEAK = {'bgm_motel': 0.63, 'bgm_grocery': 0.63, 'bgm_area57': 0.72,
+MUSIC_PEAK = {'bgm_menu': 0.72, 'bgm_motel': 0.63, 'bgm_grocery': 0.63, 'bgm_area57': 0.72,
               'bgm_mothership': 0.68}
 # Loudness targets (peak) so the mix is balanced without code changes.
 QUIET = {'sfx_siren': 0.55, 'sfx_spark': 0.5, 'sfx_tractor_beam': 0.6, 'sfx_car_horn': 0.7, 'sfx_ketchup_clog': 0.75, 'sfx_unplug': 0.7,

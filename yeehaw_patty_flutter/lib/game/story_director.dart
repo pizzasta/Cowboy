@@ -248,8 +248,8 @@ class WanderPlan {
   static const first = WanderPlan(
     fromLeft: true,
     settle: 5,
-    stopAt: 0.46,
-    backTo: 0.32,
+    stopAt: 0.38,
+    backTo: 0.22,
     lookFor: 2.4,
     noticeFor: 10,
     line: "I'M NOT HERE. THIS IS A COW.",
@@ -259,10 +259,11 @@ class WanderPlan {
   static WanderPlan encore(math.Random rng, List<String> lines) {
     double r(double a, double b) => a + rng.nextDouble() * (b - a);
     return WanderPlan(
-      fromLeft: rng.nextBool(),
+      // The stand fills the right of the field: she comes from the left.
+      fromLeft: true,
       settle: r(5, 9),
-      stopAt: r(0.4, 0.6),
-      backTo: r(0.24, 0.36),
+      stopAt: r(0.3, 0.42),
+      backTo: r(0.16, 0.26),
       lookFor: r(1.6, 2.8),
       noticeFor: r(8, 12),
       // Sometimes she says nothing at all.
@@ -311,7 +312,8 @@ class LindaWander {
 
   /// One step. [clock] is the wave's clock; [lindaX] her position as a
   /// fraction across the screen from her own side (0 at her edge);
-  /// [launched] whether the saucer is out; [showing] whether the
+  /// [stopCap] how far across she may go before a building is in the
+  /// way; [launched] whether the saucer is out; [showing] whether the
   /// abduction or the parade is still playing.
   List<WanderCue> update(
     double dt,
@@ -320,6 +322,7 @@ class LindaWander {
     required double lindaX,
     bool launched = false,
     bool showing = false,
+    double stopCap = 1,
   }) {
     t += dt;
     if (active) onScreen += dt;
@@ -336,7 +339,8 @@ class LindaWander {
           cues.add(WanderCue.enter);
         }
       case WanderPhase.enter:
-        if (lindaX >= plan.stopAt) {
+        // Never past the edge of her open ground (the stand is beyond it).
+        if (lindaX >= math.min(plan.stopAt, stopCap)) {
           _go(WanderPhase.lookAround);
           cues
             ..add(WanderCue.stop)

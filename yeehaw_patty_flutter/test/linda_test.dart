@@ -94,6 +94,58 @@ void main() {
       }
     });
 
+    test('a visit is a walk-on: she keeps to the open ground and leaves '
+        'the way she came', () {
+      for (var seed = 0; seed < 40; seed++) {
+        // The Drive-Thru: the stand fills the right of the field.
+        final l = LindaEncounter(rng: math.Random(seed))
+          ..fieldLo = 0
+          ..fieldHi = 0.45
+          ..wait = 0;
+        l.update(0.01, allowed: true, screenWidth: 400);
+        expect(l.dir, 1, reason: 'in from the open side');
+        var furthest = l.x;
+        var turned = false;
+        for (var i = 0; i < 4000 && l.visible; i++) {
+          l.update(0.05, allowed: true, screenWidth: 400);
+          furthest = math.max(furthest, l.x);
+          if (l.dir < 0) turned = true;
+        }
+        expect(furthest, lessThanOrEqualTo(400 * 0.45 + 1));
+        expect(turned, isTrue);
+        expect(l.visible, isFalse, reason: 'she leaves on her own');
+      }
+      // The gas station: open desert on the right only.
+      final g = LindaEncounter(rng: math.Random(7))
+        ..fieldLo = 0.7
+        ..fieldHi = 1
+        ..wait = 0;
+      g.update(0.01, allowed: true, screenWidth: 400);
+      expect(g.dir, -1);
+      var nearest = g.x;
+      for (var i = 0; i < 4000 && g.visible; i++) {
+        g.update(0.05, allowed: true, screenWidth: 400);
+        nearest = math.min(nearest, g.x);
+      }
+      expect(nearest, greaterThanOrEqualTo(400 * 0.7 - 1));
+    });
+
+    test('the Wave 1 cameo stays out of the stand', () {
+      for (var seed = 0; seed < 20; seed++) {
+        final l = LindaEncounter(rng: math.Random(seed))
+          ..fieldLo = 0
+          ..fieldHi = 0.45
+          ..cameo(400);
+        var furthest = l.x;
+        for (var i = 0; i < 4000 && l.visible; i++) {
+          l.update(0.05, allowed: true, screenWidth: 400);
+          furthest = math.max(furthest, l.x);
+        }
+        expect(l.x, lessThan(0), reason: 'out of the left edge');
+        expect(furthest, lessThanOrEqualTo(400 * 0.45 + 1));
+      }
+    });
+
     test('she walks slowly and stops for awkward stares', () {
       final l = spawned(seed: 3);
       var stares = 0;

@@ -2,7 +2,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:audioplayers/audioplayers.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 
 import 'game_data.dart';
 import 'voice_director.dart';
@@ -120,9 +120,22 @@ class SoundManager implements VoiceOutput {
 
   /// Music for each part of the game (see YeehawGame._enter).
   static const titleMusic = 'bgm_title';
+
+  /// The main menu's own theme ("Something's Up at the Drive-Thru"). It
+  /// plays on the menu only, and eases in and out more slowly than the
+  /// in-game track changes so leaving or returning never feels abrupt.
+  static const menuMusic = 'bgm_menu';
+
+  /// Crossfades that involve the menu theme: 24 steps x 50 ms = 1.2 s.
+  static const menuFadeSteps = 24;
+  static const menuFadeStepMs = 50;
   static const bossMusic = 'bgm_boss';
   static const nightMusic = 'bgm_night';
   String _track = titleMusic;
+
+  /// The loop the game wants right now (tests: which part plays what).
+  @visibleForTesting
+  String get track => _track;
   String? _loadedTrack;
   static const feverMusicFile = 'sfx_banjo_hallucination';
   static const _extensions = ['wav', 'mp3', 'm4a', 'ogg', 'aac'];
@@ -453,15 +466,22 @@ class SoundManager implements VoiceOutput {
           old.state != PlayerState.playing ||
           _loadedTrack == file) {
         _music ??= AudioPlayer()..setReleaseMode(ReleaseMode.loop);
-        _appliedMusicGain = _musicGain;
-        await _music!.play(path, volume: _appliedMusicGain);
+        final player = _music!;
+        // The menu theme eases in from silence; other loops start as before.
+        final ease = file == menuMusic;
+        _appliedMusicGain = ease ? 0 : _musicGain;
+        await player.play(path, volume: _appliedMusicGain);
         _loadedTrack = file;
-        await _holdIfSilenced(_music);
+        if (await _holdIfSilenced(player)) return;
+        if (ease) await _fadeIn(player, generation);
         return;
       }
       // Fade the old loop out from wherever it is now (it may itself have
       // been mid-fade), so an interrupted crossfade never jumps up first.
       final oldFrom = _appliedMusicGain;
+      final menu = file == menuMusic || _loadedTrack == menuMusic;
+      final steps = menu ? menuFadeSteps : 10;
+      final stepMs = menu ? menuFadeStepMs : 45;
       final incoming = AudioPlayer();
       _outgoingMusic = old;
       _music = incoming;
@@ -473,15 +493,15 @@ class SoundManager implements VoiceOutput {
         await old.pause();
         return;
       }
-      for (var step = 1; step <= 10; step++) {
-        await Future<void>.delayed(const Duration(milliseconds: 45));
+      for (var step = 1; step <= steps; step++) {
+        await Future<void>.delayed(Duration(milliseconds: stepMs));
         if (generation != _fadeGeneration ||
             _suspended ||
             _musicHeld ||
             _feverOn) {
           return;
         }
-        final t = step / 10;
+        final t = step / steps;
         final mix = t * t * (3 - 2 * t);
         _appliedMusicGain = _musicGain * mix;
         await incoming.setVolume(_appliedMusicGain);
@@ -584,7 +604,9 @@ class SoundManager implements VoiceOutput {
   int _primeTaps = 0;
   static const _primeTapsWanted = 3;
   void primeAudio() {
-    if (!kIsWeb || !enabled || _primeTaps >= _primeTapsWanted) return;
+    if (!kIsWeb || !enabled) return;
+    _unblockMusic();
+    if (_primeTaps >= _primeTapsWanted) return;
     _primeTaps++;
     final silence = BytesSource(_silence, mimeType: 'audio/wav');
     for (final p in [?_voicePlayer, ?_ambience, ..._voices]) {
@@ -592,6 +614,62 @@ class SoundManager implements VoiceOutput {
         if (p.state == PlayerState.playing) return; // already running
         await p.play(silence, volume: 0);
       });
+    }
+  }
+
+  /// Web only: the menu theme is asked for as the game loads, before any
+  /// tap, and browsers (iOS Safari, Chrome on Android) refuse to start
+  /// audio then. The refused play() throws, so the track is never marked
+  /// loaded. On the next tap, start it again from inside the tap. One
+  /// music player only, and nothing happens once the loop is running, so
+  /// this can never start a second copy.
+  void _unblockMusic() {
+    if (!_hasData ||
+        !_musicWanted ||
+        _musicHeld ||
+        _suspended ||
+        _feverOn ||
+        _outgoingMusic != null) {
+      return;
+    }
+    final file = _paths.containsKey(_track) ? _track : musicFile;
+    final m = _music;
+    if (m != null && _loadedTrack == file && m.state == PlayerState.playing) {
+      return; // already playing
+    }
+    if (m != null && _loadedTrack == file && m.state == PlayerState.paused) {
+      return; // paused on purpose (unsuspend brings it back)
+    }
+    final path = _source(file);
+    if (path == null) return;
+    _safely(() async {
+      _music ??= AudioPlayer()..setReleaseMode(ReleaseMode.loop);
+      final player = _music!;
+      final generation = ++_fadeGeneration;
+      // Starts silent and eases up: no sudden blast on the first tap.
+      _appliedMusicGain = 0;
+      await player.play(path, volume: 0);
+      if (_music != player) return;
+      _loadedTrack = file;
+      if (await _holdIfSilenced(player)) return;
+      await _fadeIn(player, generation);
+    });
+  }
+
+  /// Eases [player] from silence up to the music volume over ~1.2 s.
+  Future<void> _fadeIn(AudioPlayer player, int generation) async {
+    for (var step = 1; step <= menuFadeSteps; step++) {
+      await Future<void>.delayed(const Duration(milliseconds: menuFadeStepMs));
+      if (generation != _fadeGeneration ||
+          _music != player ||
+          _suspended ||
+          _musicHeld ||
+          _feverOn) {
+        return;
+      }
+      final t = step / menuFadeSteps;
+      _appliedMusicGain = _musicGain * t * t * (3 - 2 * t);
+      await player.setVolume(_appliedMusicGain);
     }
   }
 
