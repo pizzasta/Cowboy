@@ -164,7 +164,12 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
         },
         onPointerMove: (e) =>
             game.pointerMove(e.localPosition, e.localDelta, pointer: e.pointer),
-        onPointerUp: (e) => game.pointerUp(e.localPosition, pointer: e.pointer),
+        onPointerUp: (e) {
+          // Phone browsers only allow sound to start when the finger lifts
+          // (pointerdown counts for a mouse, not for touch): try again here.
+          game.sound.primeAudio();
+          game.pointerUp(e.localPosition, pointer: e.pointer);
+        },
         onPointerCancel: (e) => game.pointerCancel(pointer: e.pointer),
         child: Stack(
           children: [
@@ -224,9 +229,12 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                       return const SizedBox.shrink();
                     }
                     return TapToStart(
-                      // The playfield's Listener has already woken the
-                      // audio on this tap's pointer-down.
-                      onStart: () => setState(() => _audioGateOpen = true),
+                      // Start the sound inside this tap: on a phone, the
+                      // finger lifting is what lets a browser play audio.
+                      onStart: () {
+                        game.sound.primeAudio();
+                        setState(() => _audioGateOpen = true);
+                      },
                     );
                   },
                 ),
