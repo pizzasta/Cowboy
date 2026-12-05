@@ -211,7 +211,7 @@ enum Badge {
   ),
   certifiedKetchupShaker(
     'Certified Ketchup Shaker',
-    'Unclog a weapon by physically shaking your phone.',
+    'Unclog a weapon in under 1.5 seconds. Tap like you mean it.',
     'badge_ketchup_shaker',
   ),
   catPetter(
@@ -411,7 +411,7 @@ enum AlienAccessory {
 enum Stat {
   burgersBlasted('Burgers Blasted'),
   saladsShot('Salads Disrespected'),
-  bottlesShaken('Public Phone Shakes'),
+  bottlesShaken('Bottles Unclogged'),
   ranchWiped('Ranch Globs Wiped'),
   propsDestroyed('Property Destroyed');
 

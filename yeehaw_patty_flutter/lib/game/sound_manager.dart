@@ -138,6 +138,17 @@ class SoundManager implements VoiceOutput {
   String get track => _track;
   String? _loadedTrack;
   static const feverMusicFile = 'sfx_banjo_hallucination';
+
+  /// The loops a first night at the stand can play; on the web these are
+  /// fetched right after the menu appears, and every other loop waits.
+  @visibleForTesting
+  static const firstShiftMusic = {
+    musicFile,
+    bossMusic,
+    nightMusic,
+    feverMusicFile,
+    titleMusic,
+  };
   static const _extensions = ['wav', 'mp3', 'm4a', 'ogg', 'aac'];
 
   final Map<String, Uint8List> _generated = {};
@@ -226,12 +237,27 @@ class SoundManager implements VoiceOutput {
     } catch (_) {}
     // Preload every sound at boot so the first splat never stutters. (Not
     // the hundreds of voice lines: each loads the first time it's said.)
+    // In a browser every byte is a download before the menu appears, so
+    // there only the effects and the menu theme load up front; the other
+    // music loops of the first shift follow in the background, its own
+    // theme first. The later chapters' music loads when it first plays.
+    final now = <String>[], later = <String>[];
+    for (final e in _paths.entries) {
+      if (e.key.startsWith('vo_') || e.key.startsWith('amb_')) continue;
+      if (!kIsWeb || !_isLoop(e.key) || e.key == menuMusic) {
+        now.add(e.value);
+      } else if (firstShiftMusic.contains(e.key)) {
+        later.add(e.value);
+      }
+    }
     try {
-      await AudioCache.instance.loadAll([
-        for (final e in _paths.entries)
-          if (!e.key.startsWith('vo_') && !e.key.startsWith('amb_')) e.value,
-      ]);
+      await AudioCache.instance.loadAll(now);
     } catch (_) {}
+    if (later.isNotEmpty) {
+      final first = _paths[musicFile];
+      if (first != null && later.remove(first)) later.insert(0, first);
+      _prefetch(later);
+    }
     try {
       _voicePlayer = AudioPlayer()..setReleaseMode(ReleaseMode.stop);
     } catch (_) {}
@@ -245,6 +271,23 @@ class SoundManager implements VoiceOutput {
     } catch (_) {
       _voices.clear();
     }
+  }
+
+  /// A music loop (as opposed to a short effect).
+  static bool _isLoop(String name) =>
+      name.startsWith('bgm_') || name == feverMusicFile;
+
+  /// Web: fetch the remaining music one file at a time, after the menu is
+  /// up, so it never competes with the first load. A loop that is needed
+  /// before its turn simply loads when it starts.
+  void _prefetch(List<String> paths) {
+    Future<void>(() async {
+      for (final p in paths) {
+        try {
+          await AudioCache.instance.load(p);
+        } catch (_) {}
+      }
+    });
   }
 
   /// True only for a real recorded file (not the synthesized fallback).

@@ -8,7 +8,7 @@ Everything to paste into App Store Connect and the Google Play Console. Characte
 |---|---|---|
 | App name (both stores) | `Yeehaw Patty` | 30 |
 | iOS subtitle | `Cowgirl vs. Cheeseburger` | 30 (24 used) |
-| Google Play short description | `She asked for no pickles. Now the Drive-Thru pays. Shake, wipe, and blast.` | 80 (74 used) |
+| Google Play short description | `She asked for no pickles. Now the Drive-Thru pays. Tap, wipe, and blast.` | 80 (72 used) |
 | iOS keywords | `western,cowboy,burger,shooter,arcade,quickdraw,gunslinger,tap,reflex,food,funny,offline,cat,fries` | 100 (97 used) |
 | Category | Games ▸ Arcade (secondary on iOS: Games ▸ Casual) | |
 
@@ -16,7 +16,7 @@ The keywords are separated by commas with no spaces. They don't repeat words fro
 
 ## iOS promotional text (170, editable without a new build)
 
-> Ten waves, four endings and a Night Shift that never ends. Shake to unclog, wipe the ranch, and whatever you do, do not shoot the salad.
+> Ten waves, six endings and a Night Shift that never ends. Tap to unclog, wipe the ranch, and whatever you do, do not shoot the salad.
 
 ## Full description (both stores; under 4,000)
 
@@ -28,7 +28,7 @@ The keywords are separated by commas with no spaces. They don't repeat words fro
 > Tap a burger to blast it into lettuce, pickles and cheese. One thumb is all you need.
 >
 > WHAT YOU'RE UP AGAINST
-> • Shake to Unclog: when your weapon clogs, shake your phone like a stubborn ketchup bottle. Playing in public? Turn on No-Shake Mode.
+> • Tap to Unclog: when your weapon clogs, hammer it like a stubborn ketchup bottle. Four quick taps and you're back in the fight.
 > • Wipe the Ranch: a Dreaded Ranch Packet bursts across the screen. Scrub it off like a windshield wiper.
 > • Do NOT Shoot the Salad: one tap on a Soggy Side Salad ruins your combo and your Tuesday.
 > • Drive-Thru Bosses: the Manager's Special and friends don't go down quietly.
@@ -38,7 +38,7 @@ The keywords are separated by commas with no spaces. They don't repeat words fro
 > Earn gold in play and spend it on the Ketchup Cannon, the Mustard Repeater, or the legendary Golden Spatula. Each one plays differently. Unlock hats and outfits by pulling off ridiculous feats.
 >
 > SECRETS ON THE ROAD
-> Four endings to find. Linda from Accounting is looking for 400 gallons of missing ranch. Something in the sky has noticed. Alvie the Cat runs the register, and he has opinions.
+> Six endings to find, and more road past the stand for anyone who earns it. Linda from Accounting is looking for 400 gallons of missing ranch. Something in the sky has noticed. Alvie the Cat runs the register, and he has opinions.
 >
 > THE DEATH RECEIPT
 > Every shift ends with a freshly printed fast-food receipt roasting your performance.
@@ -47,6 +47,7 @@ The keywords are separated by commas with no spaces. They don't repeat words fro
 > • No ads. No in-app purchases. No accounts. No tracking.
 > • Plays fully offline.
 > • Separate music, sound effects and voice volumes, plus haptics, reduced motion and reduced flashing options.
+> • Casual, Classic and Outlaw difficulty.
 > • Built for one-handed portrait play.
 
 ## Release notes: version 1.0.0
@@ -65,12 +66,12 @@ The keywords are separated by commas with no spaces. They don't repeat words fro
 Screenshot order and captions:
 
 1. **SHE ASKED FOR NO PICKLES.** Burgers flying, splats everywhere.
-2. **SHAKE YOUR PHONE TO UNCLOG.**
+2. **TAP FAST TO UNCLOG.**
 3. **WIPE THE RANCH. DODGE THE SALAD.**
 4. **SURVIVE THE DRIVE-THRU BOSSES.**
 5. **EARN YOUR DEATH RECEIPT.**
 
-These are real captures of the game, taken in demo mode from the web build. To re-shoot them after art changes, run `flutter run --dart-define=YP_DEMO=action`. The other scenes are `clog`, `ranch`, `customer` and `receipt`. The `YP_DEMO` define is only for screenshots: CI fails if a store build passes it.
+These are real captures of the game (December 2026 build), taken in demo mode from the web build. To re-shoot them after art changes, build the web app with `--dart-define=YP_DEMO=url`, open `?demo=action` (and `clog`, `ranch`, `customer`, `receipt`) at 430 × 932 and 360 × 640 with 3× scaling, then frame the captures with `python3 tool/branding/compose_store_screenshots.py <captures folder>`. The `YP_DEMO` define is only for screenshots: CI fails if a store build passes it.
 
 ## App Store privacy ("App Privacy" in App Store Connect)
 
@@ -78,7 +79,7 @@ These are real captures of the game, taken in demo mode from the web build. To r
 - **Why that's accurate:**
   - Progress and settings stay in on-device storage (`UserDefaults` / `SharedPreferences`).
   - There's no networking code, no analytics, no ads and no crash-reporting SDK.
-  - The accelerometer and battery level are read on the device and never stored or sent.
+  - The battery level is read on the device and never stored or sent. The game uses no motion sensors.
 - **Privacy manifest:** `ios/Runner/PrivacyInfo.xcprivacy` declares no tracking and no collected data. Its one required-reason API is UserDefaults (CA92.1, the app's own data).
 - **Encryption:** `ITSAppUsesNonExemptEncryption = NO` is already in Info.plist, so there's no export-compliance question per upload.
 - **Privacy policy URL:** required by both stores. Host `privacy-policy.html` at any public URL. GitHub Pages works (see the README).

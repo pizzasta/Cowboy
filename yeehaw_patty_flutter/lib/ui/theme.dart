@@ -263,10 +263,15 @@ class _NeonButtonState extends State<NeonButton>
                 child: child,
               );
             },
-            child: Text(
-              widget.label,
-              textAlign: TextAlign.center,
-              style: YP.title(widget.fontSize, color: Colors.white),
+            // A long label ("RETRY CHAPTER 2") shrinks to one line rather
+            // than wrapping and doubling the button's height.
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                widget.label,
+                textAlign: TextAlign.center,
+                style: YP.title(widget.fontSize, color: Colors.white),
+              ),
             ),
           ),
         ),

@@ -245,11 +245,13 @@ class Tuning {
   static const double muzzleX = 0.36;
   static const double muzzleY = 0.86;
 
-  // Clog heat meter (shake to unclog)
+  // Clog heat meter (tap the gun to unclog)
   static const double heatCoolPerSecond = 0.20;
   static const double heatCoolDelay = 0.6;
-  static const int shakesToUnclog = 5;
-  static const int tapsToUnclog = 4; // No-Shake Mode
+  static const int tapsToUnclog = 4;
+
+  /// Unclogging this fast earns the Certified Ketchup Shaker badge.
+  static const double quickUnclogSeconds = 1.5;
 
   /// The gun can't clog before this wave: Wave 2 adds one idea, not three.
   static const int clogFromWave = 3;
@@ -262,8 +264,6 @@ class Tuning {
 
   /// ...and seconds in which a burger reaching Patty still splats harmlessly.
   static const double clogGrace = 1.0;
-  static const double shakeThreshold =
-      14; // m/s² of user acceleration: firm, not violent
 
   // Ranch on the lens
   static const double ranchSafeProgress = 0.5;

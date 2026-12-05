@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 
 import 'theme.dart';
@@ -7,7 +8,10 @@ import 'theme.dart';
 /// Shown while the wagon unloads: the game's own lettering and colours, and
 /// a few tips that change while you wait.
 class LoadingScreen extends StatefulWidget {
-  const LoadingScreen({super.key});
+  const LoadingScreen({super.key, this.progress});
+
+  /// Real progress (0..1); without it the bar just shuttles back and forth.
+  final ValueListenable<double>? progress;
 
   static const tips = [
     'Burgers are the enemy. Salads are innocent. Do not shoot the salads.',
@@ -67,11 +71,27 @@ class _LoadingScreenState extends State<LoadingScreen> {
             width: 160,
             child: ClipRRect(
               borderRadius: BorderRadius.circular(4),
-              child: const LinearProgressIndicator(
-                color: YP.gold,
-                backgroundColor: Color(0xFF3A2210),
-                minHeight: 6,
-              ),
+              child: widget.progress == null
+                  ? const LinearProgressIndicator(
+                      color: YP.gold,
+                      backgroundColor: Color(0xFF3A2210),
+                      minHeight: 6,
+                    )
+                  : ValueListenableBuilder<double>(
+                      valueListenable: widget.progress!,
+                      builder: (context, v, _) => TweenAnimationBuilder<double>(
+                        tween: Tween(end: v),
+                        duration: still
+                            ? Duration.zero
+                            : const Duration(milliseconds: 250),
+                        builder: (context, shown, _) => LinearProgressIndicator(
+                          value: shown,
+                          color: YP.gold,
+                          backgroundColor: const Color(0xFF3A2210),
+                          minHeight: 6,
+                        ),
+                      ),
+                    ),
             ),
           ),
           const SizedBox(height: 14),

@@ -10,7 +10,7 @@
 These are real screenshots of this code running, captured from the web build.
 
 - **Flutter 3.50 + Flame 1.38**, in Dart.
-- **Packages:** `sensors_plus` for shaking, `shared_preferences` for saves, `audioplayers` for sound, `share_plus` for the Death Receipt share sheet, `battery_plus` for the Low Battery Outlaw buff, and more.
+- **Packages:** `shared_preferences` for saves, `audioplayers` for sound, `share_plus` for the Death Receipt share sheet, `battery_plus` for the Low Battery Outlaw buff, and more.
 - **Fully offline:** no servers, no ads, no tracking.
 - **Portrait only**, for one-handed thumb play.
 

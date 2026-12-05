@@ -91,15 +91,15 @@ class _TwistEndingOverlayState extends State<TwistEndingOverlay>
     for (final a
         in _corporate
             ? const [
-                'assets/images/ending_linda_desk.jpg',
-                'assets/images/liftoff_sky.jpg',
-                'assets/images/liftoff_tower.png',
+                'assets/images/ending_linda_desk.webp',
+                'assets/images/liftoff_sky.webp',
+                'assets/images/liftoff_tower.webp',
               ]
             : const [
-                'assets/images/story_containment.jpg',
-                'assets/images/postcredits_0.jpg',
-                'assets/images/postcredits_1.jpg',
-                'assets/images/postcredits_2.jpg',
+                'assets/images/story_containment.webp',
+                'assets/images/postcredits_0.webp',
+                'assets/images/postcredits_1.webp',
+                'assets/images/postcredits_2.webp',
               ]) {
       precacheImage(AssetImage(a), context);
     }
@@ -285,9 +285,9 @@ class _TwistEndingOverlayState extends State<TwistEndingOverlay>
     _Shot.card || _Shot.black => const SizedBox.shrink(),
     _Shot.desk => _Desk(pan: _pan),
     _Shot.liftoff => _Liftoff(launch: _launch, calm: _calm),
-    _Shot.containment => _cover('assets/images/story_containment.jpg'),
+    _Shot.containment => _cover('assets/images/story_containment.webp'),
     _Shot.credits => _Credits(roll: _roll),
-    _Shot.postCredits => _cover('assets/images/postcredits_$_postFrame.jpg'),
+    _Shot.postCredits => _cover('assets/images/postcredits_$_postFrame.webp'),
     _Shot.end =>
       _corporate ? const SizedBox.shrink() : _Credits(roll: _roll, dim: true),
   };
@@ -506,7 +506,7 @@ class _Desk extends StatelessWidget {
                   ),
                 ),
                 child: Image.asset(
-                  'assets/images/ending_linda_desk.jpg',
+                  'assets/images/ending_linda_desk.webp',
                   width: width,
                   height: height,
                   fit: BoxFit.cover,
@@ -607,7 +607,7 @@ class _Liftoff extends StatelessWidget {
               children: [
                 Positioned.fill(
                   child: Image.asset(
-                    'assets/images/liftoff_sky.jpg',
+                    'assets/images/liftoff_sky.webp',
                     fit: BoxFit.cover,
                   ),
                 ),
@@ -620,7 +620,7 @@ class _Liftoff extends StatelessWidget {
                   child: Opacity(
                     opacity: hover.clamp(0, 1).toDouble(),
                     child: Image.asset(
-                      'assets/images/liftoff_flame.png',
+                      'assets/images/liftoff_flame.webp',
                       fit: BoxFit.fill,
                     ),
                   ),
@@ -630,7 +630,7 @@ class _Liftoff extends StatelessWidget {
                   top: towerTop,
                   width: towerW,
                   height: towerH,
-                  child: Image.asset('assets/images/liftoff_tower.png'),
+                  child: Image.asset('assets/images/liftoff_tower.webp'),
                 ),
                 Positioned(
                   left: x,
@@ -639,7 +639,7 @@ class _Liftoff extends StatelessWidget {
                   child: Opacity(
                     opacity: opacity,
                     child: Image.asset(
-                      'assets/images/$frame.png',
+                      'assets/images/$frame.webp',
                       height: alienH,
                       gaplessPlayback: true,
                     ),

@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../build_info.dart';
 import '../game/game_data.dart' show Difficulty;
-import '../game/tuning.dart';
 import '../game/voice_bank.dart';
 import '../game/yeehaw_game.dart';
 import 'theme.dart';
@@ -61,13 +60,6 @@ class SettingsOverlay extends StatelessWidget {
                       data.haptics = v;
                       game.haptics.tap();
                     },
-                  ),
-                  _toggle(
-                    'No-Shake Mode',
-                    'For Playing in Public. Tap the gun ${Tuning.tapsToUnclog} times to unclog instead of shaking.',
-                    Icons.accessibility_new,
-                    data.noShakeMode,
-                    (v) => data.noShakeMode = v,
                   ),
                   _slider(
                     'Screen Shake',

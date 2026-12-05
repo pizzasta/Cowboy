@@ -12,7 +12,7 @@ Everything below already works in the game today. Where art is missing, the game
 
 **Done (installed):**
 - Golden Spatula;
-- the ice cream machine, UNPLUG switch and thrown ice cream;
+- the ice cream machine, UNPLUG switch and thrown ice cream (retired from play; kept for the `machine` QA scene);
 - ranch on the lens and the drive-thru speaker;
 - the Ketchup Shaker and Cat Petter badges.
 

@@ -145,7 +145,8 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
             Positioned.fill(
               child: GameWidget<YeehawGame>(
                 game: game,
-                loadingBuilder: (_) => const LoadingScreen(),
+                loadingBuilder: (_) =>
+                    LoadingScreen(progress: game.loadProgress),
                 overlayBuilderMap: {
                   YeehawGame.ovIntro: (_, g) => IntroOverlay(game: g),
                   YeehawGame.ovTitle: (_, g) =>

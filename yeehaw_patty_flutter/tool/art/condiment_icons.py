@@ -17,7 +17,7 @@ IMG = Path(__file__).resolve().parents[2] / 'assets' / 'images'
 
 
 def recolor(src, dst, hue_lo, hue_hi, new_hue, sat_min=0.45):
-    im = Image.open(IMG / f'{src}.png').convert('RGBA')
+    im = Image.open(IMG / f'{src}.webp').convert('RGBA')
     alpha = np.asarray(im)[..., 3]
     hsv = np.asarray(im.convert('RGB').convert('HSV')).astype(np.float32)
     h, s = hsv[..., 0] * 360 / 255, hsv[..., 1] / 255

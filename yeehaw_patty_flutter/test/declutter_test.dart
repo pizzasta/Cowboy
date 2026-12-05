@@ -52,7 +52,7 @@ void main() {
     ) async {
       await tester.runAsync(() async {
         final src = await _load('tool/art/src/backdrops/$name.jpg');
-        final game = await _load('assets/images/$name.jpg');
+        final game = await _load('assets/images/$name.webp');
         expect(game.width, src.width);
         expect(game.height, src.height);
         const play = Rect.fromLTRB(0.3, 0.5, 0.7, 0.8);
