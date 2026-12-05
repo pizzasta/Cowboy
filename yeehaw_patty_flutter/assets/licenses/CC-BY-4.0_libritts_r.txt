@@ -1,0 +1,12 @@
+Character voices were synthesized with Piper using the LibriTTS-R voice
+model (en_US-libritts_r-medium).
+
+LibriTTS-R: Y. Koizumi, H. Zen, S. Karita, Y. Ding, K. Yatabe, N. Morioka,
+M. Bacchiani, Y. Zhang, W. Han and A. Bapna, "LibriTTS-R: A Restored
+Multi-Speaker Text-to-Speech Corpus", Interspeech 2023.
+https://www.openslr.org/141/
+
+Licensed under the Creative Commons Attribution 4.0 International License
+(CC BY 4.0): https://creativecommons.org/licenses/by/4.0/
+The recordings were changed: synthesized into new speech, pitched and
+processed for the game.

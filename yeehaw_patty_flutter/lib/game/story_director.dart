@@ -140,7 +140,8 @@ class StoryDirector {
     StoryStage.buildup => 0.7,
     StoryStage.approach => 0.4,
     StoryStage.payoff => 0.25,
-    StoryStage.resolve => 0.6,
+    // Back up to speed fast: after the UFO, Wave 1's close felt idle.
+    StoryStage.resolve => 0.9,
   };
 
   /// The stretch where the player is meant to be watching: whatever

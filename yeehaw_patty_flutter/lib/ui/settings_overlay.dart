@@ -139,7 +139,18 @@ class SettingsOverlay extends StatelessWidget {
                     textAlign: TextAlign.center,
                     style: YP.body(11, color: const Color(0xB3FFF1CF)),
                   ),
-                  const SizedBox(height: 6),
+                  Center(
+                    child: TextButton(
+                      onPressed: () => showLicensePage(
+                        context: context,
+                        applicationName: 'Yeehaw Patty',
+                      ),
+                      child: Text(
+                        'Credits & Licenses',
+                        style: YP.body(12, color: YP.gold),
+                      ),
+                    ),
+                  ),
                   // Which build this is (playtesters quote it in reports).
                   Text(
                     BuildInfo.label,

@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:flame/game.dart';
+import 'package:flutter/foundation.dart'
+    show LicenseEntryWithLineBreaks, LicenseRegistry, kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -26,13 +28,32 @@ import 'ui/twist_ending_overlay.dart';
 import 'ui/victory_ending_overlay.dart';
 import 'ui/weapon_shop_overlay.dart';
 import 'ui/loading_screen.dart';
+import 'ui/tap_to_start.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+  _registerLicenses();
   final data = await GameData.load();
   runApp(YeehawPattyApp(data: data));
+}
+
+/// Licenses for what ships in the app but isn't a Dart package (fonts,
+/// the voice model), so Settings → Licenses lists them beside the packages.
+void _registerLicenses() {
+  const files = {
+    'Rye (font)': 'OFL_rye.txt',
+    'Courier Prime (font)': 'OFL_courierprime.txt',
+    'Special Elite (font)': 'APACHE_specialelite.txt',
+    'LibriTTS-R (voice model)': 'CC-BY-4.0_libritts_r.txt',
+  };
+  LicenseRegistry.addLicense(() async* {
+    for (final e in files.entries) {
+      final text = await rootBundle.loadString('assets/licenses/${e.value}');
+      yield LicenseEntryWithLineBreaks([e.key], text);
+    }
+  });
 }
 
 class YeehawPattyApp extends StatelessWidget {
@@ -64,6 +85,11 @@ class GameScreen extends StatefulWidget {
 
 class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
   late final YeehawGame game = YeehawGame(data: widget.data);
+
+  /// Web only: browsers won't play sound until the player taps, so the
+  /// menu theme would wait for a tap, and if that tap is PLAY it never
+  /// plays at all. One tap on a start card opens the audio first.
+  bool _audioGateOpen = !kIsWeb;
 
   @override
   void initState() {
@@ -148,7 +174,11 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
                 loadingBuilder: (_) =>
                     LoadingScreen(progress: game.loadProgress),
                 overlayBuilderMap: {
-                  YeehawGame.ovIntro: (_, g) => IntroOverlay(game: g),
+                  // Web: the intro waits for the start card, or it would
+                  // play out (and count as seen) behind it, silently.
+                  YeehawGame.ovIntro: (_, g) => _audioGateOpen
+                      ? IntroOverlay(game: g)
+                      : const SizedBox.shrink(),
                   YeehawGame.ovTitle: (_, g) =>
                       _MenuEntrance(child: TitleOverlay(game: g)),
                   YeehawGame.ovPause: (_, g) =>
@@ -185,6 +215,22 @@ class _GameScreenState extends State<GameScreen> with WidgetsBindingObserver {
               reducedFlashing: () => game.data.reducedFlashing,
               onBottom: (y) => game.intercomBottom = y,
             ),
+            if (!_audioGateOpen)
+              Positioned.fill(
+                child: ValueListenableBuilder<double>(
+                  valueListenable: game.loadProgress,
+                  builder: (context, progress, _) {
+                    if (progress < 1 || game.demoRunning) {
+                      return const SizedBox.shrink();
+                    }
+                    return TapToStart(
+                      // The playfield's Listener has already woken the
+                      // audio on this tap's pointer-down.
+                      onStart: () => setState(() => _audioGateOpen = true),
+                    );
+                  },
+                ),
+              ),
           ],
         ),
       ),

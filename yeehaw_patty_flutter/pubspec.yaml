@@ -63,6 +63,7 @@ flutter:
   assets:
     - assets/images/
     - assets/audio/
+    - assets/licenses/
 
   fonts:
     - family: Rye

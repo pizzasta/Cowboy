@@ -113,9 +113,6 @@ const Map<String, List<String>> voiceLines = {
   ],
   'alvie|from a pump that closed in 1987.': ['vo_alvie_from_a_pump_that_6d76'],
   'alvie|full circle. like a bun.': ['vo_alvie_full_circle_like_a_8d9e'],
-  'alvie|funny story. i worked for corporate all along.': [
-    'vo_alvie_funny_story_i_worked_9753',
-  ],
   'alvie|gravity\'s off. aim where they\'re going.': [
     'vo_alvie_gravitys_off_aim_where_cbcb',
   ],
@@ -125,6 +122,9 @@ const Map<String, List<String>> voiceLines = {
   ],
   'alvie|he is classified now.': ['vo_alvie_he_is_classified_now_7a63'],
   'alvie|her again. i am concerned.': ['vo_alvie_her_again_i_am_c969'],
+  'alvie|her badge says accounting. her parking spot says ceo.': [
+    'vo_alvie_her_badge_says_accounting_d0c7',
+  ],
   'alvie|here comes management.': ['vo_alvie_boss', 'vo_alvie_boss_late'],
   'alvie|here. don\'t tell corporate.': [
     'vo_alvie_here_dont_tell_corporate_cb67',
@@ -196,9 +196,6 @@ const Map<String, List<String>> voiceLines = {
   'alvie|i\'m the store manager now. nobody stopped me.': [
     'vo_alvie_im_the_store_manager_6fba',
   ],
-  'alvie|i\'ve reviewed my compensation. we need to talk.': [
-    'vo_alvie_ive_reviewed_my_compensation_89e3',
-  ],
   'alvie|i\'ve seen better accommodations behind a dumpster.': [
     'vo_alvie_ive_seen_better_accommodations_c691',
   ],
@@ -244,6 +241,9 @@ const Map<String, List<String>> voiceLines = {
     'vo_alvie_no_refunds_i_checked_5dfe_late',
   ],
   'alvie|no.': ['vo_alvie_no_5ad0'],
+  'alvie|nobody is that good at accounting.': [
+    'vo_alvie_nobody_is_that_good_80a0',
+  ],
   'alvie|nope. not today.': [
     'vo_alvie_nope_not_today_39b6',
     'vo_alvie_nope_not_today_39b6_late',
@@ -670,6 +670,9 @@ const Map<String, List<String>> voiceLines = {
   'patty|linda? is that a pool party?': ['vo_patty_linda_is_that_a_c04a'],
   'patty|lots of people start with l.': ['vo_patty_lots_of_people_start_19b8'],
   'patty|maybe she just needs a hug.': ['vo_patty_maybe_she_just_needs_d39d'],
+  'patty|maybe she\'s just really good at accounting?': [
+    'vo_patty_maybe_shes_just_really_dd9b',
+  ],
   'patty|maybe the pump takes coupons.': ['vo_patty_maybe_the_pump_takes_46e2'],
   'patty|my hat is floating away!': ['vo_patty_my_hat_is_floating_e80f'],
   'patty|nobody could find you.': ['vo_patty_nobody_could_find_you_ec46'],
@@ -715,7 +718,6 @@ const Map<String, List<String>> voiceLines = {
   'patty|why is everything glowing?': [
     'vo_patty_why_is_everything_glowing_7493',
   ],
-  'patty|you what?': ['vo_patty_you_what_ec61'],
   'patty|you\'ve got to be kidding me.': ['vo_patty_youve_got_to_be_f11b'],
 };
 
@@ -789,12 +791,12 @@ const Map<String, int> voiceClipMs = {
   'vo_alvie_found_this_under_the_338c_late': 1750,
   'vo_alvie_from_a_pump_that_6d76': 2873,
   'vo_alvie_full_circle_like_a_8d9e': 1646,
-  'vo_alvie_funny_story_i_worked_9753': 2873,
   'vo_alvie_gravitys_off_aim_where_cbcb': 2064,
   'vo_alvie_hats_are_free_dignity_441c': 1829,
   'vo_alvie_hats_are_free_dignity_441c_late': 2090,
   'vo_alvie_he_is_classified_now_7a63': 1724,
   'vo_alvie_her_again_i_am_c969': 1829,
+  'vo_alvie_her_badge_says_accounting_d0c7': 3474,
   'vo_alvie_here_dont_tell_corporate_cb67': 1698,
   'vo_alvie_here_dont_tell_corporate_cb67_late': 1881,
   'vo_alvie_hr_will_want_a_0247': 3082,
@@ -831,7 +833,6 @@ const Map<String, int> voiceClipMs = {
   'vo_alvie_is_this_a_rave_03f9': 2482,
   'vo_alvie_it_has_never_been_7b0f': 1306,
   'vo_alvie_it_is_literally_a_6925': 2508,
-  'vo_alvie_ive_reviewed_my_compensation_89e3': 2769,
   'vo_alvie_ive_seen_better_accommodations_c691': 2795,
   'vo_alvie_ive_seen_you_buy_a2d0': 1672,
   'vo_alvie_ive_seen_you_buy_a2d0_late': 1646,
@@ -854,6 +855,7 @@ const Map<String, int> voiceClipMs = {
   'vo_alvie_no_5ad0': 575,
   'vo_alvie_no_refunds_i_checked_5dfe': 1933,
   'vo_alvie_no_refunds_i_checked_5dfe_late': 2011,
+  'vo_alvie_nobody_is_that_good_80a0': 1776,
   'vo_alvie_nope_not_today_39b6': 1384,
   'vo_alvie_nope_not_today_39b6_late': 1332,
   'vo_alvie_not_one_hat_i_56ca': 2011,
@@ -1095,6 +1097,7 @@ const Map<String, int> voiceClipMs = {
   'vo_patty_linda_youre_a_ten_bd23': 1176,
   'vo_patty_lots_of_people_start_19b8': 1620,
   'vo_patty_maybe_she_just_needs_d39d': 1489,
+  'vo_patty_maybe_shes_just_really_dd9b': 1985,
   'vo_patty_maybe_the_pump_takes_46e2': 1724,
   'vo_patty_my_hat_is_floating_e80f': 2011,
   'vo_patty_nobody_could_find_you_ec46': 1254,
@@ -1122,7 +1125,6 @@ const Map<String, int> voiceClipMs = {
   'vo_patty_why_are_we_at_0247': 2534,
   'vo_patty_why_is_everything_glowing_7493': 1358,
   'vo_patty_yeehaw': 758,
-  'vo_patty_you_what_ec61': 810,
   'vo_patty_youve_got_to_be_f11b': 1280,
 };
 

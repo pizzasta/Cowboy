@@ -1550,6 +1550,9 @@ class YeehawGame extends FlameGame {
   String _demoScene = const String.fromEnvironment('YP_DEMO');
   bool _demoFirstShift = false;
 
+  /// A demo or QA scene is running (store captures skip the web tap gate).
+  bool get demoRunning => _demoScene.isNotEmpty && _demoScene != 'url';
+
   /// Run one gets exactly one salad, delivered on purpose.
   bool _firstSaladSent = false;
 
@@ -1963,13 +1966,13 @@ class YeehawGame extends FlameGame {
           text: line,
           style: const TextStyle(
             fontFamily: 'Rye',
-            fontSize: 11,
+            fontSize: Tuning.bubbleFontSize - 1.5, // Rye runs wide
             color: Color(0xFF2B1A0E),
           ),
         ),
         textAlign: TextAlign.center,
         textDirection: TextDirection.ltr,
-      )..layout(maxWidth: 150);
+      )..layout(maxWidth: Tuning.bubbleMaxWidth);
     }
     final tp = _lindaBubble!;
     final a = linda.lineT.clamp(0.0, 0.25) / 0.25;
@@ -2886,7 +2889,8 @@ class YeehawGame extends FlameGame {
     3: "Fine. You want fresh beef? Meet the Manager's Special.",
     4: 'Deploy the ranch packets. Blind her.',
     5: 'EXCUSE ME, I HAVE SOCCER PRACTICE IN TEN MINUTES!',
-    6: 'Warning: Kitchen morale critical. Soft-serve containment breached.',
+    // Plants the pickle mystery a first shift never sees paid off (Chapter 8).
+    6: 'Kitchen, lock the pickle room. She is NOT getting in there.',
     7: 'Corporate is watching. Do not let her get a refund.',
     8: 'Alvie has betrayed us. Repeat: the cat is helping her.',
     9: 'I CALLED CORPORATE AND THEY PUT ME ON HOLD!',
@@ -4498,7 +4502,7 @@ class YeehawGame extends FlameGame {
   // 7% a wave, and Waves 5-9 were walls): docs/DIFFICULTY.md.
   static const _waveIntervals = [
     1.65,
-    1.6,
+    1.57, // playtest: Wave 2 felt too easy at 1.6
     1.55,
     1.5,
     1.46,
@@ -5843,7 +5847,10 @@ class YeehawGame extends FlameGame {
         }
         return;
       }
-      if (wave >= 3 && _rng.nextDouble() < 0.2) {
+      // Double Bacons (two hits) from Wave 2, once the salad lesson is
+      // done: plain burgers alone made Wave 2 feel like Wave 1 again.
+      final bacon = wave >= 3 ? 0.2 : (wave == 2 && _firstSaladSent ? 0.12 : 0);
+      if (bacon > 0 && _rng.nextDouble() < bacon) {
         return _spawn(TargetKind.doubleBacon);
       }
       return _spawn(TargetKind.classic);
@@ -8685,18 +8692,18 @@ class YeehawGame extends FlameGame {
   void _alvieLine(String line) {
     _takeTheFloor();
     alvieSays.value = line;
-    _alvieLineT = Tuning.alvieLineDuration;
+    _alvieLineT = Tuning.lineSeconds(line);
     _alvieBubble = TextPainter(
       text: TextSpan(
         text: line,
         style: const TextStyle(
           fontFamily: 'SpecialElite',
-          fontSize: 12,
+          fontSize: Tuning.bubbleFontSize,
           color: Color(0xFF2B1A0E),
         ),
       ),
       textDirection: TextDirection.ltr,
-    )..layout(maxWidth: 150);
+    )..layout(maxWidth: Tuning.bubbleMaxWidth);
   }
 
   /// Alvie says something, if he isn't on cooldown and has a fresh line.
@@ -8743,18 +8750,18 @@ class YeehawGame extends FlameGame {
     if (line == null) return;
     _alvieReact(moment);
     alvieSays.value = line; // voiced in _updateVoices
-    _alvieLineT = Tuning.alvieLineDuration;
+    _alvieLineT = Tuning.lineSeconds(line);
     _alvieBubble = TextPainter(
       text: TextSpan(
         text: line,
         style: const TextStyle(
           fontFamily: 'SpecialElite',
-          fontSize: 12,
+          fontSize: Tuning.bubbleFontSize,
           color: Color(0xFF2B1A0E),
         ),
       ),
       textDirection: TextDirection.ltr,
-    )..layout(maxWidth: 150);
+    )..layout(maxWidth: Tuning.bubbleMaxWidth);
   }
 
   /// His face as he says it: the flat, half-lidded look for your mistakes;
@@ -8803,18 +8810,18 @@ class YeehawGame extends FlameGame {
   void alvieSayLine(String line) {
     _takeTheFloor();
     alvieSays.value = line;
-    _alvieLineT = Tuning.alvieLineDuration;
+    _alvieLineT = Tuning.lineSeconds(line);
     _alvieBubble = TextPainter(
       text: TextSpan(
         text: line,
         style: const TextStyle(
           fontFamily: 'SpecialElite',
-          fontSize: 12,
+          fontSize: Tuning.bubbleFontSize,
           color: Color(0xFF2B1A0E),
         ),
       ),
       textDirection: TextDirection.ltr,
-    )..layout(maxWidth: 150);
+    )..layout(maxWidth: Tuning.bubbleMaxWidth);
   }
 
   // ------------------------------------------------------------------
@@ -8978,9 +8985,13 @@ class YeehawGame extends FlameGame {
       ],
       // Chapter 9: Corporate Wants a Word (Corporate Headquarters).
       23 => [
-        l(Speaker.alvie, 'Funny story. I worked for Corporate all along.'),
-        l(Speaker.patty, 'You WHAT?'),
-        l(Speaker.alvie, "I've reviewed my compensation. We need to talk."),
+        // Points at Linda without saying it: her reveal is Wave 25's.
+        l(
+          Speaker.alvie,
+          'Her badge says Accounting. Her parking spot says CEO.',
+        ),
+        l(Speaker.patty, "Maybe she's just really good at accounting?"),
+        l(Speaker.alvie, 'Nobody is that good at accounting.'),
       ],
       24 => [
         l(Speaker.linda, 'I BROUGHT THE EVIDENCE.'),
@@ -9758,7 +9769,7 @@ class YeehawGame extends FlameGame {
         text: text,
         style: const TextStyle(
           fontFamily: 'SpecialElite',
-          fontSize: 12,
+          fontSize: Tuning.bubbleFontSize,
           color: Color(0xFF2B1A0E),
         ),
       ),

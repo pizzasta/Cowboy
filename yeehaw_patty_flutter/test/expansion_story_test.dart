@@ -64,7 +64,7 @@ void main() {
     Location.grocery: 'Attention shoppers. Management has given up.',
     Location.area57: 'Of course Linda has government clearance.',
     Location.factory: 'This explains the employee turnover.',
-    Location.corporate: "I've reviewed my compensation. We need to talk.",
+    Location.corporate: 'Nobody is that good at accounting.',
   };
 
   for (final c in Chapter.values.where((c) => c.isExpansion)) {

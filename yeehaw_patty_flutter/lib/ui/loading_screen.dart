@@ -13,6 +13,12 @@ class LoadingScreen extends StatefulWidget {
   /// Real progress (0..1); without it the bar just shuttles back and forth.
   final ValueListenable<double>? progress;
 
+  /// Shown on every launch, and on the first-launch intro.
+  static const photosensitivityWarning =
+      'PHOTOSENSITIVITY WARNING: this game has flashing lights and bright '
+      'effects. Stop playing if you feel unwell. Settings has Reduced '
+      'Flashing and Reduced Motion.';
+
   static const tips = [
     'Burgers are the enemy. Salads are innocent. Do not shoot the salads.',
     'Clogged? Tap the gun until the ketchup flows again.',
@@ -110,6 +116,12 @@ class _LoadingScreenState extends State<LoadingScreen> {
                 style: YP.body(13, color: const Color(0xCCFFF1CF)),
               ),
             ),
+          ),
+          const SizedBox(height: 18),
+          Text(
+            LoadingScreen.photosensitivityWarning,
+            textAlign: TextAlign.center,
+            style: YP.body(11, color: const Color(0xB3FFF1CF)),
           ),
         ],
       ),
