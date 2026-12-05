@@ -3,6 +3,8 @@
 // boss, and text that never hides a target. Balance numbers come from the
 // realistic-player bot (docs/DIFFICULTY.md); these tests pin the rules.
 
+import 'dart:math' as math;
+
 import 'package:flame/game.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show SizedBox;
@@ -90,7 +92,13 @@ void main() {
         g.lives = 3;
         g.update(1 / 30);
         for (final x in g.targets) {
-          if (x.kind == TargetKind.classic && !x.dead) widths[d] = x.baseWidth;
+          // The After-Hours glow burger is drawn 10% bigger on purpose
+          // (its glow is part of the sprite): compare plain ones only.
+          if (x.kind == TargetKind.classic &&
+              !x.dead &&
+              x.asset == 'burger_classic') {
+            widths[d] = x.baseWidth;
+          }
         }
       }
     }
@@ -168,8 +176,10 @@ void main() {
     var overlaps = 0, frames = 0, overCap = 0;
     final seen = <String>{};
     // At least three runs; more (up to eight) until both kinds of event
-    // have shown up. A hazard comes about once a run, so three runs alone
-    // see none a few percent of the time.
+    // have shown up. With the ice cream machine retired, a hazard is mostly
+    // a clog, and the bot rarely fires hard enough for one: each wave it
+    // keeps the gun hot (a trigger-happy player) until it has had one,
+    // and the game still decides whether a clog may land now.
     for (
       var run = 0;
       run < 3 || (run < 8 && !seen.containsAll(['hazard', 'special']));
@@ -177,8 +187,13 @@ void main() {
     ) {
       g.startRun();
       g.debugStartAtWave(4);
+      var cloggedWave = 0;
       for (var t = 0.0; t < 400 && g.wave <= 10; t += 1 / 30) {
         g.lives = 3; // keep going: this is about the late waves
+        if (g.debugEventsActive.contains('hazard')) cloggedWave = g.wave;
+        if (cloggedWave != g.wave && g.waveClock > 8) {
+          g.heat = math.max(g.heat, 0.99);
+        }
         if (g.state == GameState.gamble) g.answerSupersize(false);
         g.update(1 / 30);
         final now = g.debugEventsActive;

@@ -11,7 +11,7 @@ class LoadingScreen extends StatefulWidget {
 
   static const tips = [
     'Burgers are the enemy. Salads are innocent. Do not shoot the salads.',
-    'Clogged? Shake the phone. Or tap the gun, if you play in public.',
+    'Clogged? Tap the gun until the ketchup flows again.',
     'Alvie is on break. Alvie is always on break.',
     'Pet the cat between waves. He pretends not to like it.',
     'Linda from Corporate is just observing. Moo.',

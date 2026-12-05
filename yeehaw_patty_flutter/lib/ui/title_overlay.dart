@@ -24,7 +24,7 @@ class TitleOverlay extends StatefulWidget {
 
   static const tips = [
     'Pro Tip: Salads are a trap. Just like in real life.',
-    'If your Ketchup Cannon clogs, shake your phone. Do not throw it at the wall.',
+    'If your Ketchup Cannon clogs, tap it. Do not throw it at the wall.',
     'Alvie the Cat is legally the manager of this Drive-Thru.',
     'The Triple-Decker Boss fears only one thing: rapid thumb tapping.',
     'No actual cheeseburgers were harmed. They had it coming.',
