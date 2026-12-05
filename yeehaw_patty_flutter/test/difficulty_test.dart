@@ -92,7 +92,13 @@ void main() {
         g.lives = 3;
         g.update(1 / 30);
         for (final x in g.targets) {
-          if (x.kind == TargetKind.classic && !x.dead) widths[d] = x.baseWidth;
+          // The After-Hours glow burger is drawn 10% bigger on purpose
+          // (its glow is part of the sprite): compare plain ones only.
+          if (x.kind == TargetKind.classic &&
+              !x.dead &&
+              x.asset == 'burger_classic') {
+            widths[d] = x.baseWidth;
+          }
         }
       }
     }
