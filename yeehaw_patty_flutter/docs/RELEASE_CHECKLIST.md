@@ -49,7 +49,7 @@ Google Play goes first; the App Store follows once Android is stable.
 
 ## Both stores
 
-- [ ] **Host the privacy policy.** Put `store/privacy-policy.html` at a public URL, for example GitHub Pages: Settings → Pages → Source "GitHub Actions".
+- [x] **Host the privacy policy.** Live at `https://yeehaw-patty-playtest.vercel.app/privacy-policy.html` (with terms and an accessibility contact at `/legal.html`). Move it to your own domain whenever you like.
 - [ ] **Support email** (both stores) and a **support URL** (Apple).
 - [ ] **Branch protection.** Under Settings → Branches → `main`, require the *Keep web-playtest out of main* and *Stability and web checks* checks.
 

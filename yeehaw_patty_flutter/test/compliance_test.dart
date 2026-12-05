@@ -47,4 +47,22 @@ void main() {
     await tester.tap(find.text('TAP TO SADDLE UP'));
     expect(started, 1);
   });
+
+  test(
+    'the hosted privacy policy matches the store copy and has a contact',
+    () {
+      final store = File('store/privacy-policy.html').readAsStringSync();
+      expect(File('web/privacy-policy.html').readAsStringSync(), store);
+      expect(store, contains('mailto:'));
+      expect(store.toLowerCase(), isNot(contains('accelerometer')));
+    },
+  );
+
+  test('the Google Play icon is 512 x 512', () {
+    final b = File('store/app_icon_512.png').readAsBytesSync();
+    int be(int o) =>
+        (b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3];
+    expect([be(16), be(20)], [512, 512]);
+    expect(b.length, lessThan(1024 * 1024));
+  });
 }
