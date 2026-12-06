@@ -255,11 +255,11 @@ void main() {
       expect(g.aliensKnown, isTrue, reason: 'and the story carries on');
     });
 
-    testWidgets('after the story, the abduction is a rare Wave 1 encore', (
+    testWidgets('after the story, the abduction comes back every Wave 1', (
       tester,
     ) async {
       var encores = 0;
-      const shifts = 60;
+      const shifts = 12;
       for (var i = 0; i < shifts; i++) {
         final g = await game(tester, runs: 5);
         expect(g.aliensKnown, isTrue);
@@ -269,9 +269,8 @@ void main() {
           encores++;
         }
       }
-      // About one shift in six: rare, but it does come back.
-      expect(encores, greaterThan(0));
-      expect(encores, lessThan(shifts ~/ 2));
+      // Every shift's first level has the UFO.
+      expect(encores, shifts);
     });
 
     testWidgets('the gas station scene plays behind the fight, and nobody '

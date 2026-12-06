@@ -283,7 +283,7 @@ void main() {
     }
   }
 
-  testWidgets('afterwards: no walk-on story unless the rare encore rolls', (
+  testWidgets('afterwards: every shift retells the walk-on, told differently', (
     tester,
   ) async {
     final g = await newPlayer(tester, Difficulty.classic, 'human');
@@ -304,6 +304,6 @@ void main() {
         );
       }
     }
-    expect(stories, lessThan(18), reason: 'rare (about one in six)');
+    expect(stories, 40, reason: 'the UFO comes to every first level');
   });
 }
