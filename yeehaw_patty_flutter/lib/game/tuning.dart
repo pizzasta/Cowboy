@@ -100,6 +100,9 @@ class Tuning {
   /// the voice that's playing (she always gets her line in).
   static const double lindaLinePatience = 2.5;
 
+  /// Her line counts as said once it has been up this long.
+  static const double lindaLineSeen = 1.0;
+
   /// Seconds the aliens are on their feet before the line picks back up.
   static const double storyWindAfter = 0.4;
 

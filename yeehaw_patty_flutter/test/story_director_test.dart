@@ -366,6 +366,35 @@ void main() {
     }
   }
 
+  testWidgets('if her line is cut off the moment it appears, she says it '
+      'again before the saucer', (tester) async {
+    final g = await newPlayer(tester, Difficulty.classic, 'human');
+    g.startRun();
+    final w = g.debugWander!;
+    final line = w.plan.line!;
+    var shown = 0, wiped = false;
+    var beforeUfo = 0;
+    for (var t = 0.0; t < 120 && g.wave == 1 && !g.lindaShow; t += 1 / 30) {
+      final had = g.linda.line == line;
+      g.update(1 / 30);
+      if (!had && g.linda.line == line) {
+        shown++;
+        if (!g.lindaShow) beforeUfo++;
+        if (!wiped) {
+          // Somebody's scene line takes the floor right away.
+          wiped = true;
+          g.linda
+            ..line = null
+            ..lineT = 0;
+        }
+      }
+    }
+    expect(wiped, isTrue);
+    expect(shown, greaterThanOrEqualTo(2), reason: 'she tried again');
+    expect(beforeUfo, greaterThanOrEqualTo(2), reason: 'before the saucer');
+    expect(g.lindaShow, isTrue, reason: 'and the saucer still came');
+  });
+
   testWidgets('afterwards: every shift retells the walk-on, told differently', (
     tester,
   ) async {
