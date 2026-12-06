@@ -103,12 +103,12 @@ void main() {
     expect(seen, isTrue);
   });
 
-  testWidgets('afterwards: rare encores in Wave 1, and the alien scenes '
-      'follow in the same shift', (tester) async {
+  testWidgets('afterwards: the UFO comes back in every Wave 1, and the alien '
+      'scenes follow in the same shift', (tester) async {
     final g = await newPlayer(tester, Difficulty.casual);
     var encores = 0;
     final scenes = <AlienSceneKind>{};
-    for (var run = 0; run < 61; run++) {
+    for (var run = 0; run < 7; run++) {
       g.startRun();
       var ufo = false;
       final last = run == 0 ? 9 : 1; // encores only ever come in Wave 1
@@ -128,8 +128,7 @@ void main() {
         encores++;
       }
     }
-    expect(encores, greaterThan(0), reason: 'it does come back');
-    expect(encores, lessThan(30), reason: 'but rarely (about one in six)');
+    expect(encores, 6, reason: 'every shift after the first, too');
   });
 
   testWidgets('a tutorial burger that reaches Patty starts over without '
