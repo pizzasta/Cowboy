@@ -45,13 +45,14 @@ void main() {
       await g.art.load(g.images, manifest.listAssets());
     });
     g.onGameResize(Vector2(390, 844));
-    // Once the UFO story has been seen, Wave 1 opens with the corner cameo
-    // (bar the rare encore, which tells the story again: skip those here).
-    if (storyTold) g.data.save.discover(YeehawGame.aliensEntry);
-    g.startRun();
-    for (var i = 0; i < 50 && storyTold && g.debugWander != null; i++) {
-      g.startRun();
+    // Once the UFO story has been seen, every Wave 1 tells it again. These
+    // tests cover the corner cameo that plays when it doesn't (the
+    // encore roll forced to "no").
+    if (storyTold) {
+      g.data.save.discover(YeehawGame.aliensEntry);
+      g.debugEncoreRoll = 1;
     }
+    g.startRun();
     return g;
   }
 
@@ -149,6 +150,9 @@ void main() {
     g.linda
       ..wait = 0
       ..update(0.01, allowed: true, screenWidth: g.size.x);
+    expect(g.linda.line, isNull, reason: 'not while still off the edge');
+    g.linda.x = g.size.x / 2;
+    g.linda.update(0.01, allowed: true, screenWidth: g.size.x);
     expect(LindaEncounter.afterUfo, contains(g.linda.line));
     expect(g.linda.antenna, isTrue, reason: 'back with a souvenir');
     expect(g.debugLindaUfo(), isFalse);

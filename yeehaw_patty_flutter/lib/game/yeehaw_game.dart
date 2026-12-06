@@ -9371,7 +9371,7 @@ class YeehawGame extends FlameGame {
       ..speed = 0
       ..mutterIn = 99;
     // Whatever she arrived saying waits its turn like everyone else.
-    final arrival = linda.line;
+    final arrival = linda.line ?? linda.takeArrival();
     linda
       ..line = null
       ..lineT = 0;

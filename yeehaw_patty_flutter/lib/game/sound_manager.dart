@@ -645,7 +645,7 @@ class SoundManager implements VoiceOutput {
   /// from the background) play a sliver of silence on each of those
   /// players, inside the tap, which starts their contexts for good.
   int _primeTaps = 0;
-  static const _primeTapsWanted = 3;
+  static const _primeTapsWanted = 6; // down and up of the first taps
   void primeAudio() {
     if (!kIsWeb || !enabled) return;
     _unblockMusic();
@@ -666,6 +666,7 @@ class SoundManager implements VoiceOutput {
   /// loaded. On the next tap, start it again from inside the tap. One
   /// music player only, and nothing happens once the loop is running, so
   /// this can never start a second copy.
+  AudioPlayer? _unblocking;
   void _unblockMusic() {
     if (!_hasData ||
         !_musicWanted ||
@@ -683,15 +684,26 @@ class SoundManager implements VoiceOutput {
     if (m != null && _loadedTrack == file && m.state == PlayerState.paused) {
       return; // paused on purpose (unsuspend brings it back)
     }
+    if (m != null && m == _unblocking) return; // this tap's start is under way
     final path = _source(file);
     if (path == null) return;
+    // A fresh player, made inside the tap. The refused one's Web Audio
+    // context was created outside a tap, and iOS Safari keeps such a
+    // context suspended for good: reusing it would "play" in silence.
+    final refused = _music;
+    final player = AudioPlayer()..setReleaseMode(ReleaseMode.loop);
+    _music = player;
+    if (refused != null) _safely(refused.dispose);
+    _unblocking = player;
     _safely(() async {
-      _music ??= AudioPlayer()..setReleaseMode(ReleaseMode.loop);
-      final player = _music!;
       final generation = ++_fadeGeneration;
       // Starts silent and eases up: no sudden blast on the first tap.
       _appliedMusicGain = 0;
-      await player.play(path, volume: 0);
+      try {
+        await player.play(path, volume: 0);
+      } finally {
+        if (_unblocking == player) _unblocking = null;
+      }
       if (_music != player) return;
       _loadedTrack = file;
       if (await _holdIfSilenced(player)) return;

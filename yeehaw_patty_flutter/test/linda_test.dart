@@ -175,13 +175,34 @@ void main() {
       expect(said.every(LindaEncounter.mutters.contains), isTrue);
     });
 
-    test('after an abduction her next visit opens with a word on it', () {
+    test('after an abduction her next visit opens with a word on it, '
+        'once she is in view', () {
       final l = spawned()..abduct();
       expect(l.visible, isFalse);
       l.wait = 0;
       l.update(0.01, allowed: true, screenWidth: 400);
-      expect(LindaEncounter.afterUfo, contains(l.line));
       expect(l.abducted, isFalse);
+      // Still off the edge: nothing said yet (a voice from nowhere).
+      expect(l.line, isNull);
+      String? said;
+      for (var i = 0; i < 400 && said == null; i++) {
+        l.update(0.05, allowed: true, screenWidth: 400);
+        if (l.line != null) {
+          said = l.line;
+          expect(l.x, inInclusiveRange(60, 340), reason: 'in plain view');
+        }
+      }
+      expect(LindaEncounter.afterUfo, contains(said));
+    });
+
+    test('she never mutters from off the edge', () {
+      final l = spawned(seed: 5);
+      for (var i = 0; i < 4000; i++) {
+        l.visible = true;
+        l.x = 20;
+        l.update(0.05, allowed: true, screenWidth: 400);
+        expect(l.line, isNull);
+      }
     });
   });
 

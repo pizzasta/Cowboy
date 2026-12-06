@@ -151,12 +151,20 @@ class LindaEncounter {
       return true;
     }
     age += dt;
+    if (_arrival != null && line == null && _inView(screenWidth)) {
+      line = _arrival;
+      lineT = 3.2;
+      _arrival = null;
+    }
     // Ease her pace: ~0.6 s to get going, ~0.4 s to settle to a stop.
     // Muttering: an occasional line to nobody, never over a tap reply.
     mutterIn -= scripted ? 0 : dt;
     if (mutterIn <= 0) {
       mutterIn = _range(7, 12);
-      if (line == null && taps == 0 && _rng.nextDouble() < 0.55) {
+      if (line == null &&
+          taps == 0 &&
+          _inView(screenWidth) &&
+          _rng.nextDouble() < 0.55) {
         var i = _rng.nextInt(mutters.length);
         if (i == _lastMutter) i = (i + 1) % mutters.length;
         _lastMutter = i;
@@ -262,12 +270,29 @@ class LindaEncounter {
     lineT = 0;
     mutterIn = _range(5, 9);
     antenna = abducted;
+    _arrival = null;
     if (abducted) {
       abducted = false;
-      line = afterUfo[_rng.nextInt(afterUfo.length)];
-      lineT = 3.2;
+      // Said once she's in view, not while still off the edge or behind
+      // the scenery there (a voice from nowhere reads as Alvie's).
+      _arrival = afterUfo[_rng.nextInt(afterUfo.length)];
     }
   }
+
+  /// Her "I'm back" line, held until she's walked into view.
+  String? _arrival;
+
+  /// The held arrival line, for a scene that hands it to the banter queue.
+  String? takeArrival() {
+    final a = _arrival;
+    _arrival = null;
+    return a;
+  }
+
+  /// Far enough in from either edge to be plainly seen.
+  static const inViewMargin = 0.15;
+  bool _inView(double screenWidth) =>
+      x >= screenWidth * inViewMargin && x <= screenWidth * (1 - inViewMargin);
 
   /// A corner of her open ground, near the edge she came in from.
   double _corner(double screenWidth) =>
