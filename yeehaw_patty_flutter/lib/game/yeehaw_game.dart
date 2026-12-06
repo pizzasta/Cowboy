@@ -720,6 +720,16 @@ class YeehawGame extends FlameGame {
       showing: lindaShow,
       stopCap: plan.fromLeft ? linda.fieldHi : 1 - linda.fieldLo,
     );
+    // The aliens are up and walking off: the joke has landed, so the line
+    // picks back up now (the next burger within a couple of seconds)
+    // instead of waiting for them to clear the screen.
+    if (!w.winding &&
+        w.phase == WanderPhase.show &&
+        aliens != null &&
+        _aliensUpT >= Tuning.storyWindAfter) {
+      w.winding = true;
+      spawnTimer = math.min(spawnTimer, Tuning.storyResumeGap);
+    }
     final ahead = plan.fromLeft ? 1 : -1;
     for (final c in cues) {
       switch (c) {
@@ -756,6 +766,13 @@ class YeehawGame extends FlameGame {
           linda
             ..mode = LindaMode.chew
             ..modeT = 99;
+        case WanderCue.hush:
+          // Alvie's ears go up and he makes a small curious noise, with a
+          // far-off hum: something's coming. The quiet that follows is a
+          // beat, not dead air.
+          _alvieStartled(0.4);
+          sound.play(Sfx.alvieMeow, rate: 1.25, volume: 0.55);
+          sound.play(Sfx.tractorBeam, rate: 0.6, volume: 0.22);
         case WanderCue.launch:
           linda.isCameo = false;
           if (_startUfo(lindaOnly: true)) {
@@ -795,6 +812,62 @@ class YeehawGame extends FlameGame {
 
   /// The three tiny aliens who fall out after the saucer takes Linda.
   AlienParade? aliens;
+
+  /// "Watch this", 0..1: up while the story's saucer comes in and beams
+  /// Linda up and the tiny aliens tumble out; the view leans toward it, the
+  /// HUD softens and the dust slows, so the eye goes to the joke.
+  double _storyFocus = 0;
+  Offset _storyFocusAt = Offset.zero;
+  double get storyFocus => _storyFocus;
+
+  /// Seconds the tiny aliens have all been on their feet.
+  double _aliensUpT = 0;
+
+  /// Where the joke is this frame, or null when nothing needs watching.
+  Offset? get _storyFocusTarget {
+    final u = _ufo;
+    if (u != null &&
+        u.variant == UfoVariant.linda &&
+        (u.phase == UfoPhase.enter || u.phase == UfoPhase.beam)) {
+      return Offset(u.x, (u.y + _lindaUfoGround) / 2);
+    }
+    final p = aliens;
+    if (p != null && !p.allLanded && p.aliens.isNotEmpty) {
+      var x = 0.0, y = 0.0;
+      for (final a in p.aliens) {
+        x += a.x;
+        y += a.y;
+      }
+      return Offset(x / p.aliens.length, y / p.aliens.length);
+    }
+    return null;
+  }
+
+  void _updateStoryFocus(double dt) {
+    final at = _storyFocusTarget;
+    if (at != null) {
+      _storyFocusAt = _storyFocus < 0.01
+          ? at
+          : Offset.lerp(_storyFocusAt, at, math.min(1, dt * 4))!;
+    }
+    final want = at != null ? 1.0 : 0.0;
+    // Leans in over about half a second, eases back out a little slower.
+    _storyFocus +=
+        (want - _storyFocus) * math.min(1, dt * (at != null ? 3 : 2));
+    if (_storyFocus < 0.002 && at == null) _storyFocus = 0;
+  }
+
+  /// The lean-in, as a zoom about [_storyFocusAt] (1 = none).
+  double get _storyZoom =>
+      1 + Tuning.storyFocusZoom * _storyFocus * MotionPrefs.scale;
+
+  /// A touch on the screen, in the scene's own coordinates (the lean-in
+  /// moves what's drawn, so taps follow it).
+  Offset _toScene(Offset p) {
+    final z = _storyZoom;
+    if (z == 1) return p;
+    return _storyFocusAt + (p - _storyFocusAt) / z;
+  }
 
   /// Linda's UFO and its alien parade are on: the road goes quiet so the
   /// joke can be seen.
@@ -2829,6 +2902,9 @@ class YeehawGame extends FlameGame {
   final ValueNotifier<String?> alvieSays = ValueNotifier<String?>(null);
   double _alvieLineT = 0;
   TextPainter? _alvieBubble;
+
+  /// Seconds since Alvie's bubble went up, for its pop-in.
+  double _alvieBubbleAge = 99;
   bool _spareHatUsed = false;
   double? _spareHatIn;
 
@@ -5120,8 +5196,10 @@ class YeehawGame extends FlameGame {
     _updateAmbience(dt);
     _updateVending(dt);
 
+    _updateStoryFocus(dt);
+    final dustDt = dt * (1 - Tuning.storyFocusDust * _storyFocus);
     for (final d in dust) {
-      d.update(dt, screen);
+      d.update(dustDt, screen);
     }
     if (_alvieBounce > 0) _alvieBounce = math.max(0, _alvieBounce - dt * 4);
     _updateSky(dt);
@@ -5150,6 +5228,7 @@ class YeehawGame extends FlameGame {
     _updateAnnouncements(dt);
     if (_alvieLineT > 0) {
       _alvieLineT -= dt;
+      _alvieBubbleAge += dt;
       if (_alvieLineT <= 0) alvieSays.value = null;
     }
     if (_spareHatIn != null && state != GameState.paused) {
@@ -7387,6 +7466,30 @@ class YeehawGame extends FlameGame {
       tp.height + 12,
     );
     final a = (_alvieLineT / 0.25).clamp(0.0, 1.0) * _seeThrough(box);
+    // Pops in from his mouth with a little overshoot, so the eye catches it.
+    final pop = (_alvieBubbleAge / 0.22).clamp(0.0, 1.0);
+    final grow = pop >= 1 || MotionPrefs.scale == 0
+        ? 1.0
+        : Curves.easeOutBack.transform(pop) * 0.6 + 0.4;
+    final popped = grow != 1;
+    if (popped) {
+      final tip = Offset(r.center.dx, r.top + 6);
+      canvas.save();
+      canvas.translate(tip.dx, tip.dy);
+      canvas.scale(grow);
+      canvas.translate(-tip.dx, -tip.dy);
+    }
+    _paintAlvieBubble(canvas, tp, r, box, a);
+    if (popped) canvas.restore();
+  }
+
+  void _paintAlvieBubble(
+    Canvas canvas,
+    TextPainter tp,
+    Rect r,
+    Rect box,
+    double a,
+  ) {
     final paint = Paint()..color = Color.fromRGBO(250, 240, 215, 0.95 * a);
     canvas.drawRRect(
       RRect.fromRectAndRadius(box, const Radius.circular(10)),
@@ -7685,7 +7788,8 @@ class YeehawGame extends FlameGame {
   // Input (from the Flutter Listener in main.dart)
   // ------------------------------------------------------------------
 
-  void pointerDown(Offset p, {int? pointer}) {
+  void pointerDown(Offset screenP, {int? pointer}) {
+    final p = _toScene(screenP);
     if (_backgrounded) return;
     if (_dismissPostcard()) return;
     if (pointer != null) {
@@ -7709,7 +7813,7 @@ class YeehawGame extends FlameGame {
     }
     if (!_inRun) return;
     final pause = _pauseCenter;
-    if ((p - pause).distance < 34) {
+    if ((screenP - pause).distance < 34) {
       if (gameOverCountdown == null) this.pause();
       return;
     }
@@ -8697,6 +8801,7 @@ class YeehawGame extends FlameGame {
     _takeTheFloor();
     alvieSays.value = line;
     _alvieLineT = Tuning.lineSeconds(line);
+    _alvieBubbleAge = 0;
     _alvieBubble = TextPainter(
       text: TextSpan(
         text: line,
@@ -8755,6 +8860,7 @@ class YeehawGame extends FlameGame {
     _alvieReact(moment);
     alvieSays.value = line; // voiced in _updateVoices
     _alvieLineT = Tuning.lineSeconds(line);
+    _alvieBubbleAge = 0;
     _alvieBubble = TextPainter(
       text: TextSpan(
         text: line,
@@ -8815,6 +8921,7 @@ class YeehawGame extends FlameGame {
     _takeTheFloor();
     alvieSays.value = line;
     _alvieLineT = Tuning.lineSeconds(line);
+    _alvieBubbleAge = 0;
     _alvieBubble = TextPainter(
       text: TextSpan(
         text: line,
@@ -10336,6 +10443,7 @@ class YeehawGame extends FlameGame {
     if (p == null) return;
     final before = [for (final a in p.aliens) a.pose];
     p.update(dt);
+    _aliensUpT = p.allLanded ? _aliensUpT + dt : 0;
     for (var i = 0; i < p.aliens.length; i++) {
       final now = p.aliens[i].pose;
       if (now == before[i]) continue;
@@ -10356,7 +10464,10 @@ class YeehawGame extends FlameGame {
           break;
       }
     }
-    if (p.done) aliens = null;
+    if (p.done) {
+      aliens = null;
+      _aliensUpT = 0;
+    }
   }
 
   /// Tiny, harmless and in the background: not targets, can't be tapped.
@@ -12320,6 +12431,13 @@ class YeehawGame extends FlameGame {
       canvas.scale(zoom);
       canvas.translate(-_killCamAt.dx, -_killCamAt.dy);
     }
+    // "Watch this": a small lean toward the saucer (see [_storyFocus]).
+    final storyZoom = _storyZoom;
+    if (storyZoom != 1) {
+      canvas.translate(_storyFocusAt.dx, _storyFocusAt.dy);
+      canvas.scale(storyZoom);
+      canvas.translate(-_storyFocusAt.dx, -_storyFocusAt.dy);
+    }
 
     // Depth: the painting leans a little toward your aim and the sky half
     // as much (Reduced Motion keeps it all but still).
@@ -12636,7 +12754,20 @@ class YeehawGame extends FlameGame {
 
     _drawRanch(canvas);
 
-    if (state != GameState.title && state != GameState.boot) _drawHud(canvas);
+    if (state != GameState.title && state != GameState.boot) {
+      // The HUD steps back while the story has the floor.
+      final soft = Tuning.storyFocusHud * _storyFocus;
+      if (soft > 0.01) {
+        canvas.saveLayer(
+          null,
+          Paint()..color = Color.fromRGBO(0, 0, 0, 1 - soft),
+        );
+        _drawHud(canvas);
+        canvas.restore();
+      } else {
+        _drawHud(canvas);
+      }
+    }
     if (showPerf) _drawPerf(canvas);
     for (final b in banners) {
       b.render(canvas, screen, see: _seeThrough(b.area(screen)));

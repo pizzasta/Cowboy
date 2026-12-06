@@ -207,6 +207,11 @@ enum WanderCue {
   walk,
   chew,
   say,
+
+  /// "Hey, watch this": the line is about to go quiet for the saucer, so
+  /// the game gives a sound first (the silence then reads as a comic beat,
+  /// not dead air).
+  hush,
   launch,
 }
 
@@ -291,6 +296,11 @@ class LindaWander {
   /// so she keeps looking around a little longer rather than be cut).
   bool lineSaid = false;
 
+  /// The game sets this once the tiny aliens are on their feet and walking
+  /// off: the joke has landed, so the line picks back up (resolve) while
+  /// they leave, instead of waiting for them to clear the screen.
+  bool winding = false;
+
   /// The stage, for the director's pacing and hat protection.
   StoryStage get stage => switch (phase) {
     WanderPhase.settle || WanderPhase.done => StoryStage.none,
@@ -299,7 +309,7 @@ class LindaWander {
     WanderPhase.turnBack ||
     WanderPhase.idle => StoryStage.buildup,
     WanderPhase.ufo => StoryStage.approach,
-    WanderPhase.show => StoryStage.payoff,
+    WanderPhase.show => winding ? StoryStage.resolve : StoryStage.payoff,
   };
 
   bool get active => phase != WanderPhase.settle && phase != WanderPhase.done;
@@ -367,7 +377,10 @@ class LindaWander {
           cues.add(WanderCue.chew);
         }
       case WanderPhase.idle:
-        if (onScreen >= plan.noticeFor) _go(WanderPhase.ufo);
+        if (onScreen >= plan.noticeFor) {
+          _go(WanderPhase.ufo);
+          cues.add(WanderCue.hush);
+        }
       case WanderPhase.ufo:
         if (launched) {
           _go(WanderPhase.show);
