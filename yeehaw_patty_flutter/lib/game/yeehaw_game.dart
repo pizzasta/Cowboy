@@ -730,6 +730,15 @@ class YeehawGame extends FlameGame {
       w.winding = true;
       spawnTimer = math.min(spawnTimer, Tuning.storyResumeGap);
     }
+    // Her line has to actually be seen: if something else clears it in its
+    // first moments (a scene line taking the floor), she says it again.
+    if (w.lineSaid && _wanderLineUp < Tuning.lindaLineSeen) {
+      if (linda.line == plan.line) {
+        _wanderLineUp += dt;
+      } else {
+        w.lineSaid = false;
+      }
+    }
     final ahead = plan.fromLeft ? 1 : -1;
     for (final c in cues) {
       switch (c) {
@@ -745,16 +754,20 @@ class YeehawGame extends FlameGame {
         case WanderCue.lookRight:
           linda.dir = ahead; // ...and on ahead
         case WanderCue.say:
-          // Her line, if nobody else has the floor (never over anyone).
+          // Her line, when nobody else has the floor. After a couple of
+          // seconds' wait she stops waiting for a conversation to wrap up
+          // and cuts in at its next gap (no bubble up, nothing playing).
+          final pushy = w.sayWaited > Tuning.lindaLinePatience;
           if (linda.line == null &&
-              banter.idle &&
               !voice.speaking &&
               _alvieLineT <= 0 &&
-              _pattyLineT <= 0) {
+              _pattyLineT <= 0 &&
+              (pushy || banter.idle)) {
             linda
               ..line = plan.line
               ..lineT = 3.0;
             w.lineSaid = true;
+            _wanderLineUp = 0;
           }
         case WanderCue.turn:
           linda.dir = -ahead;
@@ -819,6 +832,9 @@ class YeehawGame extends FlameGame {
   double _storyFocus = 0;
   Offset _storyFocusAt = Offset.zero;
   double get storyFocus => _storyFocus;
+
+  /// Seconds Linda's Wave 1 line has been up (see [_updateWander]).
+  double _wanderLineUp = 0;
 
   /// Seconds the tiny aliens have all been on their feet.
   double _aliensUpT = 0;

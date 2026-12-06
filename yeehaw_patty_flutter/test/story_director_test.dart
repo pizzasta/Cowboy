@@ -15,6 +15,7 @@ import 'package:yeehaw_patty/game/game_data.dart';
 import 'package:yeehaw_patty/game/sound_manager.dart';
 import 'package:yeehaw_patty/game/story_director.dart';
 import 'package:yeehaw_patty/game/tiny_aliens.dart';
+import 'package:yeehaw_patty/game/tuning.dart';
 import 'package:yeehaw_patty/game/yeehaw_game.dart';
 
 void main() {
@@ -185,6 +186,42 @@ void main() {
       );
     });
 
+    test('a busy floor never costs her the line: she keeps asking on the '
+        'way back, and the saucer waits for it', () {
+      final w = LindaWander(WanderPlan.first);
+      const m = StoryMoment(enemies: 1, spawnPressure: 0.3);
+      var x = -0.1, clock = 0.0;
+      final seen = <WanderCue>[];
+      double? saidAt, launchAt;
+      for (var i = 0; i < 30 * 60 && launchAt == null; i++) {
+        const dt = 1 / 30;
+        clock += dt;
+        if (w.phase == WanderPhase.enter) x += 0.09 * dt;
+        if (w.phase == WanderPhase.turnBack) x -= 0.09 * dt;
+        final cues = w.update(
+          dt,
+          m,
+          clock: clock,
+          lindaX: x,
+          launched: seen.contains(WanderCue.launch),
+          showing: true,
+        );
+        seen.addAll(cues);
+        // Alvie and Patty hog the floor until she's back by the edge.
+        if (cues.contains(WanderCue.say) &&
+            w.phase == WanderPhase.idle &&
+            saidAt == null) {
+          w.lineSaid = true;
+          saidAt = clock;
+        }
+        if (cues.contains(WanderCue.launch)) launchAt ??= clock;
+      }
+      expect(saidAt, isNotNull, reason: 'she still got it in');
+      expect(launchAt, isNotNull);
+      expect(launchAt!, greaterThan(saidAt!), reason: 'line before saucer');
+      expect(w.sayWaited, greaterThan(Tuning.lindaLinePatience));
+    });
+
     test('later shifts vary when she comes, where she stops, and what she '
         'says (always from the open side, never into the stand)', () {
       final rng = math.Random(7);
@@ -205,9 +242,9 @@ void main() {
       );
       expect(plans.map((p) => p.line).toSet().length, greaterThan(2));
       expect(
-        plans.any((p) => p.line == null),
+        plans.every((p) => p.line != null),
         isTrue,
-        reason: 'sometimes silent',
+        reason: 'she always says something before the saucer',
       );
       for (final p in plans) {
         expect(p.settle, greaterThanOrEqualTo(5));
@@ -328,6 +365,35 @@ void main() {
       });
     }
   }
+
+  testWidgets('if her line is cut off the moment it appears, she says it '
+      'again before the saucer', (tester) async {
+    final g = await newPlayer(tester, Difficulty.classic, 'human');
+    g.startRun();
+    final w = g.debugWander!;
+    final line = w.plan.line!;
+    var shown = 0, wiped = false;
+    var beforeUfo = 0;
+    for (var t = 0.0; t < 120 && g.wave == 1 && !g.lindaShow; t += 1 / 30) {
+      final had = g.linda.line == line;
+      g.update(1 / 30);
+      if (!had && g.linda.line == line) {
+        shown++;
+        if (!g.lindaShow) beforeUfo++;
+        if (!wiped) {
+          // Somebody's scene line takes the floor right away.
+          wiped = true;
+          g.linda
+            ..line = null
+            ..lineT = 0;
+        }
+      }
+    }
+    expect(wiped, isTrue);
+    expect(shown, greaterThanOrEqualTo(2), reason: 'she tried again');
+    expect(beforeUfo, greaterThanOrEqualTo(2), reason: 'before the saucer');
+    expect(g.lindaShow, isTrue, reason: 'and the saucer still came');
+  });
 
   testWidgets('afterwards: every shift retells the walk-on, told differently', (
     tester,

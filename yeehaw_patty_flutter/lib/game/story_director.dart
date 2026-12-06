@@ -272,8 +272,8 @@ class WanderPlan {
       backTo: r(0.16, 0.26),
       lookFor: r(1.6, 2.8),
       noticeFor: r(8, 12),
-      // Sometimes she says nothing at all.
-      line: rng.nextDouble() < 0.7 ? lines[rng.nextInt(lines.length)] : null,
+      // She always has something to say before the saucer comes.
+      line: lines[rng.nextInt(lines.length)],
     );
   }
 }
@@ -296,6 +296,12 @@ class LindaWander {
   /// so she keeps looking around a little longer rather than be cut).
   bool lineSaid = false;
 
+  /// Seconds her line has been waiting for the floor (the game gets
+  /// pushier about it the longer it waits).
+  double sayWaited = 0;
+
+  bool get _wantsLine => plan.line != null && !lineSaid;
+
   /// The game sets this once the tiny aliens are on their feet and walking
   /// off: the joke has landed, so the line picks back up (resolve) while
   /// they leave, instead of waiting for them to clear the screen.
@@ -314,6 +320,14 @@ class LindaWander {
 
   bool get active => phase != WanderPhase.settle && phase != WanderPhase.done;
   bool get finished => phase == WanderPhase.done;
+
+  /// Seconds past [WanderPlan.noticeFor] the saucer waits for her line.
+  static const lineGrace = 8.0;
+
+  void _say(List<WanderCue> cues, double dt) {
+    sayWaited += dt;
+    cues.add(WanderCue.say);
+  }
 
   void _go(WanderPhase p) {
     phase = p;
@@ -362,9 +376,10 @@ class LindaWander {
         // nobody else is talking.
         final half = plan.lookFor / 2;
         if (t - dt < half && t >= half) cues.add(WanderCue.lookRight);
-        final wantsLine = plan.line != null && !lineSaid;
-        if (wantsLine && t >= half + 0.3) cues.add(WanderCue.say);
-        final lineDone = !wantsLine || t >= plan.lookFor + 3;
+        if (_wantsLine && t >= half + 0.3) _say(cues, dt);
+        // She looks around a little longer for the floor; if it still isn't
+        // free she wanders back and says it on the way (never skipped).
+        final lineDone = !_wantsLine || t >= plan.lookFor + 3;
         if (t >= plan.lookFor && lineDone) {
           _go(WanderPhase.turnBack);
           cues
@@ -372,12 +387,16 @@ class LindaWander {
             ..add(WanderCue.walk);
         }
       case WanderPhase.turnBack:
+        if (_wantsLine) _say(cues, dt);
         if (lindaX <= plan.backTo || t > 6) {
           _go(WanderPhase.idle);
           cues.add(WanderCue.chew);
         }
       case WanderPhase.idle:
-        if (onScreen >= plan.noticeFor) {
+        if (_wantsLine) _say(cues, dt);
+        // The saucer waits for her line (a few seconds at most).
+        final heard = !_wantsLine || onScreen >= plan.noticeFor + lineGrace;
+        if (onScreen >= plan.noticeFor && heard) {
           _go(WanderPhase.ufo);
           cues.add(WanderCue.hush);
         }
