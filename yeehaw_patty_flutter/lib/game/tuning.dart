@@ -96,6 +96,10 @@ class Tuning {
   /// within about this many seconds (it used to wait for them to leave).
   static const double storyResumeGap = 2.4;
 
+  /// Linda's Wave 1 line waits this long for a quiet floor, then only for
+  /// the voice that's playing (she always gets her line in).
+  static const double lindaLinePatience = 2.5;
+
   /// Seconds the aliens are on their feet before the line picks back up.
   static const double storyWindAfter = 0.4;
 

@@ -745,12 +745,14 @@ class YeehawGame extends FlameGame {
         case WanderCue.lookRight:
           linda.dir = ahead; // ...and on ahead
         case WanderCue.say:
-          // Her line, if nobody else has the floor (never over anyone).
+          // Her line, when nobody else has the floor. After a couple of
+          // seconds' wait she only waits for the voice that's playing
+          // (Alvie's quips never crowd her out for good).
+          final pushy = w.sayWaited > Tuning.lindaLinePatience;
           if (linda.line == null &&
-              banter.idle &&
               !voice.speaking &&
-              _alvieLineT <= 0 &&
-              _pattyLineT <= 0) {
+              (pushy ||
+                  (banter.idle && _alvieLineT <= 0 && _pattyLineT <= 0))) {
             linda
               ..line = plan.line
               ..lineT = 3.0;
