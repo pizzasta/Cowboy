@@ -131,10 +131,14 @@ void main() {
     // The road goes quiet for the show.
     expect(g.lindaShow, isTrue);
     var sawAliens = false;
+    var maxFocus = 0.0;
     for (var t = 0.0; t < 9; t += 1 / 30) {
       run(g, 1 / 30);
       sawAliens |= g.aliens != null;
+      if (g.storyFocus > maxFocus) maxFocus = g.storyFocus;
     }
+    // "Watch this": the view leans toward the saucer while it beams her up.
+    expect(maxFocus, greaterThan(0.9));
     expect(sawAliens, isTrue, reason: 'three tiny aliens fall out');
     expect(g.alvieSays.value, 'Well, there goes accounting.');
     // They walk off on their own; nothing to shoot, nothing lost.

@@ -143,6 +143,48 @@ void main() {
       );
     });
 
+    test('a "watch this" sound right before the line goes quiet, then the '
+        'line picks back up as the aliens walk off', () {
+      final w = LindaWander(WanderPlan.first);
+      const m = StoryMoment(enemies: 1, spawnPressure: 0.3);
+      var x = -0.1, clock = 0.0;
+      final seen = <WanderCue>[];
+      StoryStage? stageAtHush;
+      for (var i = 0; i < 30 * 40 && w.phase != WanderPhase.show; i++) {
+        const dt = 1 / 30;
+        clock += dt;
+        if (w.phase == WanderPhase.enter) x += 0.09 * dt;
+        if (w.phase == WanderPhase.turnBack) x -= 0.09 * dt;
+        final before = w.stage;
+        final cues = w.update(
+          dt,
+          m,
+          clock: clock,
+          lindaX: x,
+          launched: seen.contains(WanderCue.launch),
+          showing: true,
+        );
+        if (cues.contains(WanderCue.hush)) stageAtHush = before;
+        seen.addAll(cues);
+        if (cues.contains(WanderCue.say)) w.lineSaid = true;
+      }
+      expect(seen.where((c) => c == WanderCue.hush), hasLength(1));
+      expect(
+        seen.indexOf(WanderCue.hush),
+        lessThan(seen.indexOf(WanderCue.launch)),
+      );
+      expect(stageAtHush, StoryStage.buildup, reason: 'just before the hush');
+      expect(w.stage, StoryStage.payoff);
+      expect(StoryDirector.protects(w.stage), isTrue);
+      w.winding = true;
+      expect(w.stage, StoryStage.resolve);
+      expect(StoryDirector.protects(w.stage), isFalse);
+      expect(
+        StoryDirector.spawnPace(w.stage),
+        greaterThan(StoryDirector.spawnPace(StoryStage.payoff)),
+      );
+    });
+
     test('later shifts vary when she comes, where she stops, and what she '
         'says (always from the open side, never into the stand)', () {
       final rng = math.Random(7);
@@ -234,10 +276,14 @@ void main() {
             if (g.linda.visible && launchedAt == null) lindaSeenFor += 1 / 30;
             if (g.linda.line == WanderPlan.first.line) saidLine = true;
             if (launchedAt == null && g.lindaShow) launchedAt = g.waveClock;
-            final watching = w.phase == WanderPhase.ufo || g.lindaShow;
+            // Watching: the saucer and the tumble. Once the aliens are up
+            // and walking off (resolve), the line is back on.
+            final watching =
+                (w.phase == WanderPhase.ufo || g.lindaShow) &&
+                g.debugStoryStage != StoryStage.resolve;
             if (g.lives < lastLives && watching) hatsLostWatching++;
             lastLives = g.lives;
-            if (g.lindaShow) {
+            if (watching) {
               final burgers = g.targets
                   .where((x) => !x.dead && x.kind.isBurger)
                   .length;
