@@ -10,6 +10,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yeehaw_patty/game/alien_scenes.dart';
 import 'package:yeehaw_patty/game/game_data.dart';
 import 'package:yeehaw_patty/game/sound_manager.dart';
+import 'package:yeehaw_patty/game/story_director.dart';
+import 'package:yeehaw_patty/game/tuning.dart';
 import 'package:yeehaw_patty/game/tiny_aliens.dart';
 import 'package:yeehaw_patty/game/yeehaw_game.dart';
 
@@ -57,11 +59,23 @@ void main() {
         final g = await newPlayer(tester, d);
         expect(g.data.firstShiftDone, isFalse);
         g.startRun();
-        double? ufoAt;
+        double? ufoAt, upAt, burgerAfter;
         var paradeDone = false, tripped = false, maxBurgers = 0;
+        var maxFocus = 0.0;
         for (var t = 0.0; t < 120 && g.wave == 1 && g.inRun; t += 1 / 30) {
+          final before = g.targets.length;
           g.update(1 / 30);
-          if (g.lindaShow) {
+          if (g.storyFocus > maxFocus) maxFocus = g.storyFocus;
+          final winding = g.debugStoryStage == StoryStage.resolve;
+          if (winding) upAt ??= g.waveClock;
+          if (upAt != null &&
+              burgerAfter == null &&
+              g.targets.length > before) {
+            burgerAfter = g.waveClock - upAt;
+          }
+          // The road is quiet while the joke plays; once the aliens are on
+          // their feet and walking off, the line picks back up.
+          if (g.lindaShow && !winding) {
             ufoAt ??= g.waveClock;
             final burgers = g.targets
                 .where((x) => !x.dead && x.kind.isBurger)
@@ -78,6 +92,14 @@ void main() {
         expect(paradeDone, isTrue, reason: 'and the parade finished in Wave 1');
         expect(tripped, isTrue, reason: 'the last alien tripped');
         expect(maxBurgers, lessThanOrEqualTo(2), reason: 'a quiet road');
+        expect(maxFocus, greaterThan(0.9), reason: '"watch this" lean-in');
+        expect(g.storyFocus, lessThan(0.05), reason: 'and back out after');
+        expect(upAt, isNotNull, reason: 'the line resumed as they walked');
+        expect(
+          burgerAfter,
+          lessThanOrEqualTo(Tuning.storyResumeGap / 0.9 + 0.2),
+          reason: 'the next burger comes within about 2.5 seconds',
+        );
         expect(g.aliensKnown, isTrue);
       }
     });

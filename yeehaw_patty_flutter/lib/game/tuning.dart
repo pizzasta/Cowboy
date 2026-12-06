@@ -82,6 +82,23 @@ class Tuning {
   static const int storyUfoQuietBurgers = 2;
   static const double storyUfoQuietWait = 6;
 
+  // ---- "Watch this": while the story's saucer has the floor ----
+  /// The view leans in this much toward the saucer (Reduced Motion: none).
+  static const double storyFocusZoom = 0.035;
+
+  /// The HUD fades by this much, so the eye goes to the joke.
+  static const double storyFocusHud = 0.45;
+
+  /// Drifting dust slows by this much (the world holds its breath).
+  static const double storyFocusDust = 0.6;
+
+  /// Once the tiny aliens are up and walking off, the next burger comes
+  /// within about this many seconds (it used to wait for them to leave).
+  static const double storyResumeGap = 2.4;
+
+  /// Seconds the aliens are on their feet before the line picks back up.
+  static const double storyWindAfter = 0.4;
+
   static const int sceneQuietBurgers = 3;
 
   /// The latest an alien scene starts in its wave (seconds in).
