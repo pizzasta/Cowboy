@@ -59,6 +59,8 @@
     // respecting the switch; this is the browser playtest only.)
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
   </script>
+  <!-- Lets iPhone Safari start the game's sound from a tap (see the file). -->
+  <script src="audio_unlock.js"></script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>
